@@ -1,0 +1,10 @@
+{
+  "name": "صداسازی هوشمند نوا",
+  "description": "یک اپلیکیشن تخصصی آراسته به ادبیات پارسی، برای ضبط، فیلترینگ و آنالیز هوشمند صوتی تُن، گام و حنجره در زمینه‌های خوانندگی، گویندگی و دکلمه.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
