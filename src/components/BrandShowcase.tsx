@@ -1,280 +1,161 @@
-import React, { useState } from 'react';
-import { Sparkles, Heart, Flame, ShieldCheck, Copy, Check, MessageSquare, Volume2, Award, ArrowUpRight } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import React from 'react';
+import { Mic, ArrowUpLeft, MessageSquare, Wind } from 'lucide-react';
+import NavaLogo from './NavaLogo';
 
-interface SloganItem {
-  id: string;
-  slogan: string;
-  english: string;
-  badge: string;
-  desc: string;
-  icon: string;
+interface BrandShowcaseProps {
+  onStartPractice: () => void;
+  onNavigateTab: (tab: 'practice' | 'coach' | 'breath' | 'radio' | 'challenge') => void;
 }
 
-export default function BrandShowcase() {
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'slogans' | 'identity' | 'palettes'>('slogans');
-  const [logoPulse, setLogoPulse] = useState(false);
-
-  const slogans: SloganItem[] = [
-    {
-      id: 'slo-1',
-      slogan: '«طنین بی‌مرز حنجره‌ی تو، با فن‌آوری فردا»',
-      english: 'Unleash your vocal resonance with futuristic intelligence',
-      badge: 'شعار طلایی برند',
-      desc: 'انعکاس قدرت، اصالت و پیوند جاودانه هنر سخنوری با الگوهای شبکه‌ای هوش مصنوعی.',
-      icon: '🎙️'
-    },
-    {
-      id: 'slo-2',
-      slogan: '«از کلام خام تا اعجاز آوا با راهنمای هوشمند نوا»',
-      english: 'From raw words to vocal mastery, guided by Nava AI',
-      badge: 'شعار کاربردی',
-      desc: 'توصیف‌کننده مسیر تحول تارهای صوتی هنرجو تحت هدایت زنده و بی‌وقفه مربی صوتی.',
-      icon: '🔥'
-    },
-    {
-      id: 'slo-3',
-      slogan: '«حس ناب خوانش، مهندسی فرکانس»',
-      english: 'Pure literary emotion, precision frequency engineering',
-      badge: 'شعار تخصصی',
-      desc: 'آمیزه‌ای از لحن تغزلی اصیل فارسی و محاسبات علمی فرکانس، بم، گام و تنفس.',
-      icon: '✨'
-    }
-  ];
-
-  const brandColors = [
-    { name: 'کهربایی طلایی (Amber Gold)', hex: '#f59e0b', desc: 'نماد حنجره طلایی، جوایز تالار مشاهیر و کیفیت پرمیوم نسخه طلایی نوا.' },
-    { name: 'سرمه عمیق (Deep Slate)', hex: '#020617', desc: 'رنگ‌آمیزی پس‌زمینه آرامش‌بخش برای القای سکوت مطلق استودیویی و کاهش تنش چشمی.' },
-    { name: 'نیلی جادویی (Indigo Glow)', hex: '#4f46e5', desc: 'به نشانه دقت شبکه‌ای هوش مصنوعی مربی و سیستم تحلیل موج صوتی زنده.' },
-  ];
-
-  const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1500);
-  };
-
+export default function BrandShowcase({ onStartPractice, onNavigateTab }: BrandShowcaseProps) {
   return (
-    <div id="nava-branding-identity-board" className="bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 border border-indigo-500/15 rounded-2xl p-6 shadow-2xl relative overflow-hidden text-right">
-      
-      {/* Background radial reflections */}
-      <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-600/5 rounded-full blur-3xl pointer-events-none"></div>
-      <div className="absolute bottom-0 left-0 w-64 h-64 bg-amber-500/5 rounded-full blur-3xl pointer-events-none"></div>
+    <section aria-label="معرفی نوا" className="space-y-6">
+      {/* DEEZER-INSPIRED BOLD OBSIDIAN & ELECTRIC VIOLET HERO */}
+      <div className="relative overflow-hidden bg-[#18161E] border border-white/10 rounded-3xl px-6 py-9 md:px-12 md:py-12">
+        <div
+          className="absolute -top-24 -left-24 w-96 h-96 rounded-full blur-3xl pointer-events-none opacity-25"
+          style={{ background: '#A238FF' }}
+        />
 
-      <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-850 pb-5 gap-4">
-        
-        {/* Branding Navigation Tabs (Left side) */}
-        <div className="flex items-center space-x-2 space-x-reverse bg-slate-950 p-1.5 rounded-xl border border-slate-850 self-start md:self-auto">
-          <button
-            onClick={() => setActiveTab('palettes')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              activeTab === 'palettes' ? 'bg-indigo-600 text-slate-100' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            پالت رنگی برند نوا
-          </button>
-          <button
-            onClick={() => setActiveTab('identity')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              activeTab === 'identity' ? 'bg-indigo-600 text-slate-100' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            کالبدشکافی لوگو
-          </button>
-          <button
-            onClick={() => setActiveTab('slogans')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              activeTab === 'slogans' ? 'bg-indigo-600 text-slate-100' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            شعارهای تبلیغاتی (Slogans)
-          </button>
-        </div>
+        <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <div className="lg:col-span-7 space-y-5 text-right">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#C884FF]">
+              <span>استودیوی هوشمند صدا</span>
+              <span aria-hidden="true">·</span>
+              <span>آواز، گویندگی و بیان فارسی</span>
+            </div>
 
-        {/* Title Block & Static badge (Right side) */}
-        <div>
-          <h2 className="text-base font-black text-slate-100 flex items-center space-x-2 space-x-reverse justify-end">
-            <Sparkles className="w-5 h-5 text-amber-500 animate-pulse" />
-            <span>هوادران نوا: مرجع هویت بصری و ویترین هنری برند</span>
-          </h2>
-          <p className="text-xs text-slate-450 mt-1">
-            بررسی و تحلیل عناصر هویتی، شعارهای تاثیرگذار تبلیغاتی و فلسفه زیبایی‌شناسی اپلیکیشن نوا
-          </p>
-        </div>
+            <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-[1.15] text-balance max-w-xl">
+              با صدایت زندگی کن.
+            </h1>
 
-      </div>
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
+              ضبط کن، تحلیل دقیق گام، ریتم و تلفظ بگیر و با تمرین‌های اختصاصی مربی هوشمند، صدایت را به سطح استودیویی برسان.
+            </p>
 
-      <AnimatePresence mode="wait">
-        
-        {/* TAB 1: CURATED SLOGANS SHOWCASE */}
-        {activeTab === 'slogans' && (
-          <motion.div
-            key="slogans-tab"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2 }}
-            className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-6"
-          >
-            {slogans.map((item) => (
-              <div 
-                key={item.id} 
-                className="bg-slate-950/70 border border-slate-850 hover:border-slate-800 p-5 rounded-xl transition flex flex-col justify-between relative group"
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={onStartPractice}
+                className="bg-[#A238FF] hover:bg-[#8E24F0] text-white font-bold text-sm px-7 py-3 rounded-full transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {/* Slogan Icon overlay */}
-                <div className="absolute top-4 left-4 text-xl select-none opacity-40 group-hover:opacity-100 transition duration-300">
-                  {item.icon}
-                </div>
+                <Mic className="w-4 h-4" />
+                <span>شروع رایگان سنجش صدا</span>
+                <ArrowUpLeft className="w-4 h-4" />
+              </button>
 
-                <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => onNavigateTab('coach')}
+                className="border border-white/20 hover:border-white/40 text-white text-sm font-semibold px-6 py-3 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                گفتگو با مربی خصوصی
+              </button>
+            </div>
+          </div>
+
+          {/* RIGHT VISUAL: BOLD SOUNDWAVE EMBLEM */}
+          <div className="lg:col-span-5 flex items-center justify-center lg:justify-end">
+            <div className="w-full max-w-sm bg-[#0F0D13] border border-white/10 rounded-2xl p-6 space-y-6">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <NavaLogo size="md" />
                   <div>
-                    <span className="text-[9px] bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded-md font-bold inline-block">
-                      {item.badge}
-                    </span>
+                    <div className="text-sm font-extrabold text-white">نوا استودیو</div>
+                    <div className="text-xs text-slate-400">تحلیل زنده آوا و لحن</div>
                   </div>
-
-                  <p className="text-xs font-extrabold text-slate-100 leading-relaxed font-serif tracking-wide select-all">
-                    {item.slogan}
-                  </p>
-                  
-                  <p className="text-[10px] font-mono text-slate-500 text-left ltr">
-                    {item.english}
-                  </p>
                 </div>
-
-                <div className="border-t border-slate-900 mt-4 pt-3.5 flex items-center justify-between">
-                  <button 
-                    onClick={() => handleCopy(item.id, item.slogan)}
-                    className="text-[10px] text-slate-500 hover:text-slate-300 flex items-center space-x-1 space-x-reverse"
-                    title="کپی کردن شعار برای کمپین‌ها"
-                  >
-                    {copiedId === item.id ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400 font-bold" />
-                        <span className="text-[9px] text-emerald-400">کپی شد!</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>کپی شعار</span>
-                      </>
-                    )}
-                  </button>
-                  <span className="text-[10px] text-slate-400 leading-normal line-clamp-2 max-w-[140px]">
-                    {item.desc}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </motion.div>
-        )}
-
-        {/* TAB 2: LIVE DYNAMIC LOGO ANALYSIS */}
-        {activeTab === 'identity' && (
-          <motion.div
-            key="identity-tab"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2 }}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6 items-center"
-          >
-            {/* Visual Logo block representation */}
-            <div className="lg:col-span-5 bg-slate-950 p-6 rounded-xl border border-slate-850 flex flex-col items-center justify-center text-center space-y-4">
-              
-              <div 
-                className="relative cursor-pointer select-none"
-                onClick={() => setLogoPulse(true)}
-                onAnimationEnd={() => setLogoPulse(false)}
-              >
-                {/* Voice ripple animations */}
-                <span className="absolute inset-x-0 inset-y-0 rounded-full bg-gradient-to-l from-amber-500/20 to-indigo-600/20 blur-xl scale-125 animate-pulse"></span>
-                <div className="relative bg-gradient-to-l from-amber-500 via-indigo-600 to-indigo-700 p-5 rounded-2xl text-slate-950 shadow-2xl flex items-center justify-center">
-                  <motion.div
-                    animate={{ scale: logoPulse ? [1, 1.2, 1] : 1 }}
-                    transition={{ duration: 0.4 }}
-                  >
-                    <Volume2 className="w-10 h-10 text-slate-950 stroke-[2.5px]" />
-                  </motion.div>
-                </div>
+                <span className="text-xs font-mono text-[#C884FF] tabular-nums">48 kHz</span>
               </div>
 
-              <div>
-                <h4 className="text-xs font-black text-slate-200">نشان‌واره‌ی جنبشی نوا (Dynamic Audio Logo)</h4>
-                <p className="text-[10px] text-slate-550 mt-1 leading-normal">
-                  ترکیبی از بلندگوی استودیویی و نگارگری امواج فرکانسی. برای تپش تارهای صوتی روی آیکون کلیک فرمایید.
-                </p>
+              {/* Expressive equalizer wave artwork */}
+              <div className="flex items-end justify-between gap-2 h-24 px-2 pt-2" aria-hidden="true">
+                {[38, 62, 85, 50, 96, 72, 100, 65, 88, 46, 78, 54].map((height, idx) => (
+                  <div
+                    key={idx}
+                    className="flex-1 rounded-full transition-transform"
+                    style={{
+                      height: `${height}%`,
+                      background:
+                        idx % 3 === 0
+                          ? '#FFFFFF'
+                          : idx % 2 === 0
+                            ? '#A238FF'
+                            : '#5E2499',
+                    }}
+                  />
+                ))}
               </div>
 
-            </div>
-
-            {/* Explanatory blocks */}
-            <div className="lg:col-span-7 space-y-4 text-justify">
-              <h4 className="text-xs font-black text-indigo-400">فلسفه طراحی نشان و هویت بصری:</h4>
-              
-              <div className="space-y-3 text-[11px] text-slate-350 leading-relaxed">
-                <div className="bg-slate-950/40 p-3 rounded-lg border border-slate-850/50 flex items-start space-x-3 space-x-reverse">
-                  <div className="bg-amber-500/10 text-amber-500 p-1 rounded-md mt-0.5 font-bold">۱</div>
-                  <p>
-                    <strong>الگوی خمیده کلمات:</strong> انحنای نماد میکروفون در هدر نشان‌دهنده جریان سیال هوا بر روی الحان اصیل پارسی است؛ نمادی از انعطاف تارهای صوتی در گذر از گامهای مختلف موسیقی.
-                  </p>
+              <div className="grid grid-cols-3 gap-3 border-t border-white/10 pt-4 text-right">
+                <div>
+                  <div className="text-sm font-bold text-white tabular-nums">۴ محور</div>
+                  <div className="text-[11px] text-slate-400">امتیازدهی دقیق</div>
                 </div>
-
-                <div className="bg-slate-950/40 p-3 rounded-lg border border-slate-850/50 flex items-start space-x-3 space-x-reverse">
-                  <div className="bg-indigo-500/10 text-indigo-400 p-1 rounded-md mt-0.5 font-bold">۲</div>
-                  <p>
-                    <strong>آمیختگی کلاسیک و مدرنیته:</strong> تضاد میان نگاره‌های قلم نستعلیق ادبی با فونتهای مدرن JetBrains Mono نشان می‌دهد که اپلیکیشن مربی صوتی نوا ریشه در سنت دارد اما با بازوی فن‌آوری روز حرکت می‌کند.
-                  </p>
+                <div>
+                  <div className="text-sm font-bold text-white tabular-nums">۳ مربی</div>
+                  <div className="text-[11px] text-slate-400">آواز و دوبلاژ</div>
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-white tabular-nums">آنی</div>
+                  <div className="text-[11px] text-slate-400">بازخورد فارسی</div>
                 </div>
               </div>
             </div>
-          </motion.div>
-        )}
-
-        {/* TAB 3: PALETTE DETAILS */}
-        {activeTab === 'palettes' && (
-          <motion.div
-            key="palettes-tab"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2 }}
-            className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-6"
-          >
-            {brandColors.map((color, idx) => (
-              <div key={idx} className="bg-slate-950/70 border border-slate-850 p-4 rounded-xl flex items-center space-x-4 space-x-reverse text-right">
-                <div 
-                  className="w-12 h-12 rounded-lg border border-slate-800 shrink-0 shadow-lg"
-                  style={{ backgroundColor: color.hex }}
-                />
-                <div className="space-y-1">
-                  <h4 className="text-xs font-extrabold text-slate-100">{color.name}</h4>
-                  <span className="text-[9px] font-mono text-indigo-400 bg-indigo-500/10 px-1 rounded">{color.hex}</span>
-                  <p className="text-[10px] text-slate-400 leading-relaxed mt-1">
-                    {color.desc}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </motion.div>
-        )}
-
-      </AnimatePresence>
-
-      {/* Brand statistics footer banner */}
-      <div className="mt-6 pt-4 border-t border-slate-850 flex flex-col md:flex-row md:items-center md:justify-between text-[11px] text-slate-500 gap-3">
-        <div className="flex items-center space-x-3 space-x-reverse self-center md:self-auto">
-          <span className="flex items-center space-x-1 space-x-reverse text-amber-500 font-bold">
-            <Award className="w-3.5 h-3.5" />
-            <span>نشان ملی نوآوری و سلامت حنجره ۱۴۰۵</span>
-          </span>
-          <span className="text-slate-700">|</span>
-          <span>سازگار با معیارهای استودیویی رادیو و دوبلاژ کشور</span>
+          </div>
         </div>
-        <span className="font-mono">INTELLIGENT MUSICOLOGY & PHONICS LAB</span>
       </div>
 
-    </div>
+      {/* DEEZER-STYLE 3-CARD QUICK ENTRY STRIP */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <button
+          type="button"
+          onClick={() => onNavigateTab('practice')}
+          className="text-right bg-[#18161E] hover:bg-[#1F1C27] border border-white/10 hover:border-[#A238FF]/60 rounded-2xl p-5 transition-colors flex items-start gap-3.5 cursor-pointer"
+        >
+          <div className="w-10 h-10 rounded-xl bg-[#A238FF]/15 text-[#C884FF] flex items-center justify-center shrink-0">
+            <Mic className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <div className="text-sm font-bold text-white">ضبط و آنالیز هوشمند</div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              سنجش دقیق گام صوتی، سرعت کلام، وضوح تلفظ و انتقال احساس.
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab('coach')}
+          className="text-right bg-[#18161E] hover:bg-[#1F1C27] border border-white/10 hover:border-[#A238FF]/60 rounded-2xl p-5 transition-colors flex items-start gap-3.5 cursor-pointer"
+        >
+          <div className="w-10 h-10 rounded-xl bg-[#A238FF]/15 text-[#C884FF] flex items-center justify-center shrink-0">
+            <MessageSquare className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <div className="text-sm font-bold text-white">مربی اختصاصی صدا</div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              پرسش و پاسخ مستقیم با استاد آواز سنتی، مجری رادیو یا پزشک حنجره.
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab('breath')}
+          className="text-right bg-[#18161E] hover:bg-[#1F1C27] border border-white/10 hover:border-[#A238FF]/60 rounded-2xl p-5 transition-colors flex items-start gap-3.5 cursor-pointer"
+        >
+          <div className="w-10 h-10 rounded-xl bg-[#A238FF]/15 text-[#C884FF] flex items-center justify-center shrink-0">
+            <Wind className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <div className="text-sm font-bold text-white">تنفس دیافراگمی و آرامش</div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              تمرین بصری ریتم تنفس پیش از اجرا برای صدای محکم‌تر و بدون لرزش.
+            </p>
+          </div>
+        </button>
+      </div>
+    </section>
   );
 }

@@ -24,19 +24,25 @@ export default {
           base64Audio?: string;
           practiceText?: { title?: string; text?: string } | null;
           category?: string;
+          mimeType?: string;
         };
 
-        const { base64Audio, practiceText, category } = body;
+        const { base64Audio, practiceText, category, mimeType } = body;
 
         if (!base64Audio) {
           return Response.json({ error: "محتوای صوتی دریافت نشد." }, { status: 400 });
         }
 
+        const cleanMimeType =
+          typeof mimeType === "string" && mimeType.startsWith("audio/")
+            ? mimeType.split(";")[0]
+            : "audio/webm";
+
         const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
         const audioPart = {
           inlineData: {
-            mimeType: "audio/webm",
+            mimeType: cleanMimeType,
             data: base64Audio,
           },
         };

@@ -37,7 +37,7 @@ export default function AnalysisDashboard({ analysis, isLoading, practiceTextTit
         <div className="bg-slate-950 px-4 py-3 rounded-xl border border-slate-800/60 max-w-sm text-right">
           <span className="text-[10px] uppercase tracking-wider font-mono text-amber-500 font-bold block mb-1">💡 فوت کوزه‌گری مربی:</span>
           <p className="text-xs text-slate-400 leading-relaxed">
-            قبل از خواندن شعر سنتی یا دکله، همواره فک پایینی خود را ماساژ دهید تا از تنش صدا کاسته شده و رزونانس بهتری داشته باشید.
+            قبل از خواندن شعر سنتی یا دکلمه، همواره فک پایینی خود را ماساژ دهید تا از تنش صدا کاسته شده و رزونانس بهتری داشته باشید.
           </p>
         </div>
       </div>
@@ -249,7 +249,7 @@ export default function AnalysisDashboard({ analysis, isLoading, practiceTextTit
                 className="mt-4 p-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs rounded-xl flex items-center space-x-2 space-x-reverse justify-center"
               >
                 <Trophy className="w-4 h-4 text-amber-500" />
-                <span>با آفرین کات! شما تمام مراحل تمرین صوتی خود را به پایان بردید. هم اکنون مجدداً ضبط کرده تا کیفیت خود را بسنجید!</span>
+                <span>آفرین! شما تمام مراحل تمرین صوتی خود را به پایان بردید. هم‌اکنون مجدداً ضبط کنید تا کیفیت خود را بسنجید.</span>
               </motion.div>
             )}
           </div>

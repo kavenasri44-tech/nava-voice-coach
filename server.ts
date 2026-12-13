@@ -27,17 +27,21 @@ async function startServer() {
   // Endpoints: Audio Analysis
   app.post('/api/analyze-audio', async (req, res) => {
     try {
-      const { base64Audio, practiceText, category } = req.body;
+      const { base64Audio, practiceText, category, mimeType } = req.body;
 
       if (!base64Audio) {
         return res.status(400).json({ error: "محتوای صوتی دریافت نشد." });
       }
 
-      console.log(`Analyzing audio. Size: ${Math.round(base64Audio.length / 1024)} KB. Category: ${category}`);
+      const cleanMimeType = typeof mimeType === 'string' && mimeType.startsWith('audio/')
+        ? mimeType.split(';')[0]
+        : 'audio/webm';
+
+      console.log(`Analyzing audio. Size: ${Math.round(base64Audio.length / 1024)} KB. Category: ${category}. Mime: ${cleanMimeType}`);
 
       const audioPart = {
         inlineData: {
-          mimeType: "audio/webm",
+          mimeType: cleanMimeType,
           data: base64Audio
         }
       };

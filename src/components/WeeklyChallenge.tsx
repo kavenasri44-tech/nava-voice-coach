@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
-import { Trophy, Award, Flame, Calendar, Play, Pause, ChevronLeft, Sparkles, UserCheck, Star, Users, Volume2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Trophy, Calendar, Play, Pause, Sparkles, Star } from 'lucide-react';
 import { PracticeText } from '../types';
 
 interface LeaderboardUser {
@@ -9,25 +8,23 @@ interface LeaderboardUser {
   name: string;
   avatarEmoji: string;
   badge: string;
-  badgeColor: string;
   category: 'singing' | 'voiceover' | 'dialogue';
   farsiCategory: string;
   score: number;
   audioDuration: string;
-  likes: number;
-  isVip: boolean;
+  baseFreq: number;
 }
 
 interface WeeklyChallengeProps {
   onSelectChallengeText: (text: PracticeText) => void;
-  isVip: boolean;
-  onTriggerUpgrade: () => void;
 }
 
-export default function WeeklyChallenge({ onSelectChallengeText, isVip, onTriggerUpgrade }: WeeklyChallengeProps) {
+export default function WeeklyChallenge({ onSelectChallengeText }: WeeklyChallengeProps) {
   const [playingId, setPlayingId] = useState<string | null>(null);
-  
-  // Simulated weekly superstar voices
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const stopTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeOscsRef = useRef<OscillatorNode[]>([]);
+
   const leaderboard: LeaderboardUser[] = [
     {
       id: 'leader-1',
@@ -35,59 +32,50 @@ export default function WeeklyChallenge({ onSelectChallengeText, isVip, onTrigge
       name: 'پیمان حسینی',
       avatarEmoji: '🎙️',
       badge: 'سفیر سخن و دوبلاژ',
-      badgeColor: 'from-amber-500 to-yellow-500 text-slate-950 font-black',
       category: 'voiceover',
       farsiCategory: 'دکلمه حماسی',
       score: 98,
       audioDuration: '۰:۴۵',
-      likes: 245,
-      isVip: true,
+      baseFreq: 220,
     },
     {
       id: 'leader-2',
       rank: 2,
       name: 'مریم یکتاپور',
       avatarEmoji: '🎶',
-      badge: 'حنجره بلورین ایرانی',
-      badgeColor: 'from-purple-500 to-indigo-500 text-slate-100 font-extrabold',
+      badge: 'آواز دشتی',
       category: 'singing',
-      farsiCategory: 'آواز دشتی',
+      farsiCategory: 'آواز سنتی',
       score: 95,
       audioDuration: '۱:۲۰',
-      likes: 189,
-      isVip: true,
+      baseFreq: 330,
     },
     {
       id: 'leader-3',
       rank: 3,
       name: 'امیررضا پناهی',
       avatarEmoji: '🔥',
-      badge: 'صوت پرانرژی رادیویی',
-      badgeColor: 'from-emerald-600 to-teal-500 text-slate-100 font-bold',
+      badge: 'گویندگی رادیو',
       category: 'dialogue',
       farsiCategory: 'پادکست انگیزشی',
       score: 92,
       audioDuration: '۰:۳۰',
-      likes: 154,
-      isVip: false,
+      baseFreq: 262,
     },
     {
       id: 'leader-4',
       rank: 4,
       name: 'زهرا کاظمی',
-      avatarEmoji: '🦄',
+      avatarEmoji: '🎧',
       badge: 'بیان حسی عمیق',
-      badgeColor: 'from-rose-500/10 to-rose-500/20 text-rose-400 font-semibold',
       category: 'voiceover',
-      farsiCategory: 'دکلمه عاشقانه سپهری',
+      farsiCategory: 'دکلمه معاصر',
       score: 89,
       audioDuration: '۱:۱۰',
-      likes: 112,
-      isVip: false,
-    }
+      baseFreq: 294,
+    },
   ];
 
-  // Exclusive Weekly Contest Text object
   const weeklyChallengeText: PracticeText = {
     id: 'text-challenge',
     title: 'چالش ویژه هفته: غزل شورانگیز «وطن» از اخوان ثالث',
@@ -96,222 +84,245 @@ export default function WeeklyChallenge({ onSelectChallengeText, isVip, onTrigge
     text: 'بخوان به نام گل سرخ، در مخروبه‌های شب\nکه آفتاب دوباره با طراوت عاطفه سر خواهد زد\nبخوان که صدای تو، زنگ بیداریِ سردابه‌های خاموش است\nوطن، ای طنینِ دیرینه و مانا، دگر باره بتاب...',
     author: 'مهدی اخوان ثالث',
     difficulty: 'hard',
-    farsiDifficulty: 'بسیار سنگین (نیازمند تنظیم دقیق طنین گلو)',
-    suggestedTempo: 'آرام، غم‌انگیز با شکوه حماسی فزاینده'
+    farsiDifficulty: 'پیشرفته (نیازمند تنظیم دقیق طنین گلو)',
+    suggestedTempo: 'آرام، با شکوه حماسی فزاینده',
   };
 
-  const handleStartChallenge = () => {
-    onSelectChallengeText(weeklyChallengeText);
-  };
-
-  const toggleMockPlay = (id: string) => {
-    if (playingId === id) {
-      setPlayingId(null);
-    } else {
-      setPlayingId(id);
-      // Automatically reset audio simulation after 5s
-      setTimeout(() => {
-        setPlayingId(currentId => currentId === id ? null : currentId);
-      }, 5000);
+  const stopPreviewAudio = () => {
+    if (stopTimeoutRef.current) {
+      clearTimeout(stopTimeoutRef.current);
+      stopTimeoutRef.current = null;
     }
+    activeOscsRef.current.forEach((osc) => {
+      try {
+        osc.stop();
+        osc.disconnect();
+      } catch {
+        // Ignore already stopped oscillators
+      }
+    });
+    activeOscsRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => {
+      stopPreviewAudio();
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        audioCtxRef.current.close().catch(() => {});
+      }
+    };
+  }, []);
+
+  const toggleReferencePreview = (user: LeaderboardUser) => {
+    if (playingId === user.id) {
+      stopPreviewAudio();
+      setPlayingId(null);
+      return;
+    }
+
+    stopPreviewAudio();
+
+    try {
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+          audioCtxRef.current = new AudioCtx();
+        }
+        if (audioCtxRef.current.state === 'suspended') {
+          audioCtxRef.current.resume().catch(() => {});
+        }
+
+        const ctx = audioCtxRef.current;
+        const now = ctx.currentTime;
+        const intervals = [1, 1.125, 1.25, 1.5]; // Warm scale pattern
+        const oscs: OscillatorNode[] = [];
+
+        intervals.forEach((ratio, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(user.baseFreq * ratio, now + idx * 0.45);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.45);
+          gain.gain.exponentialRampToValueAtTime(0.04, now + idx * 0.45 + 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.45 + 0.42);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.45);
+          osc.stop(now + idx * 0.45 + 0.45);
+          oscs.push(osc);
+        });
+
+        activeOscsRef.current = oscs;
+      }
+    } catch {
+      // Ignore if audio context is blocked
+    }
+
+    setPlayingId(user.id);
+    stopTimeoutRef.current = setTimeout(() => {
+      setPlayingId((currentId) => (currentId === user.id ? null : currentId));
+    }, 1900);
   };
 
   return (
-    <div id="weekly-challenge-hub" className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-      
-      {/* COLUMN 1: Active Weekly Challenge Details & Action (Fills 5 columns) */}
-      <div className="lg:col-span-5 bg-gradient-to-br from-indigo-950/70 via-slate-900 to-slate-950 border border-indigo-500/20 rounded-2xl p-6 shadow-2xl relative overflow-hidden flex flex-col justify-between">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
-        <div className="absolute bottom-0 left-0 w-32 h-32 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
-
+    <div id="weekly-challenge-hub" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* COLUMN 1: Active Weekly Challenge Details & Action */}
+      <div className="lg:col-span-5 bg-[#18161E] border border-[#A238FF]/30 rounded-2xl p-6 relative overflow-hidden flex flex-col justify-between">
         <div className="space-y-5 text-right">
-          
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-400 bg-amber-400/10 border border-amber-400/20 px-3 py-1 rounded-full flex items-center space-x-1.5 space-x-reverse">
-              <Calendar className="w-3.5 h-3.5 animate-pulse" />
-              <span>مهلت باقی‌مانده: ۵ روز و ۴ ساعت</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#C884FF] flex items-center gap-1.5">
+              <Calendar className="w-4 h-4" />
+              <span>مهلت ارسال تا پایان هفته</span>
             </span>
-            <span className="text-[10px] text-slate-400 bg-slate-950 px-2 py-1 rounded border border-slate-800">
-              چالش شماره #۱۴
+            <span className="text-xs text-slate-400 font-mono">
+              چالش #۱۴
             </span>
           </div>
 
           <div className="space-y-2">
-            <h3 className="text-md font-bold text-slate-100 flex items-center space-x-2 space-x-reverse justify-end">
-              <Sparkles className="w-5 h-5 text-amber-500" />
-              <span>چالش صوتی کشوری این هفته نوا</span>
+            <h3 className="text-base font-bold text-white flex items-center gap-2 justify-start">
+              <Sparkles className="w-4 h-4 text-[#C884FF]" />
+              <span>چالش صوتی این هفته نوا</span>
             </h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              صدای مخملین خود را روی شاهکار شعر معاصر ایران امتحان کنید. مربیان ما نقاط حساس نفس‌گیری و آکسان‌گذاری آوایی حماسی قطعه را ارزیابی مضاعف می‌کنند.
+            <p className="text-xs text-slate-300 leading-relaxed">
+              شرکت برای همه کاربران رایگان است. قطعه زیر را ضبط کنید تا مربی هوشمند نقاط قوت، ریتم و آکسان‌گذاری اجرای شما را بسنجد.
             </p>
           </div>
 
-          {/* Exclusive Poem card wrapper */}
-          <div className="bg-slate-950/80 border border-indigo-500/20 p-4.5 rounded-xl text-center space-y-3 relative">
-            <span className="absolute top-2 right-2 text-[9px] font-mono font-black text-amber-500/70 bg-amber-500/10 px-2 rounded-full">
+          <div className="bg-[#0F0D13] border border-white/10 p-5 rounded-xl text-center space-y-3">
+            <div className="text-[11px] font-semibold text-[#C884FF]">
               {weeklyChallengeText.author}
-            </span>
-            <h4 className="text-xs font-black text-slate-200 mt-2">{weeklyChallengeText.title}</h4>
-            <div className="text-xs leading-loose text-indigo-300 font-serif italic max-w-sm mx-auto whitespace-pre-line tracking-wide">
+            </div>
+            <h4 className="text-xs font-bold text-white">{weeklyChallengeText.title}</h4>
+            <div className="text-xs leading-loose text-slate-200 max-w-sm mx-auto whitespace-pre-line">
               {weeklyChallengeText.text}
             </div>
           </div>
 
-          {/* Prize and Rules badge board */}
           <div className="grid grid-cols-2 gap-3 text-right">
-            <div className="bg-slate-950/50 p-2.5 rounded-lg border border-slate-900">
-              <span className="text-[9px] text-slate-500 block mb-0.5">🏆 جایزه نفر اول هفته:</span>
-              <span className="text-[10px] font-bold text-amber-400">۳ ماه اشتراک طلایی رایگان</span>
+            <div className="bg-[#0F0D13] p-3 rounded-xl border border-white/10">
+              <span className="text-[11px] text-slate-400 block mb-0.5">جایزه برگزیده هفته</span>
+              <span className="text-xs font-bold text-[#C884FF]">معرفی در رادیو نوا</span>
             </div>
-            <div className="bg-slate-950/50 p-2.5 rounded-lg border border-slate-900">
-              <span className="text-[9px] text-slate-500 block mb-0.5">🔥 ضریب امتیاز حنجره:</span>
-              <span className="text-[10px] font-bold text-indigo-400">۲ برابر (Double XP)</span>
+            <div className="bg-[#0F0D13] p-3 rounded-xl border border-white/10">
+              <span className="text-[11px] text-slate-400 block mb-0.5">سطح تمرین</span>
+              <span className="text-xs font-bold text-white">حماسی و عاطفی</span>
             </div>
           </div>
-
         </div>
 
-        <div className="mt-8 pt-5 border-t border-slate-900 space-y-3">
+        <div className="mt-6 pt-5 border-t border-white/10 space-y-2.5">
           <button
-            onClick={handleStartChallenge}
-            className="w-full bg-gradient-to-l from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-slate-100 py-3 rounded-xl text-xs font-black transition flex items-center justify-center space-x-1.5 space-x-reverse shadow-lg shadow-indigo-600/15"
+            type="button"
+            onClick={() => onSelectChallengeText(weeklyChallengeText)}
+            className="w-full bg-[#A238FF] hover:bg-[#8E24F0] text-white py-3 rounded-full text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
           >
-            <span>شروع چالش صوتی هفته و ضبط صدا 🎤</span>
+            <span>شروع رایگان چالش و ضبط صدا</span>
           </button>
-          <p className="text-[10px] text-slate-500 text-center leading-relaxed">
-            پس از پایان آنالیز، صوت با تایید شما در تالار مشاهیر و رای‌گیری کاربری قرار می‌گیرد.
+          <p className="text-[11px] text-slate-400 text-center leading-relaxed">
+            با کلیک روی دکمه بالا، متن چالش مستقیماً در استودیوی ضبط باز می‌شود.
           </p>
         </div>
-
       </div>
 
-      {/* COLUMN 2: Hall of Fame Leaderboard List (Fills 7 columns) */}
-      <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl flex flex-col justify-between">
-        
+      {/* COLUMN 2: Hall of Fame Leaderboard List */}
+      <div className="lg:col-span-7 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col justify-between">
         <div className="space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-850 pb-4 gap-2">
+          <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-white/10 pb-4 gap-2">
             <div className="text-right">
-              <h3 className="text-base font-bold text-slate-100 flex items-center space-x-2 space-x-reverse">
-                <Trophy className="w-5 h-5 text-amber-500" />
-                <span>تالار مشاهير و نخبگان صداپیشگی نوا (Hall of Fame)</span>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <Trophy className="w-5 h-5 text-[#C884FF]" />
+                <span>برترین اجراهای نمونه هفته</span>
               </h3>
               <p className="text-xs text-slate-400 mt-1">
-                برترین رکوردهای صوتی با بیشترین امتیازهای دریافتی از مربیان هوش مصنوعی و آرای همگانی مردم در هفته جاری.
+                الگوهای برتر گویندگی، آواز و پادکست بر اساس امتیاز ارزیابی هوشمند.
               </p>
             </div>
-            <div className="bg-slate-950 px-3 py-1 rounded-lg border border-slate-800 text-[10px] text-indigo-400 flex items-center space-x-1.5 space-x-reverse font-bold w-fit">
-              <Users className="w-3.5 h-3.5" />
-              <span>کاربران فعال: ۱,۲۸۰ نفر</span>
-            </div>
+            <span className="text-xs text-[#C884FF] font-semibold">
+              مشارکت رایگان و همگانی
+            </span>
           </div>
 
-          {/* Members ranks rows */}
           <div className="space-y-3">
             {leaderboard.map((user) => {
               const isPlaying = playingId === user.id;
               return (
-                <div 
+                <div
                   key={user.id}
-                  className={`p-3.5 border rounded-xl transition flex flex-col md:flex-row items-center justify-between gap-3 ${
-                    user.rank === 1 
-                      ? 'bg-amber-500/5 border-amber-500/35 relative ring-1 ring-amber-500/10' 
-                      : user.rank === 2
-                        ? 'bg-indigo-500/5 border-indigo-500/25'
-                        : 'bg-slate-950/40 border-slate-850 hover:border-slate-800'
+                  className={`p-3.5 border rounded-xl transition flex flex-col sm:flex-row items-center justify-between gap-3 ${
+                    user.rank === 1
+                      ? 'bg-[#A238FF]/10 border-[#A238FF]/40'
+                      : 'bg-[#0F0D13] border-white/10 hover:border-white/20'
                   }`}
                 >
-                  
-                  {/* Rank badge + User core info (Right side) */}
-                  <div className="flex items-center space-x-3.5 space-x-reverse w-full md:w-auto text-right">
-                    
-                    {/* Rank Circle */}
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${
-                      user.rank === 1 
-                        ? 'bg-amber-500 text-slate-950 animate-pulse' 
-                        : user.rank === 2
-                          ? 'bg-indigo-500 text-slate-100'
-                          : user.rank === 3
-                            ? 'bg-emerald-600 text-slate-100'
-                            : 'bg-slate-800 text-slate-400'
-                    }`}>
+                  <div className="flex items-center gap-3.5 w-full sm:w-auto text-right">
+                    <div
+                      className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 tabular-nums ${
+                        user.rank === 1
+                          ? 'bg-[#A238FF] text-white'
+                          : user.rank === 2
+                            ? 'bg-white/20 text-white'
+                            : 'bg-white/10 text-slate-300'
+                      }`}
+                    >
                       {user.rank}
                     </div>
 
-                    {/* Emoji Avatar wrapper */}
-                    <span className="text-2xl bg-slate-950/80 w-11 h-11 rounded-xl flex items-center justify-center border border-slate-800/80 select-none">
+                    <span className="text-xl bg-[#18161E] w-10 h-10 rounded-xl flex items-center justify-center border border-white/10 select-none shrink-0">
                       {user.avatarEmoji}
                     </span>
 
-                    <div className="overflow-hidden">
-                      <div className="flex items-center space-x-1.5 space-x-reverse">
-                        <h4 className="text-xs font-bold text-slate-100 truncate">{user.name}</h4>
-                        {user.isVip && (
-                          <span className="text-[8px] bg-amber-500/20 text-amber-500 border border-amber-500/20 px-1 rounded-sm uppercase font-black">
-                            VIP
-                          </span>
-                        )}
-                      </div>
-                      
-                      {/* Badge and Farsi Category */}
-                      <div className="flex items-center space-x-1.5 space-x-reverse mt-1">
-                        <span className={`text-[9px] px-1.5 py-0.5 rounded bg-slate-950/70 border border-slate-800 ${user.badgeColor}`}>
-                          {user.badge}
-                        </span>
-                        <span className="text-[10px] text-slate-500">
-                          {user.farsiCategory}
-                        </span>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-bold text-white truncate">{user.name}</h4>
+                      <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-400">
+                        <span className="text-[#C884FF] font-medium">{user.badge}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{user.farsiCategory}</span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Player & Evaluation Scores (Left side) */}
-                  <div className="flex items-center justify-between md:justify-end gap-4 w-full md:w-auto border-t md:border-t-0 border-slate-850 pt-2.5 md:pt-0">
-                    
-                    {/* Scores stars and rating value */}
+                  <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto border-t sm:border-t-0 border-white/10 pt-2.5 sm:pt-0">
                     <div className="text-left font-mono">
-                      <span className="text-xs text-slate-400 block">امتیاز کل:</span>
-                      <span className="text-sm font-black text-amber-500 flex items-center space-x-1">
-                        <Star className="w-3.5 h-3.5 fill-amber-500 stroke-none" />
+                      <span className="text-[10px] text-slate-400 block">امتیاز</span>
+                      <span className="text-sm font-black text-white flex items-center gap-1 tabular-nums">
+                        <Star className="w-3.5 h-3.5 fill-[#C884FF] stroke-none" />
                         <span>{user.score}%</span>
                       </span>
                     </div>
 
-                    {/* Interactive review audio player simulation */}
                     <button
-                      onClick={() => toggleMockPlay(user.id)}
-                      className={`p-2.5 rounded-xl transition ${
-                        isPlaying 
-                          ? 'bg-rose-500 text-white animate-pulse' 
-                          : 'bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400'
+                      type="button"
+                      onClick={() => toggleReferencePreview(user)}
+                      className={`px-3 py-2 rounded-full transition flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
+                        isPlaying
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-[#A238FF]/15 hover:bg-[#A238FF]/25 text-[#C884FF]'
                       }`}
-                      title={isPlaying ? 'توقف پخش اثر' : 'شنیدن صدای نمونه اثر'}
+                      title={isPlaying ? 'توقف پیش‌نمایش گام' : 'شنیدن گام مرجع'}
                     >
                       {isPlaying ? (
-                        <Pause className="w-4 h-4 fill-white stroke-none" />
+                        <Pause className="w-3.5 h-3.5 fill-white stroke-none" />
                       ) : (
-                        <div className="flex items-center space-x-1 space-x-reverse text-xs font-bold">
-                          <Play className="w-3.5 h-3.5 fill-indigo-400 stroke-none" />
-                          <span className="text-[10px] font-semibold">{user.audioDuration}</span>
-                        </div>
+                        <>
+                          <Play className="w-3.5 h-3.5 fill-[#C884FF] stroke-none" />
+                          <span className="text-[11px] tabular-nums">{user.audioDuration}</span>
+                        </>
                       )}
                     </button>
-
                   </div>
-
                 </div>
               );
             })}
           </div>
-
         </div>
 
-        <div className="mt-6 border-t border-slate-850 pt-4 flex flex-col md:flex-row md:items-center md:justify-between text-xs text-slate-500 text-right gap-3">
-          <p>❤️ پسند مربی: کانون دکلمه و پادکست نوا هرهفته بهترین آثار ارسالی را به استودیوهای رادیو معرفی می‌نماید.</p>
-          <span className="font-mono">قوانین و استانداردهای ضبط عاری از نویز محیطی</span>
+        <div className="mt-6 border-t border-white/10 pt-4 flex flex-col md:flex-row md:items-center md:justify-between text-xs text-slate-400 text-right gap-2">
+          <p>برترین اجراها هر هفته در صفحه اصلی و رادیو نوا معرفی می‌شوند.</p>
+          <span className="text-[11px]">ضبط با کیفیت بدون نویز محیطی</span>
         </div>
-
       </div>
-
     </div>
   );
 }

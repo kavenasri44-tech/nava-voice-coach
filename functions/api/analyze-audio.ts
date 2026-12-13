@@ -21,21 +21,27 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
     const body = (await context.request.json()) as {
       base64Audio?: string;
+      mimeType?: string;
       practiceText?: { title?: string; text?: string } | null;
       category?: string;
     };
 
-    const { base64Audio, practiceText, category } = body;
+    const { base64Audio, mimeType, practiceText, category } = body;
 
     if (!base64Audio) {
       return Response.json({ error: "محتوای صوتی دریافت نشد." }, { status: 400 });
     }
 
+    const safeMimeType =
+      typeof mimeType === "string" && mimeType.startsWith("audio/")
+        ? mimeType.split(";")[0]
+        : "audio/webm";
+
     const ai = new GoogleGenAI({ apiKey });
 
     const audioPart = {
       inlineData: {
-        mimeType: "audio/webm",
+        mimeType: safeMimeType,
         data: base64Audio,
       },
     };
