@@ -19,14 +19,16 @@ interface GeminiRestResponse {
 }
 
 const GEMINI_MODEL_CANDIDATES = [
+  "gemini-2.5-flash-lite",
   "gemini-2.5-flash",
-  "gemini-3.5-flash",
   "gemini-4-hydrogen",
+  "gemini-3.5-flash",
 ];
 
 async function callGeminiRest(
   apiKey: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  timeoutMs = 15000
 ): Promise<{ ok: true; text: string; model: string } | { ok: false; status: number; detail: string }> {
   let lastStatus = 500;
   let lastDetail = "Unknown upstream error";
@@ -44,7 +46,7 @@ async function callGeminiRest(
           "x-goog-api-key": apiKey.trim(),
         },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
 
       const data = (await res.json().catch(() => ({}))) as GeminiRestResponse;
@@ -55,7 +57,9 @@ async function callGeminiRest(
             ?.map((part) => part.text ?? "")
             .join("") ?? "";
         if (!text) {
-          return { ok: false, status: 502, detail: "پاسخ خالی از مدل دریافت شد." };
+          lastStatus = 502;
+          lastDetail = "پاسخ خالی از مدل دریافت شد.";
+          continue;
         }
         return { ok: true, text, model };
       }
@@ -63,14 +67,17 @@ async function callGeminiRest(
       lastStatus = res.status;
       lastDetail = data.error?.message || `HTTP ${res.status}`;
 
-      // Only try next model if this model ID was not found / unsupported
-      if (res.status !== 404) {
+      // Retry with the next candidate model on model-not-found or temporary upstream overload/rate-limit
+      const shouldFallback =
+        res.status === 404 || res.status === 429 || res.status === 500 || res.status === 503;
+      if (!shouldFallback) {
         return { ok: false, status: res.status, detail: lastDetail };
       }
     } catch (err) {
       lastStatus = 504;
       lastDetail = err instanceof Error ? err.message : String(err);
-      return { ok: false, status: lastStatus, detail: lastDetail };
+      // On timeout or transient network hiccup, try the next candidate model
+      continue;
     }
   }
 
