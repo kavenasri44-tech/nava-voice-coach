@@ -1,10 +1,80 @@
-import { GoogleGenAI, Type } from "@google/genai";
-
 interface Env {
   GEMINI_API_KEY?: string;
   ASSETS: {
     fetch: (request: Request) => Promise<Response>;
   };
+}
+
+interface GeminiRestResponse {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{ text?: string }>;
+    };
+  }>;
+  error?: {
+    code?: number;
+    message?: string;
+    status?: string;
+  };
+}
+
+const GEMINI_MODEL_CANDIDATES = [
+  "gemini-2.5-flash",
+  "gemini-3.5-flash",
+  "gemini-4-hydrogen",
+];
+
+async function callGeminiRest(
+  apiKey: string,
+  payload: Record<string, unknown>
+): Promise<{ ok: true; text: string; model: string } | { ok: false; status: number; detail: string }> {
+  let lastStatus = 500;
+  let lastDetail = "Unknown upstream error";
+
+  for (const model of GEMINI_MODEL_CANDIDATES) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent`;
+
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey.trim(),
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(25000),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as GeminiRestResponse;
+
+      if (res.ok) {
+        const text =
+          data.candidates?.[0]?.content?.parts
+            ?.map((part) => part.text ?? "")
+            .join("") ?? "";
+        if (!text) {
+          return { ok: false, status: 502, detail: "پاسخ خالی از مدل دریافت شد." };
+        }
+        return { ok: true, text, model };
+      }
+
+      lastStatus = res.status;
+      lastDetail = data.error?.message || `HTTP ${res.status}`;
+
+      // Only try next model if this model ID was not found / unsupported
+      if (res.status !== 404) {
+        return { ok: false, status: res.status, detail: lastDetail };
+      }
+    } catch (err) {
+      lastStatus = 504;
+      lastDetail = err instanceof Error ? err.message : String(err);
+      return { ok: false, status: lastStatus, detail: lastDetail };
+    }
+  }
+
+  return { ok: false, status: lastStatus, detail: lastDetail };
 }
 
 export default {
@@ -38,15 +108,6 @@ export default {
             ? mimeType.split(";")[0]
             : "audio/webm";
 
-        const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-
-        const audioPart = {
-          inlineData: {
-            mimeType: cleanMimeType,
-            data: base64Audio,
-          },
-        };
-
         const contextualBrief = practiceText
           ? `کاربر قطعه ای صوتی ضبط کرده است که تمرین مجدد متن صوتی زیر است:\nعنوان: "${practiceText.title ?? ""}"\nخوانش/متن: "${practiceText.text ?? ""}"\nموضوع تمرین: "${category === "singing" ? "خوانندگی و آواز سنتی" : "دکلمه، گویندگی و فن بیان"}"`
           : `کاربر گفتار یا آوازی آزادانه و دلبخواه ضبط کرده است که متن از پیش تعریفی ندارد. او را در مهارتهای طنین صوتی، تنفس دیافراگمی و کنترل صدا راهنمایی کنید.`;
@@ -69,34 +130,46 @@ export default {
           تذکر: قالب خروجی دقیقاً منطبق بر مشخصات JSON درخواستی زیر باشد.
         `;
 
-        const response = await ai.models.generateContent({
-          model: "gemini-3.5-flash",
-          contents: [audioPart, instruction],
-          config: {
+        const result = await callGeminiRest(env.GEMINI_API_KEY, {
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: cleanMimeType,
+                    data: base64Audio,
+                  },
+                },
+                { text: instruction },
+              ],
+            },
+          ],
+          generationConfig: {
             responseMimeType: "application/json",
             responseSchema: {
-              type: Type.OBJECT,
+              type: "OBJECT",
               properties: {
-                score_overall: { type: Type.INTEGER, description: "میانگین وزنی کیفیت نهایی صدا بین 10 تا 100" },
-                score_pitch: { type: Type.INTEGER, description: "امتیاز پایداری گام صوتی بین 10 تا 100" },
-                score_pacing: { type: Type.INTEGER, description: "امتیاز ریتم، سرعت و مکث‌ها بین 10 تا 100" },
-                score_articulation: { type: Type.INTEGER, description: "امتیاز شفافیت و تلفظ کامل کلمات بین 10 تا 100" },
-                score_emotion: { type: Type.INTEGER, description: "امتیاز نفوذ، احساس و طنین صوتی بین 10 تا 100" },
-                transcription: { type: Type.STRING, description: "متن دقیق پیاده شده فارسی استخراج شده از صوت کاربر" },
-                feedback_farsi: { type: Type.STRING, description: "خلاصه ارزیابی و راهنمایی‌های مربی به زبان فارسی شیرین و صمیمی" },
+                score_overall: { type: "INTEGER", description: "میانگین وزنی کیفیت نهایی صدا بین 10 تا 100" },
+                score_pitch: { type: "INTEGER", description: "امتیاز پایداری گام صوتی بین 10 تا 100" },
+                score_pacing: { type: "INTEGER", description: "امتیاز ریتم، سرعت و مکث‌ها بین 10 تا 100" },
+                score_articulation: { type: "INTEGER", description: "امتیاز شفافیت و تلفظ کامل کلمات بین 10 تا 100" },
+                score_emotion: { type: "INTEGER", description: "امتیاز نفوذ، احساس و طنین صوتی بین 10 تا 100" },
+                transcription: { type: "STRING", description: "متن دقیق پیاده شده فارسی استخراج شده از صوت کاربر" },
+                feedback_farsi: { type: "STRING", description: "خلاصه ارزیابی و راهنمایی‌های مربی به زبان فارسی شیرین و صمیمی" },
                 strengths: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING },
+                  type: "ARRAY",
+                  items: { type: "STRING" },
                   description: "لیست نقاط بسیار قوی و موفقیت صوتی کاربر در این ضبط",
                 },
                 weaknesses: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING },
+                  type: "ARRAY",
+                  items: { type: "STRING" },
                   description: "لیست ایرادها، تنش‌های عضلانی یا ضعف‌های صامت خوانی",
                 },
                 step_by_step_exercises: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING },
+                  type: "ARRAY",
+                  items: { type: "STRING" },
                   description: "۳ گام تمرینی یا ورز صوتی مشخص و کاربردی برای بهسازی سریع صدا پیش از تلاش بعدی",
                 },
               },
@@ -116,7 +189,18 @@ export default {
           },
         });
 
-        const jsonOutput = JSON.parse(response.text || "{}");
+        if (result.ok === false) {
+          console.error("Worker analyze-audio Gemini error:", result.status, result.detail);
+          return Response.json(
+            {
+              error: "ارتباط با سرور آنالیزور صوتی دچار اشکال شد. لطفاً اندازه ضبط را کوتاه‌تر کرده و دوباره تلاش کنید.",
+              detail: result.detail,
+            },
+            { status: 500 }
+          );
+        }
+
+        const jsonOutput = JSON.parse(result.text);
         return Response.json(jsonOutput);
       } catch (err) {
         console.error("Worker analyze-audio failed:", err);
@@ -147,13 +231,13 @@ export default {
         let systemInstruction = "";
         if (coachId === "coach-1") {
           systemInstruction =
-            "تو 'استاد پرواز' مربی کارآزموده آواز کلاسیک و سنتی ایران زمین هستی. لحنی مشفقانه، صمیمی، دلسوز، محترم، ادیبانه و شاعرانه داری. با اصطلاحات سنتی موسیقی نظیر ردیف، تحریرهای ریز صوتی، دستگاه همایون، نفس‌گیری دیافراگم، زنگ دهان صحبت می‌کنی. پاسخ‌ها همواره غنی و به فاصه به زبان فارسی ادبی روان باشد.";
+            "تو 'استاد پرواز' مربی کارآزموده آواز کلاسیک و سنتی ایران زمین هستی. لحنی مشفقانه، صمیمی، دلسوز، محترم، ادیبانه و شاعرانه داری. با اصطلاحات سنتی موسیقی نظیر ردیف، تحریرهای ریز صوتی، دستگاه همایون، نفس‌گیری دیافراگم، زنگ دهان صحبت می‌کنی. پاسخ‌ها همواره غنی و به زبان فارسی ادبی روان باشد.";
         } else if (coachId === "coach-2") {
           systemInstruction =
-            "تو 'سیمین آوا' مجری خوش‌الحان رادیو و مربی باسابقه فن بیان، آکسان‌گذاری صوتی، دکلمه و گویندگی هستی. لحنت بسیار ملایم، شمرده، فصیح، هنری و سرشار از صمیمیت کلامی است. بر خوانش درست صامت‌ها، تنفس مابین جملات ادبی و نفوذ لحن عاطفی تمرکز داری. همواره به زبان دلسوزانه و هنرمدانه فارسی پاسخ بده.";
+            "تو 'سیمین آوا' مجری خوش‌الحان رادیو و مربی باسابقه فن بیان، آکسان‌گذاری صوتی، دکلمه و گویندگی هستی. لحنت بسیار ملایم، شمرده، فصیح، هنری و سرشار از صمیمیت کلامی است. بر خوانش درست صامت‌ها، تنفس مابین جملات ادبی و نفوذ لحن عاطفی تمرکز داری. همواره به زبان دلسوزانه و هنرمندانه فارسی پاسخ بده.";
         } else {
           systemInstruction =
-            "تو 'دکتر صداساز' مربی علمی صداسازی، بهداشت صوتی و پزشک تارهای صوتی رها از گرفتگی هستی. لحنت مستند علمی، شفا دهنده، تشویق‌کننده، شکیبا و بسیار عملیاتی و رسا است. تمرین‌های فیزیکی صوت (همچون Lip Trill، تمرین هومینگ آوایی، مهار لرزش چانه، سرفه سبک) معرفی می‌کنی. پاسخ‌ها همواره کاربردی و فارسی باشد.";
+            "تو 'دکتر صداساز' مربی علمی صداسازی، بهداشت صوتی و پزشک تارهای صوتی رها از گرفتگی هستی. لحنت مستند علمی، شفادهنده، تشویق‌کننده، شکیبا و بسیار عملیاتی و رسا است. تمرین‌های فیزیکی صوت (همچون Lip Trill، تمرین هومینگ آوایی، مهار لرزش چانه، سرفه سبک) معرفی می‌کنی. پاسخ‌ها همواره کاربردی و فارسی باشد.";
         }
 
         const contents = chatHistory.map((m) => ({
@@ -168,18 +252,28 @@ export default {
           });
         }
 
-        const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-
-        const response = await ai.models.generateContent({
-          model: "gemini-3.5-flash",
+        const result = await callGeminiRest(env.GEMINI_API_KEY, {
+          systemInstruction: {
+            parts: [{ text: systemInstruction }],
+          },
           contents,
-          config: {
-            systemInstruction,
+          generationConfig: {
             temperature: 0.75,
           },
         });
 
-        return Response.json({ reply: response.text });
+        if (result.ok === false) {
+          console.error("Worker chat Gemini error:", result.status, result.detail);
+          return Response.json(
+            {
+              error: "مربی صوتی موقتاً در حنجره دچار تنش گردید! مایلید کمی بعد پیام دهید؟",
+              detail: result.detail,
+            },
+            { status: 500 }
+          );
+        }
+
+        return Response.json({ reply: result.text });
       } catch (err) {
         console.error("Worker chat failed:", err);
         return Response.json(
