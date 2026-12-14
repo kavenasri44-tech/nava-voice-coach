@@ -13,9 +13,14 @@ import {
   RefreshCw,
   Mic,
   Star,
+  Image as ImageIcon,
+  Send,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { RadioBroadcastTrack } from '../types';
+import SectionWatermark from './SectionWatermark';
+import RadioCardModal from './RadioCardModal';
+import { buildShareMetadata, RadioCardPayload } from '../utils/radioCardGenerator';
 
 interface CuratedReferenceTrack {
   id: string;
@@ -120,6 +125,9 @@ export default function RadioStation() {
   const [likesCount, setLikesCount] = useState<Record<string, number>>({});
   const [hasLiked, setHasLiked] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [feedFilter, setFeedFilter] = useState<'all' | 'singing' | 'poetry'>('all');
+  const [feedSort, setFeedSort] = useState<'newest' | 'popular'>('newest');
+  const [cardPayload, setCardPayload] = useState<RadioCardPayload | null>(null);
 
   const realAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -136,7 +144,21 @@ export default function RadioStation() {
           tracks?: RadioBroadcastTrack[];
         };
         setDbConfigured(data.configured !== false);
-        setBroadcastTracks(Array.isArray(data.tracks) ? data.tracks : []);
+        const list = Array.isArray(data.tracks) ? data.tracks : [];
+        setBroadcastTracks(list);
+
+        if (typeof window !== 'undefined') {
+          const targetId = new URLSearchParams(window.location.search).get('station');
+          if (targetId) {
+            const foundIdx = list.findIndex((t) => t.id === targetId);
+            if (foundIdx !== -1) {
+              setCurrentIdx(foundIdx);
+            } else {
+              const refIdx = CURATED_TRACKS.findIndex((t) => t.id === targetId);
+              if (refIdx !== -1) setCurrentIdx(list.length + refIdx);
+            }
+          }
+        }
       }
     } catch {
       // Keep fallback curated list if offline
@@ -149,8 +171,25 @@ export default function RadioStation() {
     fetchBroadcastQueue();
   }, []);
 
+  const filteredBroadcasts = broadcastTracks
+    .filter((t) => {
+      if (feedFilter === 'all') return true;
+      const cat = t.farsiCategory || '';
+      const isSinging = cat.includes('آواز') || cat.includes('تصنیف');
+      return feedFilter === 'singing' ? isSinging : !isSinging;
+    })
+    .slice()
+    .sort((a, b) => {
+      if (feedSort === 'popular') {
+        const likesA = likesCount[a.id] ?? a.likes;
+        const likesB = likesCount[b.id] ?? b.likes;
+        if (likesB !== likesA) return likesB - likesA;
+      }
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+
   const allStations: UnifiedStationItem[] = [
-    ...broadcastTracks.map((t, idx) => ({
+    ...filteredBroadcasts.map((t, idx) => ({
       id: t.id,
       kind: 'broadcast' as const,
       frequency: `نوبت #${idx + 1}`,
@@ -399,11 +438,32 @@ export default function RadioStation() {
     }
   };
 
+  const openGraphicCardForTrack = (item: UnifiedStationItem) => {
+    setCardPayload({
+      id: item.id,
+      performerName: item.vocalist,
+      title: item.title,
+      author: item.poemAuthor,
+      farsiCategory: item.farsiCategory,
+      scoreOverall: item.scoreOverall ?? 95,
+    });
+  };
+
   const activeLikes = likesCount[track.id] ?? track.likes;
   const activeHasLiked = hasLiked[track.id] ?? false;
+  const activeTelegramHref = buildShareMetadata({
+    id: track.id,
+    performerName: track.vocalist,
+    title: track.title,
+    author: track.poemAuthor,
+    farsiCategory: track.farsiCategory,
+    scoreOverall: track.scoreOverall ?? 95,
+  }).telegramUrl;
 
   return (
     <div id="nava-radio-station-workspace" className="space-y-6">
+      <RadioCardModal payload={cardPayload} onClose={() => setCardPayload(null)} />
+
       <audio
         ref={realAudioRef}
         className="hidden"
@@ -427,7 +487,9 @@ export default function RadioStation() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* LEFT: Curated Audio Console */}
         <div className="lg:col-span-6 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
-          <div className="space-y-4 text-right">
+          <SectionWatermark variant="radio" />
+
+          <div className="relative z-10 space-y-4 text-right">
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs font-semibold text-[#C884FF] flex items-center gap-1.5">
                 <RadioTower className="w-4 h-4" />
@@ -451,7 +513,7 @@ export default function RadioStation() {
           </div>
 
           {/* Tuner Display Card */}
-          <div className="my-7 bg-[#0F0D13] border border-white/10 rounded-xl p-5 text-center space-y-4 relative overflow-hidden">
+          <div className="relative z-10 my-7 bg-[#0F0D13] border border-white/10 rounded-xl p-5 text-center space-y-4 overflow-hidden">
             <div className="absolute inset-x-0 bottom-0 h-12 opacity-25 flex items-end justify-center gap-1.5 px-6 pointer-events-none">
               {EQ_BAR_PATTERN.map((barHeight, i) => (
                 <motion.div
@@ -514,7 +576,6 @@ export default function RadioStation() {
               </p>
             </div>
 
-            {/* Playback progress or tuner ruler */}
             <div className="border-t border-b border-white/10 py-1.5 relative select-none">
               <div className="h-1.5 bg-white/10 rounded-full relative overflow-hidden">
                 {track.kind === 'broadcast' ? (
@@ -538,7 +599,7 @@ export default function RadioStation() {
           </div>
 
           {/* Control Deck */}
-          <div className="space-y-3">
+          <div className="relative z-10 space-y-3">
             <div className="flex items-center justify-center gap-4">
               <button
                 type="button"
@@ -600,7 +661,7 @@ export default function RadioStation() {
                 </h4>
               </div>
               {track.scoreOverall && (
-                <span className="px-3 py-1 rounded-full bg-[#A238FF]/15 border border-[#A238FF]/40 text-xs font-bold text-[#C884FF] tabular-nums shrink-0">
+                <span className="text-xs font-bold text-[#C884FF] tabular-nums shrink-0">
                   امتیاز {track.scoreOverall}%
                 </span>
               )}
@@ -637,8 +698,8 @@ export default function RadioStation() {
               </p>
             </div>
 
-            <div className="flex items-center justify-between border-t border-white/10 pt-4 text-xs font-semibold">
-              <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/10 pt-4 text-xs font-semibold">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => handleLike(track)}
@@ -654,18 +715,37 @@ export default function RadioStation() {
 
                 <button
                   type="button"
+                  onClick={() => openGraphicCardForTrack(track)}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#A238FF]/15 border border-[#A238FF]/40 text-[#C884FF] hover:text-white transition cursor-pointer"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>کارت گرافیکی</span>
+                </button>
+
+                <a
+                  href={activeTelegramHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#229ED9]/15 border border-[#229ED9]/40 text-[#5CC2F2] hover:text-white transition"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>تلگرام</span>
+                </a>
+
+                <button
+                  type="button"
                   onClick={() => handleShare(track.id)}
                   className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0F0D13] border border-white/10 text-slate-300 hover:border-white/25 transition cursor-pointer"
                 >
                   {copiedId === track.id ? (
                     <>
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="text-emerald-300">لینک کپی شد</span>
+                      <span className="text-emerald-300">کپی شد</span>
                     </>
                   ) : (
                     <>
                       <Share2 className="w-3.5 h-3.5" />
-                      <span>اشتراک‌گذاری</span>
+                      <span>لینک</span>
                     </>
                   )}
                 </button>
@@ -677,56 +757,115 @@ export default function RadioStation() {
         </div>
       </div>
 
-      {/* PUBLIC BROADCAST QUEUE LIST (REAL USER RECORDINGS +90) */}
-      <div className="bg-[#18161E] border border-white/10 rounded-2xl p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+      {/* PUBLIC SOCIAL AUDIO FEED (REAL USER RECORDINGS +90) */}
+      <div className="bg-[#18161E] border border-white/10 rounded-2xl p-6 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div className="text-right">
             <h4 className="text-base font-bold text-white flex items-center gap-2">
               <Mic className="w-4 h-4 text-[#C884FF]" />
-              <span>نوبت پخش آثار برگزیده کاربران (امتیاز +۹۰)</span>
+              <span>تالار اجتماعی رادیو نوا (آثار +۹۰ کاربران)</span>
             </h4>
             <p className="text-xs text-slate-400 mt-1">
-              آثار شعر، دکلمه ادبی و آواز که در ارزیابی هوشمند نمره بالای ۹۰ دریافت کرده‌اند به‌طور عمومی اینجا پخش می‌شوند.
+              بشنوید، پسند کنید و کارت گرافیکی آثار برگزیده را در تلگرام و شبکه‌های اجتماعی به اشتراک بگذارید.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={fetchBroadcastQueue}
-            disabled={isLoadingTracks}
-            className="px-4 py-2 rounded-full bg-[#0F0D13] hover:bg-white/5 border border-white/10 text-xs font-semibold text-slate-300 flex items-center gap-1.5 self-start sm:self-center cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoadingTracks ? 'animate-spin text-[#C884FF]' : ''}`} />
-            <span>بروزرسانی صف پخش</span>
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex bg-[#0F0D13] p-1 rounded-full border border-white/10 text-[11px] font-semibold gap-1">
+              <button
+                type="button"
+                onClick={() => setFeedFilter('all')}
+                className={`px-3 py-1 rounded-full cursor-pointer transition ${
+                  feedFilter === 'all' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                همه
+              </button>
+              <button
+                type="button"
+                onClick={() => setFeedFilter('poetry')}
+                className={`px-3 py-1 rounded-full cursor-pointer transition ${
+                  feedFilter === 'poetry' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                شعر و دکلمه
+              </button>
+              <button
+                type="button"
+                onClick={() => setFeedFilter('singing')}
+                className={`px-3 py-1 rounded-full cursor-pointer transition ${
+                  feedFilter === 'singing' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                آواز و تصنیف
+              </button>
+            </div>
+
+            <div className="flex bg-[#0F0D13] p-1 rounded-full border border-white/10 text-[11px] font-semibold gap-1">
+              <button
+                type="button"
+                onClick={() => setFeedSort('newest')}
+                className={`px-3 py-1 rounded-full cursor-pointer transition ${
+                  feedSort === 'newest' ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                جدیدترین
+              </button>
+              <button
+                type="button"
+                onClick={() => setFeedSort('popular')}
+                className={`px-3 py-1 rounded-full cursor-pointer transition ${
+                  feedSort === 'popular' ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                محبوب‌ترین
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={fetchBroadcastQueue}
+              disabled={isLoadingTracks}
+              className="px-3.5 py-2 rounded-full bg-[#0F0D13] hover:bg-white/5 border border-white/10 text-xs font-semibold text-slate-300 flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingTracks ? 'animate-spin text-[#C884FF]' : ''}`} />
+              <span>بروزرسانی</span>
+            </button>
+          </div>
         </div>
 
         {!dbConfigured ? (
           <div className="bg-[#0F0D13] border border-amber-500/30 rounded-xl p-4 text-xs text-amber-200 leading-relaxed text-right">
-            صف پخش همگانی آماده کدنویسی شده است و برای ذخیره‌سازی همگانی در کلادفلر منتظر اتصال دیتابیس رایگان <strong>Cloudflare D1 (RADIO_DB)</strong> است.
+            صف پخش همگانی آماده است و پس از اتصال دیتابیس کلادفلر فعال می‌شود.
           </div>
-        ) : broadcastTracks.length === 0 && !isLoadingTracks ? (
+        ) : filteredBroadcasts.length === 0 && !isLoadingTracks ? (
           <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-5 text-center space-y-1">
-            <p className="text-xs font-bold text-white">هنوز اثری از کاربران در نوبت پخش ثبت نشده است.</p>
+            <p className="text-xs font-bold text-white">هنوز اثری در این دسته‌بندی ثبت نشده است.</p>
             <p className="text-xs text-slate-400">
               اولین نفر باشید! در بخش «ضبط و سنجش»، یکی از اشعار یا آوازها را با امتیاز بالای ۹۰ بخوانید تا صدایتان با نام خودتان اینجا پخش شود.
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {broadcastTracks.map((item, idx) => {
+            {filteredBroadcasts.map((item, idx) => {
               const isCurrent = track.id === item.id;
+              const currentLikes = likesCount[item.id] ?? item.likes;
+              const liked = hasLiked[item.id] ?? false;
+
               return (
-                <button
+                <div
                   key={item.id}
-                  type="button"
-                  onClick={() => selectStation(idx, true)}
-                  className={`text-right p-4 rounded-xl border transition flex items-center justify-between gap-3 cursor-pointer ${
+                  className={`p-4 rounded-xl border transition flex items-center justify-between gap-3 ${
                     isCurrent
                       ? 'bg-[#A238FF]/15 border-[#A238FF]'
                       : 'bg-[#0F0D13] border-white/10 hover:border-white/25'
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => selectStation(idx, true)}
+                    className="flex items-center gap-3 min-w-0 text-right flex-1 cursor-pointer"
+                  >
                     <div
                       className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
                         isCurrent && isPlaying
@@ -744,18 +883,62 @@ export default function RadioStation() {
                       <div className="text-xs font-bold text-white truncate">{item.performerName}</div>
                       <div className="text-[11px] text-slate-400 truncate mt-0.5">{item.title}</div>
                     </div>
-                  </div>
+                  </button>
 
-                  <div className="flex items-center gap-3 shrink-0 text-xs">
+                  <div className="flex items-center gap-2 shrink-0 text-xs">
                     <span className="font-bold text-[#C884FF] flex items-center gap-1 tabular-nums">
                       <Star className="w-3.5 h-3.5 fill-[#C884FF] stroke-none" />
                       {item.scoreOverall}%
                     </span>
-                    <span className="text-[11px] text-slate-400 font-mono tabular-nums">
-                      {formatSeconds(item.durationSeconds)}
-                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleLike({
+                          id: item.id,
+                          kind: 'broadcast',
+                          frequency: '',
+                          title: item.title,
+                          vocalist: item.performerName,
+                          farsiCategory: item.farsiCategory,
+                          poemAuthor: item.author,
+                          duration: formatSeconds(item.durationSeconds),
+                          likes: item.likes,
+                          coachReview: item.coachFeedback,
+                          scoreOverall: item.scoreOverall,
+                          audioUrl: item.audioUrl,
+                        })
+                      }
+                      className={`px-2.5 py-1.5 rounded-full border flex items-center gap-1 transition cursor-pointer ${
+                        liked
+                          ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                          : 'border-white/10 bg-[#18161E] text-slate-300 hover:border-white/25'
+                      }`}
+                      title="پسندیدن"
+                    >
+                      <Heart className={`w-3 h-3 ${liked ? 'fill-rose-500 stroke-none' : ''}`} />
+                      <span className="tabular-nums text-[11px]">{currentLikes}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCardPayload({
+                          id: item.id,
+                          performerName: item.performerName,
+                          title: item.title,
+                          author: item.author,
+                          farsiCategory: item.farsiCategory,
+                          scoreOverall: item.scoreOverall,
+                        })
+                      }
+                      className="p-1.5 rounded-full border border-white/10 bg-[#18161E] text-[#C884FF] hover:border-[#A238FF]/50 transition cursor-pointer"
+                      title="ساخت کارت گرافیکی و اشتراک در تلگرام"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>

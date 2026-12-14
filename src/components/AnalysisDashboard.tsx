@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AnalysisResult } from '../types';
+import { AnalysisResult, PracticeText, RadioBroadcastTrack } from '../types';
 import {
   Trophy,
   Check,
@@ -13,8 +13,11 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import RadioCardModal from './RadioCardModal';
+import { RadioCardPayload } from '../utils/radioCardGenerator';
 
 interface RecordingPayload {
   base64Audio: string;
@@ -25,7 +28,7 @@ interface RecordingPayload {
 interface AnalysisDashboardProps {
   analysis: AnalysisResult;
   isLoading: boolean;
-  practiceTextTitle?: string;
+  selectedText?: PracticeText | null;
   recording?: RecordingPayload | null;
   onRetake: () => void;
   onOpenRadio?: () => void;
@@ -34,7 +37,7 @@ interface AnalysisDashboardProps {
 export default function AnalysisDashboard({
   analysis,
   isLoading,
-  practiceTextTitle,
+  selectedText,
   recording,
   onRetake,
   onOpenRadio,
@@ -43,7 +46,8 @@ export default function AnalysisDashboard({
   const [performerName, setPerformerName] = useState('');
   const [isSubmittingRadio, setIsSubmittingRadio] = useState(false);
   const [radioSubmitError, setRadioSubmitError] = useState<string | null>(null);
-  const [radioSubmitted, setRadioSubmitted] = useState(false);
+  const [submittedTrack, setSubmittedTrack] = useState<RadioBroadcastTrack | null>(null);
+  const [cardPayload, setCardPayload] = useState<RadioCardPayload | null>(null);
 
   if (isLoading) {
     return (
@@ -89,7 +93,7 @@ export default function AnalysisDashboard({
 
   const handleSubmitToRadio = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!analysis.radioEligibilityToken || !recording || isSubmittingRadio || radioSubmitted) return;
+    if (!analysis.radioEligibilityToken || !recording || isSubmittingRadio || submittedTrack) return;
 
     const trimmed = performerName.trim();
     if (trimmed.length < 2) {
@@ -112,12 +116,12 @@ export default function AnalysisDashboard({
         }),
       });
 
-      const data = (await response.json()) as { error?: string };
-      if (!response.ok) {
+      const data = (await response.json()) as { track?: RadioBroadcastTrack; error?: string };
+      if (!response.ok || !data.track) {
         throw new Error(data.error || 'خطا در ثبت اثر در صف پخش رادیو.');
       }
 
-      setRadioSubmitted(true);
+      setSubmittedTrack(data.track);
     } catch (err: unknown) {
       setRadioSubmitError(err instanceof Error ? err.message : 'خطا در ارسال به رادیو نوا.');
     } finally {
@@ -136,6 +140,8 @@ export default function AnalysisDashboard({
 
   return (
     <div id="analysis-dashboard-root" className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <RadioCardModal payload={cardPayload} onClose={() => setCardPayload(null)} />
+
       {/* LEFT COLUMN: Overview Circular score and stats */}
       <div className="lg:col-span-1 flex flex-col space-y-6">
         <div className="bg-[#18161E] border border-white/10 rounded-2xl p-6 relative overflow-hidden flex flex-col items-center">
@@ -181,9 +187,9 @@ export default function AnalysisDashboard({
                     ? 'آماده برای تکامل و پیشرفت'
                     : 'نیازمند تمرین و گرم‌کردن صدا'}
             </h4>
-            {practiceTextTitle && (
+            {selectedText?.title && (
               <p className="text-xs text-slate-400 mt-1">
-                متن: <span className="font-semibold text-[#C884FF]">{practiceTextTitle}</span>
+                متن: <span className="font-semibold text-[#C884FF]">{selectedText.title}</span>
               </p>
             )}
           </div>
@@ -224,7 +230,6 @@ export default function AnalysisDashboard({
 
       {/* RIGHT COLUMNS: Radio Qualification Card + Detailed coaching & action plan */}
       <div className="lg:col-span-2 flex flex-col space-y-6">
-        {/* RADIO NAVA QUALIFICATION CARD (>= 90 ON LITERARY/SINGING TEXT) */}
         {analysis.radioEligibilityToken && recording ? (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
@@ -247,21 +252,42 @@ export default function AnalysisDashboard({
               </div>
             </div>
 
-            {radioSubmitted ? (
-              <div className="bg-[#0F0D13] border border-emerald-500/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            {submittedTrack ? (
+              <div className="bg-[#0F0D13] border border-emerald-500/40 rounded-xl p-4 space-y-3">
                 <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>اثر شما با نام «{performerName.trim()}» در صف پخش رادیو نوا ثبت شد!</span>
+                  <span>اثر شما با نام «{submittedTrack.performerName}» در صف پخش رادیو نوا ثبت شد!</span>
                 </div>
-                {onOpenRadio && (
+
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={onOpenRadio}
-                    className="px-5 py-2 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer"
+                    onClick={() =>
+                      setCardPayload({
+                        id: submittedTrack.id,
+                        performerName: submittedTrack.performerName,
+                        title: submittedTrack.title,
+                        author: submittedTrack.author,
+                        farsiCategory: submittedTrack.farsiCategory,
+                        scoreOverall: submittedTrack.scoreOverall,
+                      })
+                    }
+                    className="px-4 py-2 rounded-full bg-[#229ED9] hover:bg-[#1D8EC4] text-white text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    شنیدن در رادیو نوا
+                    <ImageIcon className="w-4 h-4" />
+                    <span>کارت گرافیکی و ارسال به تلگرام</span>
                   </button>
-                )}
+
+                  {onOpenRadio && (
+                    <button
+                      type="button"
+                      onClick={onOpenRadio}
+                      className="px-5 py-2 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      شنیدن در رادیو نوا
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <form onSubmit={handleSubmitToRadio} className="flex flex-col sm:flex-row gap-3">
@@ -305,12 +331,14 @@ export default function AnalysisDashboard({
             <Radio className="w-4 h-4 text-[#C884FF] shrink-0" />
             <span>
               {!analysis.radioEligible
-                ? 'امتیاز عالی! برای قرار گرفتن در نوبت پخش رادیو نوا، یکی از متون شعر و آواز (دارای نشان رادیو +۹۰) را انتخاب و اجرا کنید.'
-                : analysis.text_match_ok === false
-                  ? 'امتیاز بالای ۹۰ کسب شد، اما تطابق کامل با متن شعر انتخابی تایید نشد. لطفاً کل شعر را شفاف بخوانید تا وارد صف رادیو شوید.'
-                  : durationSeconds < 8
-                    ? `امتیاز بالای ۹۰ کسب شد! برای ورود به نوبت پخش رادیو نوا، حداقل ۸ ثانیه ضبط کنید (مدت این ضبط: ${durationSeconds} ثانیه).`
-                    : 'برای ورود به صف رادیو نوا دوباره امتحان کنید.'}
+                ? 'امتیاز عالی! برای قرار گرفتن در نوبت پخش رادیو نوا، یکی از متون شعر و آواز (دارای نشان رادیو +۹۰) یا شعر دلخواه ادبی خود را انتخاب و اجرا کنید.'
+                : selectedText?.isCustom && analysis.literary_authentic === false
+                  ? 'امتیاز بالای ۹۰ کسب شد، اما متن واردشده به‌عنوان شعر یا متن ادبی مناسب پخش رادیو تایید نشد.'
+                  : analysis.text_match_ok === false
+                    ? 'امتیاز بالای ۹۰ کسب شد، اما تطابق کامل با متن شعر انتخابی تایید نشد. لطفاً کل شعر را شفاف بخوانید تا وارد صف رادیو شوید.'
+                    : durationSeconds < 8
+                      ? `امتیاز بالای ۹۰ کسب شد! برای ورود به نوبت پخش رادیو نوا، حداقل ۸ ثانیه ضبط کنید (مدت این ضبط: ${durationSeconds} ثانیه).`
+                      : 'برای ورود به صف رادیو نوا دوباره امتحان کنید.'}
             </span>
           </div>
         ) : null}

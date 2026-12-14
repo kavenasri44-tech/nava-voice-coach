@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Trophy, Calendar, Play, Pause, Sparkles, Star } from 'lucide-react';
 import { PracticeText } from '../types';
+import SectionWatermark from './SectionWatermark';
 
 interface LeaderboardUser {
   id: string;
@@ -170,7 +171,8 @@ export default function WeeklyChallenge({ onSelectChallengeText }: WeeklyChallen
     <div id="weekly-challenge-hub" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       {/* COLUMN 1: Active Weekly Challenge Details & Action */}
       <div className="lg:col-span-5 bg-[#18161E] border border-[#A238FF]/30 rounded-2xl p-6 relative overflow-hidden flex flex-col justify-between">
-        <div className="space-y-5 text-right">
+        <SectionWatermark variant="challenge" />
+        <div className="relative z-10 space-y-5 text-right">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[#C884FF] flex items-center gap-1.5">
               <Calendar className="w-4 h-4" />

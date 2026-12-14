@@ -39,3 +39,53 @@ html {
 .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   background: #A238FF;
 }
+
+/* Clean executive white-paper layout when printing Progress Report */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  body,
+  html {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  #printable-progress-report,
+  #printable-progress-report * {
+    visibility: visible !important;
+  }
+
+  #printable-progress-report {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #printable-progress-report .no-print {
+    display: none !important;
+  }
+
+  #printable-progress-report .print-card {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+
+  #printable-progress-report .print-muted {
+    color: #475569 !important;
+  }
+}
+

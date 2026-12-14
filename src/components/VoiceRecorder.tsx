@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Mic, Square, Trash2, CheckCircle, Volume2, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import SectionWatermark from './SectionWatermark';
 
 interface VoiceRecorderProps {
   onRecordingComplete: (audioBlob: Blob, base64Audio: string, mimeType: string, durationSeconds: number) => void;
@@ -234,7 +235,8 @@ export default function VoiceRecorder({ onRecordingComplete, onReset, selectedTe
 
   return (
     <div id="voice-recorder-container" className="bg-[#18161E] border border-white/10 rounded-2xl p-6 relative overflow-hidden">
-      <div className="flex flex-col items-center justify-center space-y-6 text-center">
+      <SectionWatermark variant="mic" />
+      <div className="relative z-10 flex flex-col items-center justify-center space-y-6 text-center">
         <div>
           <span className="text-xs font-medium text-[#C884FF]">
             استودیوی ضبط صدا · کاملاً رایگان

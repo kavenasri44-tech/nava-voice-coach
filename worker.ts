@@ -29,6 +29,8 @@ interface Env {
   GEMINI_API_KEY?: string;
   RADIO_DB?: D1Database;
   RADIO_AUDIO?: R2Bucket;
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHANNEL_ID?: string;
   ASSETS: {
     fetch: (request: Request) => Promise<Response>;
   };
@@ -191,6 +193,7 @@ export default {
             author?: string;
             farsiCategory?: string;
             radioEligible?: boolean;
+            isCustom?: boolean;
           } | null;
           category?: string;
           mimeType?: string;
@@ -209,7 +212,7 @@ export default {
             : "audio/webm";
 
         const contextualBrief = practiceText
-          ? `کاربر قطعه ای صوتی ضبط کرده است که تمرین مجدد متن صوتی زیر است:\nعنوان: "${practiceText.title ?? ""}"\nخوانش/متن: "${practiceText.text ?? ""}"\nموضوع تمرین: "${category === "singing" ? "خوانندگی و آواز سنتی" : "دکلمه، گویندگی و فن بیان"}"`
+          ? `کاربر قطعه ای صوتی ضبط کرده است که تمرین خوانش متن زیر است (${practiceText.isCustom ? "متن دلخواه ارسالی توسط کاربر" : "متن منتخب آرشیو"}):\nعنوان: "${practiceText.title ?? ""}"\nنویسنده/شاعر: "${practiceText.author ?? ""}"\nخوانش/متن: "${practiceText.text ?? ""}"\nموضوع تمرین: "${category === "singing" ? "خوانندگی و آواز سنتی" : "دکلمه، گویندگی و فن بیان"}"`
           : `کاربر گفتار یا آوازی آزادانه و دلبخواه ضبط کرده است که متن از پیش تعریفی ندارد. او را در مهارتهای طنین صوتی، تنفس دیافراگمی و کنترل صدا راهنمایی کنید.`;
 
         const instruction = `
@@ -228,6 +231,7 @@ export default {
           همچنین:
           - متن پیاده شده از روی فایل صوتی را در بخش transcription وارد کن.
           - در فیلد text_match_ok دقیقاً بررسی کن آیا صدای ضبط‌شده واقعاً گفتار یا آواز اصیل مرتبط با متن/تمرین خواسته‌شده است (true) یا سکوت، نویز، صوت بدون کلام واضح یا صحبت نامربوط است (false). اگر فایل فقط سکوت یا نویز بدون کلام انسانی است، حتماً text_match_ok را false بگذار و امتیاز کلی (score_overall) را زیر ۲۵ ثبت کن.
+          - در فیلد literary_authentic بررسی کن آیا متن مرجع (به‌خصوص اگر متن دلخواه کاربر است) واقعاً شعر، نثر ادبی فاخر یا ترانه/آواز مناسب پخش عمومی رادیو نوا هست (true) یا متن آزمایشی، روزمره، تبلیغاتی، رکیک یا بی‌معناست (false).
           - حداقل ۳ گام یا تمرین اختصاصی متناسب با ضعف‌های این ضبط ارائه بده.
 
           تذکر: قالب خروجی دقیقاً منطبق بر مشخصات JSON درخواستی زیر باشد.
@@ -263,6 +267,7 @@ export default {
                   transcription: { type: "STRING", description: "متن دقیق پیاده شده فارسی استخراج شده از صوت کاربر" },
                   feedback_farsi: { type: "STRING", description: "خلاصه ارزیابی و راهنمایی‌های مربی به زبان فارسی شیرین و صمیمی" },
                   text_match_ok: { type: "BOOLEAN", description: "آیا اجرا واقعی و مرتبط با متن ادبی/آواز است و سکوت یا نویز یا صحبت بی‌ربط نیست؟" },
+                  literary_authentic: { type: "BOOLEAN", description: "آیا متن تمرین واقعاً شعر، ادبیات یا آواز ارزشمند و مناسب رادیوست؟" },
                   strengths: {
                     type: "ARRAY",
                     items: { type: "STRING" },
@@ -288,6 +293,7 @@ export default {
                   "transcription",
                   "feedback_farsi",
                   "text_match_ok",
+                  "literary_authentic",
                   "strengths",
                   "weaknesses",
                   "step_by_step_exercises",
@@ -312,8 +318,10 @@ export default {
         const jsonOutput = JSON.parse(result.text) as Record<string, unknown>;
         const safeDuration = Number(durationSeconds) || 0;
         const isTextRadioEligible = Boolean(practiceText?.radioEligible);
+        const isCustomLiteraryValid = !practiceText?.isCustom || jsonOutput.literary_authentic !== false;
         const qualifiesForRadio =
           isTextRadioEligible &&
+          isCustomLiteraryValid &&
           safeDuration >= 8 &&
           Number(jsonOutput.score_overall) >= 90 &&
           jsonOutput.text_match_ok !== false;
@@ -493,6 +501,35 @@ export default {
             createdAt
           )
           .run();
+
+        // Optional non-blocking auto-post if TELEGRAM_BOT_TOKEN & TELEGRAM_CHANNEL_ID are configured later
+        if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID) {
+          try {
+            const caption = [
+              `🎙️ اثر برگزیده جدید در رادیو نوا (+۹۰)`,
+              `👤 هنرمند: ${cleanName}`,
+              `📜 اثر: ${verified.title} (${verified.author})`,
+              `⭐ امتیاز ارزیابی هوشمند: ${verified.scoreOverall}%`,
+              `🎧 شنیدن آنلاین: ${url.origin}/?station=${id}`,
+            ].join("\n");
+            const form = new FormData();
+            form.append("chat_id", env.TELEGRAM_CHANNEL_ID);
+            form.append("caption", caption);
+            const ext = cleanMimeType.includes("mp4") ? "m4a" : cleanMimeType.includes("ogg") ? "ogg" : cleanMimeType.includes("wav") ? "wav" : "webm";
+            const audioBytes = base64ToUint8Array(body.base64Audio);
+            const audioBlob = new Blob([audioBytes.buffer as ArrayBuffer], { type: cleanMimeType });
+            form.append("audio", audioBlob, `nava-${id}.${ext}`);
+            form.append("title", verified.title);
+            form.append("performer", cleanName);
+            await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendAudio`, {
+              method: "POST",
+              body: form,
+              signal: AbortSignal.timeout(8000),
+            });
+          } catch {
+            // Non-blocking: ignore Telegram error so submission always succeeds
+          }
+        }
 
         return Response.json(
           {

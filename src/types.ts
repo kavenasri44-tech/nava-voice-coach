@@ -9,6 +9,7 @@ export interface PracticeText {
   farsiDifficulty: string;
   suggestedTempo: string;
   radioEligible?: boolean;
+  isCustom?: boolean;
 }
 
 export interface AnalysisResult {
@@ -24,8 +25,23 @@ export interface AnalysisResult {
   step_by_step_exercises: string[];
   date: string;
   text_match_ok?: boolean;
+  literary_authentic?: boolean;
   radioEligible?: boolean;
   radioEligibilityToken?: string;
+}
+
+export interface AnalysisHistoryEntry {
+  id: string;
+  date: string;
+  title: string;
+  category: 'singing' | 'voiceover' | 'dialogue';
+  score_overall: number;
+  score_pitch: number;
+  score_pacing: number;
+  score_articulation: number;
+  score_emotion: number;
+  durationSeconds: number;
+  radioQualified: boolean;
 }
 
 export interface RadioBroadcastTrack {

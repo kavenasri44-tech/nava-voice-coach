@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Pause, RefreshCw, VolumeX, Volume2 } from 'lucide-react';
+import { Play, Pause, RefreshCw, VolumeX, Volume2, Wind, Music } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import LivePitchMonitor from './LivePitchMonitor';
+import SectionWatermark from './SectionWatermark';
 
 type BreathPhase = 'inhale' | 'hold' | 'exhale' | 'recover' | 'idle';
 
 export default function VocalTherapyGym() {
+  const [subMode, setSubMode] = useState<'breath' | 'pitch'>('breath');
   const [phase, setPhase] = useState<BreathPhase>('idle');
   const [isActive, setIsActive] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(4);
@@ -229,9 +232,50 @@ export default function VocalTherapyGym() {
   const activeDetails = getPhaseDetails(phase);
 
   return (
-    <div id="vocal-therapy-root" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      {/* LEFT COLUMN: Controls & Exercise Selectors */}
-      <div className="lg:col-span-5 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col justify-between">
+    <div className="space-y-6">
+      {/* Sub-mode switcher: Breathing vs Live Pitch Monitor */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#18161E] border border-white/10 rounded-2xl p-4">
+        <div className="text-right">
+          <h3 className="text-sm font-bold text-white">باشگاه آماده‌سازی حنجره و تیونر آواز</h3>
+          <p className="text-xs text-slate-400 mt-0.5">
+            بین تمرین تنفس دیافراگمی و تیونر زنده سنجش گام آواز جابه‌جا شوید.
+          </p>
+        </div>
+        <div className="flex bg-[#0F0D13] p-1 rounded-full border border-white/10 text-xs font-semibold gap-1">
+          <button
+            type="button"
+            onClick={() => setSubMode('breath')}
+            className={`px-4 py-2 rounded-full flex items-center gap-1.5 transition whitespace-nowrap shrink-0 cursor-pointer ${
+              subMode === 'breath' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Wind className="w-3.5 h-3.5" />
+            <span>تمرین تنفس دیافراگمی</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsActive(false);
+              setPhase('idle');
+              setSubMode('pitch');
+            }}
+            className={`px-4 py-2 rounded-full flex items-center gap-1.5 transition whitespace-nowrap shrink-0 cursor-pointer ${
+              subMode === 'pitch' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Music className="w-3.5 h-3.5" />
+            <span>تیونر و کوک‌سنج زنده آواز</span>
+          </button>
+        </div>
+      </div>
+
+      {subMode === 'pitch' ? (
+        <LivePitchMonitor />
+      ) : (
+        <div id="vocal-therapy-root" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* LEFT COLUMN: Controls & Exercise Selectors */}
+          <div className="lg:col-span-5 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
+            <SectionWatermark variant="breath" />
         <div className="space-y-5 text-right">
           <div>
             <span className="text-[11px] font-semibold text-[#C884FF] block">
@@ -406,6 +450,8 @@ export default function VocalTherapyGym() {
           </div>
         </div>
       </div>
+    </div>
+      )}
     </div>
   );
 }

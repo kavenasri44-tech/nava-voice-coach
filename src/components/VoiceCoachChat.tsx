@@ -3,6 +3,7 @@ import { VoiceCoach, ChatMessage } from '../types';
 import { VOICE_COACHES } from '../data';
 import { Send, Bot, User, Loader2, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import SectionWatermark from './SectionWatermark';
 
 export default function VoiceCoachChat() {
   const [selectedCoach, setSelectedCoach] = useState<VoiceCoach>(VOICE_COACHES[0]);
@@ -111,7 +112,8 @@ export default function VoiceCoachChat() {
 
   return (
     <div id="voice-coach-chat-root" className="bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col h-[640px] relative overflow-hidden">
-      <div className="border-b border-white/10 pb-4 mb-4">
+      <SectionWatermark variant="coach" />
+      <div className="relative z-10 border-b border-white/10 pb-4 mb-4">
         <div className="flex items-center justify-between gap-2 mb-3">
           <h3 className="text-base font-bold text-white">گفتگو با مربی خصوصی صدا</h3>
           <span className="text-xs font-medium text-[#C884FF]">دسترسی رایگان به هر ۳ مربی</span>

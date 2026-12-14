@@ -13,12 +13,25 @@ import SponsorSpace from './components/SponsorSpace';
 import NavaLogo from './components/NavaLogo';
 import PWAInstallButton from './components/PWAInstallButton';
 import OfflineIndicator from './components/OfflineIndicator';
-import { PracticeText, AnalysisResult } from './types';
+import ProgressReport from './components/ProgressReport';
+import { PracticeText, AnalysisResult, AnalysisHistoryEntry } from './types';
 import { CORNER_WEEP_EXERCISES } from './data';
 
 type StudioTab = 'practice' | 'coach' | 'challenge' | 'breath' | 'radio';
 
 const STATS_STORAGE_KEY = 'nava_user_stats';
+const HISTORY_STORAGE_KEY = 'nava_analysis_history';
+
+function loadAnalysisHistory(): AnalysisHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as AnalysisHistoryEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 function loadUserStats(): UserPracticeStats {
   try {
@@ -36,7 +49,13 @@ function loadUserStats(): UserPracticeStats {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<StudioTab>('practice');
+  const [activeTab, setActiveTab] = useState<StudioTab>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('station')) return 'radio';
+    }
+    return 'practice';
+  });
   const [selectedText, setSelectedText] = useState<PracticeText | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
@@ -47,6 +66,7 @@ export default function App() {
     durationSeconds: number;
   } | null>(null);
   const [userStats, setUserStats] = useState<UserPracticeStats>(loadUserStats);
+  const [analysisHistory, setAnalysisHistory] = useState<AnalysisHistoryEntry[]>(loadAnalysisHistory);
 
   const handleRecordingComplete = async (
     _audioBlob: Blob,
@@ -88,6 +108,29 @@ export default function App() {
       const result = (await response.json()) as AnalysisResult;
       setAnalysis(result);
       if (typeof result.score_overall === 'number') {
+        const entry: AnalysisHistoryEntry = {
+          id: `hist-${Date.now()}`,
+          date: new Date().toLocaleDateString('fa-IR'),
+          title: selectedText ? selectedText.title : 'تمرین گفتار یا آواز آزاد',
+          category: selectedText ? selectedText.category : 'voiceover',
+          score_overall: result.score_overall,
+          score_pitch: result.score_pitch,
+          score_pacing: result.score_pacing,
+          score_articulation: result.score_articulation,
+          score_emotion: result.score_emotion,
+          durationSeconds,
+          radioQualified: Boolean(result.radioEligibilityToken),
+        };
+        setAnalysisHistory((prev) => {
+          const next = [entry, ...prev].slice(0, 20);
+          try {
+            localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // Ignore storage quota issues
+          }
+          return next;
+        });
+
         setUserStats((prev) => {
           const next: UserPracticeStats = {
             count: prev.count + 1,
@@ -108,6 +151,15 @@ export default function App() {
       setAnalysisError(message);
     } finally {
       setIsAnalyzing(false);
+    }
+  };
+
+  const handleClearHistory = () => {
+    setAnalysisHistory([]);
+    try {
+      localStorage.removeItem(HISTORY_STORAGE_KEY);
+    } catch {
+      // Ignore
     }
   };
 
@@ -164,7 +216,7 @@ export default function App() {
                 activeTab === 'breath' ? 'text-white' : ''
               }`}
             >
-              تنفس بصری
+              تنفس و تیونر آواز
             </button>
             <button
               type="button"
@@ -217,7 +269,7 @@ export default function App() {
               [
                 { id: 'practice', label: 'ضبط و سنجش', icon: <BookOpen className="w-4 h-4" /> },
                 { id: 'coach', label: 'مربی هوشمند', icon: <MessageSquare className="w-4 h-4" /> },
-                { id: 'breath', label: 'تنفس بصری', icon: <Wind className="w-4 h-4 text-emerald-400" /> },
+                { id: 'breath', label: 'تنفس و تیونر آواز', icon: <Wind className="w-4 h-4 text-emerald-400" /> },
                 { id: 'radio', label: 'رادیو نوا', icon: <Radio className="w-4 h-4 text-rose-400" /> },
                 { id: 'challenge', label: 'چالش هفتگی', icon: <Trophy className="w-4 h-4 text-amber-400" /> },
               ] as const
@@ -328,7 +380,7 @@ export default function App() {
                         <AnalysisDashboard
                           analysis={analysis}
                           isLoading={false}
-                          practiceTextTitle={selectedText ? selectedText.title : undefined}
+                          selectedText={selectedText}
                           recording={lastRecording}
                           onRetake={handleReset}
                           onOpenRadio={() => navigateToStudio('radio')}
@@ -354,6 +406,11 @@ export default function App() {
               <PracticeTexts
                 selectedText={selectedText}
                 onSelect={setSelectedText}
+              />
+
+              <ProgressReport
+                history={analysisHistory}
+                onClearHistory={handleClearHistory}
               />
             </motion.div>
           ) : activeTab === 'coach' ? (
