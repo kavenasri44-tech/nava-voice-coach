@@ -166,7 +166,7 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
       {/* Interactive SVG Trend Chart */}
       <div className="relative z-10 bg-[#0F0D13] print-card border border-white/10 rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-bold text-white">نمودار روند امتیازها (امتیاز کلی، گام صوتی و وضوح تلفظ)</span>
+          <span className="font-bold text-white">نمودار روند امتیازها (امتیاز کلی، گام/کوک و وضوح/تکنیک)</span>
           <div className="flex items-center gap-4 text-[11px] text-slate-300 print-muted">
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-0.5 bg-[#A238FF] inline-block"></span>
@@ -174,11 +174,11 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-0.5 bg-emerald-400 inline-block"></span>
-              <span>گام صوتی</span>
+              <span>گام / کوک</span>
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-0.5 bg-amber-400 inline-block"></span>
-              <span>وضوح تلفظ</span>
+              <span>تلفظ / تکنیک</span>
             </span>
           </div>
         </div>
@@ -304,9 +304,9 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
             <tr className="border-b border-white/10 text-slate-400 print-muted">
               <th className="py-2.5 px-2 font-semibold">ردیف</th>
               <th className="py-2.5 px-2 font-semibold">عنوان قطعه</th>
-              <th className="py-2.5 px-2 font-semibold">گام</th>
+              <th className="py-2.5 px-2 font-semibold">گام/کوک</th>
               <th className="py-2.5 px-2 font-semibold">ریتم</th>
-              <th className="py-2.5 px-2 font-semibold">تلفظ</th>
+              <th className="py-2.5 px-2 font-semibold">تلفظ/تکنیک</th>
               <th className="py-2.5 px-2 font-semibold">احساس</th>
               <th className="py-2.5 px-2 font-semibold">امتیاز کل</th>
               <th className="py-2.5 px-2 font-semibold">تاریخ</th>

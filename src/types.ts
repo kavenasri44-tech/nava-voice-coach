@@ -1,8 +1,10 @@
+export type PracticeCategory = 'singing' | 'voiceover' | 'dialogue' | 'instrument';
+
 export interface PracticeText {
   id: string;
   title: string;
-  category: 'singing' | 'voiceover' | 'dialogue';
-  sectionGroup?: 'singing' | 'poetry' | 'epic' | 'media';
+  category: PracticeCategory;
+  sectionGroup?: 'singing' | 'poetry' | 'epic' | 'media' | 'instrument';
   farsiCategory: string;
   text: string;
   author: string;
@@ -11,6 +13,15 @@ export interface PracticeText {
   suggestedTempo: string;
   radioEligible?: boolean;
   isCustom?: boolean;
+}
+
+export interface InstrumentPreset {
+  id: string;
+  name: string;
+  farsiCategory: string;
+  suggestedTuning: string;
+  coachFocus: string;
+  samplePieces: string[];
 }
 
 export interface AnalysisResult {
@@ -35,7 +46,7 @@ export interface AnalysisHistoryEntry {
   id: string;
   date: string;
   title: string;
-  category: 'singing' | 'voiceover' | 'dialogue';
+  category: PracticeCategory;
   score_overall: number;
   score_pitch: number;
   score_pacing: number;
@@ -51,11 +62,13 @@ export interface RadioBroadcastTrack {
   title: string;
   author: string;
   farsiCategory: string;
+  category?: string;
   scoreOverall: number;
   coachFeedback: string;
   durationSeconds: number;
   likes: number;
   audioUrl: string;
+  status?: 'pending' | 'approved';
   createdAt: string;
 }
 

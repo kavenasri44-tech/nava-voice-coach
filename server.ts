@@ -6,6 +6,13 @@ import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
 import { signRadioToken, verifyRadioToken } from './shared/radioToken.ts';
+import {
+  constantTimeEqualStrings,
+  hashAdminPassword,
+  signAdminSessionToken,
+  verifyAdminPasswordHash,
+  verifyAdminSessionToken,
+} from './shared/adminToken.ts';
 
 dotenv.config();
 
@@ -15,18 +22,22 @@ interface StoredRadioTrack {
   title: string;
   author: string;
   farsiCategory: string;
+  category?: string;
   scoreOverall: number;
   coachFeedback: string;
   durationSeconds: number;
   mimeType: string;
   fileName: string;
   likes: number;
+  status?: 'pending' | 'approved';
   createdAt: string;
 }
 
 const DATA_DIR = path.join(process.cwd(), '.data');
 const AUDIO_DIR = path.join(DATA_DIR, 'radio-audio');
 const TRACKS_FILE = path.join(DATA_DIR, 'radio-tracks.json');
+const ADMIN_AUTH_FILE = path.join(DATA_DIR, 'radio-admin.json');
+const EPHEMERAL_ADMIN_SECRET = crypto.randomBytes(32).toString('hex');
 
 async function ensureLocalRadioStore() {
   await fs.mkdir(AUDIO_DIR, { recursive: true });
@@ -51,6 +62,36 @@ async function readLocalTracks(): Promise<StoredRadioTrack[]> {
 async function writeLocalTracks(tracks: StoredRadioTrack[]) {
   await ensureLocalRadioStore();
   await fs.writeFile(TRACKS_FILE, JSON.stringify(tracks, null, 2), 'utf8');
+}
+
+async function readStoredAdminHash(): Promise<string | null> {
+  try {
+    const raw = await fs.readFile(ADMIN_AUTH_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as { passwordHash?: string };
+    return typeof parsed?.passwordHash === 'string' && parsed.passwordHash ? parsed.passwordHash : null;
+  } catch {
+    return null;
+  }
+}
+
+function getEnvAdminPassword(): string {
+  return (process.env.RADIO_ADMIN_PASSWORD || '').trim();
+}
+
+function getAdminSessionSecret(): string {
+  return process.env.RADIO_ADMIN_SESSION_SECRET || process.env.GEMINI_API_KEY || EPHEMERAL_ADMIN_SECRET;
+}
+
+function extractBearerToken(headerValue: string | undefined): string {
+  if (!headerValue || typeof headerValue !== 'string') return '';
+  const match = headerValue.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : '';
+}
+
+async function isRequestAdmin(req: express.Request): Promise<boolean> {
+  const token = extractBearerToken(req.headers.authorization);
+  if (!token) return false;
+  return verifyAdminSessionToken(token, getAdminSessionSecret());
 }
 
 async function startServer() {
@@ -85,6 +126,7 @@ async function startServer() {
         : 'audio/webm';
 
       const safeDuration = Number(durationSeconds) || 0;
+      const isInstrumentMode = category === 'instrument' || practiceText?.category === 'instrument';
       const isTextRadioEligible = Boolean(practiceText?.radioEligible);
 
       // Deterministic check: reject empty payloads or digital-silence WAV recordings
@@ -119,16 +161,24 @@ async function startServer() {
           score_articulation: 12,
           score_emotion: 12,
           transcription: '',
-          feedback_farsi: 'در فایل صوتی ارسال‌شده صدایی شنیده نشد یا میکروفون در حالت سکوت بود. لطفاً مطمئن شوید میکروفون فعال است و با صدای رسا مجدداً ضبط کنید.',
+          feedback_farsi: isInstrumentMode
+            ? 'در فایل صوتی ارسال‌شده صدای ساز یا سیگنال واضحی شنیده نشد. لطفاً میکروفون را نزدیک ساز قرار دهید و پس از اطمینان از فعال بودن ورودی صدا دوباره بنوازید.'
+            : 'در فایل صوتی ارسال‌شده صدایی شنیده نشد یا میکروفون در حالت سکوت بود. لطفاً مطمئن شوید میکروفون فعال است و با صدای رسا مجدداً ضبط کنید.',
           text_match_ok: false,
           literary_authentic: isTextRadioEligible,
           strengths: [],
           weaknesses: ['عدم دریافت سیگنال صوتی واضح از میکروفون'],
-          step_by_step_exercises: [
-            'بررسی فعال بودن میکروفون در تنظیمات مرورگر و سیستم.',
-            'نزدیک‌تر کردن میکروفون (حدود ۱۵ سانتی‌متر) و خواندن با صدای رسا.',
-            'انجام یک دم عمیق دیافراگمی پیش از فشردن دکمه ضبط.',
-          ],
+          step_by_step_exercises: isInstrumentMode
+            ? [
+                'بررسی فعال بودن میکروفون و قرار دادن آن در فاصله ۲۰ تا ۴۰ سانتی‌متری صفحه یا دهانه ساز.',
+                'کوک کردن سیم‌ها یا بررسی نت مرجع با تیونر پیش از شروع ضبط.',
+                'نواختن یک جمله کوتاه با مترونوم ملایم و تاکید واضح روی ضرب اول.',
+              ]
+            : [
+                'بررسی فعال بودن میکروفون در تنظیمات مرورگر و سیستم.',
+                'نزدیک‌تر کردن میکروفون (حدود ۱۵ سانتی‌متر) و خواندن با صدای رسا.',
+                'انجام یک دم عمیق دیافراگمی پیش از فشردن دکمه ضبط.',
+              ],
           radioEligible: isTextRadioEligible,
         });
       }
@@ -142,11 +192,40 @@ async function startServer() {
         }
       };
 
-      const contextualBrief = practiceText
-        ? `تمرین انتخاب‌شده توسط کاربر (${practiceText.isCustom ? 'متن دلخواه ارسالی توسط کاربر' : 'متن منتخب آرشیو'}):\nعنوان: "${practiceText.title}"\nنویسنده/شاعر: "${practiceText.author || ''}"\nمتن مرجع: "${practiceText.text}"\nموضوع تمرین: "${category === 'singing' ? 'خوانندگی و آواز سنتی' : 'دکلمه، گویندگی و فن بیان'}"`
-        : `کاربر گفتار یا آوازی آزادانه و دلبخواه ضبط کرده است که متن از پیش تعریفی ندارد. او را در مهارتهای طنین صوتی، تنفس دیافراگمی و کنترل صدا راهنمایی کنید.`;
+      const instruction = isInstrumentMode
+        ? `
+      به عنوان یک استاد مجرب موسیقی، نوازنده ارشد و داور تخصصی سازهای ایرانی و کلاسیک (تار، سه‌تار، سنتور، پیانو، گیتار، ویولن، کمانچه، نی و سازهای کوبه‌ای) فعالیت می‌کنی.
 
-      const instruction = `
+      شنیدن و تشخیص صادقانه فایل صوتی:
+      ابتدا به فایل صوتی گوش بده و در فیلد transcription یک توصیف کوتاه و دقیق فارسی از آنچه واقعاً می‌شنوی بنویس (نوع ساز یا رنگ صوتی مثلاً ساز زهی مضرابی، کلاویه‌ای، بادی یا کوبه‌ای، فواصل ملودیک، سرعت و ریتم اجرا).
+      نکته مهم: تمرین‌های هنرجویی، تک‌نوازی‌های خانگی، خط ملودی ساده یا نت‌های تک‌صدایی و سازهای آکوستیک یا دیجیتال همگی اجرای معتبر موسیقی محسوب می‌شوند؛ در این موارد حتماً text_match_ok را true بگذار، آنچه می‌شنوی را در transcription توصیف کن و با دقت و انصاف روی ۴ محور زیر نمره‌دهی کن.
+      فقط در صورتی که فایل صوتی کاملاً بی‌صدا، خش‌خش محض یا گفتار عادی بدون هیچ نت یا ضرب موسیقی بود، transcription را خالی ("") بگذار، text_match_ok را false ثبت کن و score_overall را بین ۱۰ تا ۲۰ قرار بده.
+
+      اطلاعات انتخابی هنرجو:
+      نوع ساز: "${practiceText?.farsiCategory || 'نوازندگی آزاد'}"
+      عنوان قطعه یا دستگاه: "${practiceText?.title || 'تکنوازی آزاد'}"
+      مشخصات/کوک مرجع: "${practiceText?.suggestedTempo || ''}"
+      توضیحات قطعه: "${practiceText?.text || ''}"
+
+      محورهای چهارگانه امتیازدهی نوازندگی (بین ۱۰ تا ۱۰۰):
+      ۱. کوک و دقت فواصل نُت‌ها (score_pitch): بررسی کوک بودن ساز، پرده‌گیری درست، عدم فالش شدن و ثبات گام/دستگاه.
+      ۲. ریتم، تمپو و کشش زمانی (score_pacing): ثبات مترونومیک، دقت دیرند نت‌ها و نظم ضرب‌ها.
+      ۳. تکنیک اجرایی و وضوح صدا (score_articulation): تمیزی مضراب/آرشه/انگشت‌گذاری/ضرب، شفافیت صدادهی و نبود گز یا لرزش مزاحم.
+      ۴. حس موسیقی، دینامیک و جمله‌بندی (score_emotion): فراز و فرود ملایم/قوی، تنوع رنگ صوتی و زیبایی جمله‌بندی موسیقی.
+
+      همچنین:
+      - text_match_ok: آیا در فایل صوتی نت موسیقی، ملودی، ریتم یا صدای ساز شنیده می‌شود (true) یا کاملاً سکوت/نویز/صحبت بدون ساز است (false).
+      - literary_authentic: آیا این اجرای موسیقی کیفیت قابل قبول برای بررسی و پخش رادیو نوا دارد (true) یا ناقص است (false).
+      - حداقل ۳ تمرین عملی و تخصصی به فارسی برای بهبود کوک، ریتم یا تکنیک این ساز ارائه بده.
+
+      تذکر: قالب خروجی دقیقاً منطبق بر JSON زیر باشد.
+      `
+        : (() => {
+            const contextualBrief = practiceText
+              ? `تمرین انتخاب‌شده توسط کاربر (${practiceText.isCustom ? 'متن دلخواه ارسالی توسط کاربر' : 'متن منتخب آرشیو'}):\nعنوان: "${practiceText.title}"\nنویسنده/شاعر: "${practiceText.author || ''}"\nمتن مرجع: "${practiceText.text}"\nموضوع تمرین: "${category === 'singing' ? 'خوانندگی و آواز سنتی' : 'دکلمه، گویندگی و فن بیان'}"`
+              : `کاربر گفتار یا آوازی آزادانه و دلبخواه ضبط کرده است که متن از پیش تعریفی ندارد. او را در مهارتهای طنین صوتی، تنفس دیافراگمی و کنترل صدا راهنمایی کنید.`;
+
+            return `
       به عنوان یک مربی ارشد صداپیشه، استاد دوبلاژ، استاد ردیف‌های صوتی آواز و آسیب‌شناس حنجره فعالیت می‌کنی.
 
       قانون اول و حیاتی (ضد توهم صوتی):
@@ -168,6 +247,7 @@ async function startServer() {
 
       تذکر: قالب خروجی دقیقاً منطبق بر مشخصات JSON درخواستی زیر باشد.
       `;
+          })();
 
       const response = await ai.models.generateContent({
         model: "gemini-3.5-flash-lite",
@@ -178,28 +258,38 @@ async function startServer() {
             type: Type.OBJECT,
             properties: {
               score_overall: { type: Type.INTEGER, description: "میانگین وزنی کیفیت نهایی صدا بین 10 تا 100" },
-              score_pitch: { type: Type.INTEGER, description: "امتیاز پایداری گام صوتی بین 10 تا 100" },
-              score_pacing: { type: Type.INTEGER, description: "امتیاز ریتم، سرعت و مکث‌ها بین 10 تا 100" },
-              score_articulation: { type: Type.INTEGER, description: "امتیاز شفافیت و تلفظ کامل کلمات بین 10 تا 100" },
-              score_emotion: { type: Type.INTEGER, description: "امتیاز نفوذ، احساس و طنین صوتی بین 10 تا 100" },
-              transcription: { type: Type.STRING, description: "متن دقیق پیاده شده فارسی استخراج شده از صوت کاربر" },
+              score_pitch: { type: Type.INTEGER, description: "امتیاز پایداری گام صوتی یا کوک ساز بین 10 تا 100" },
+              score_pacing: { type: Type.INTEGER, description: "امتیاز ریتم، تمپو و مکث‌ها بین 10 تا 100" },
+              score_articulation: { type: Type.INTEGER, description: "امتیاز شفافیت تلفظ یا تکنیک نوازندگی بین 10 تا 100" },
+              score_emotion: { type: Type.INTEGER, description: "امتیاز احساس، طنین یا دینامیک اجرا بین 10 تا 100" },
+              transcription: {
+                type: Type.STRING,
+                description: isInstrumentMode
+                  ? "توصیف کوتاه و صادقانه فارسی از صدا، نت‌ها یا نوع ساز شنیده‌شده در فایل صوتی"
+                  : "متن دقیق پیاده شده از گفتار یا آواز"
+              },
               feedback_farsi: { type: Type.STRING, description: "خلاصه ارزیابی و راهنمایی‌های مربی به زبان فارسی شیرین و صمیمی" },
-              text_match_ok: { type: Type.BOOLEAN, description: "آیا اجرا واقعی و مرتبط با متن ادبی/آواز است و سکوت یا نویز یا صحبت بی‌ربط نیست؟" },
-              literary_authentic: { type: Type.BOOLEAN, description: "آیا متن تمرین واقعاً شعر، ادبیات یا آواز ارزشمند و مناسب رادیوست؟" },
+              text_match_ok: {
+                type: Type.BOOLEAN,
+                description: isInstrumentMode
+                  ? "true اگر در صوت نت موسیقی، ملودی، ریتم یا صدای ساز شنیده می‌شود؛ فقط برای سکوت یا صحبت نامربوط false"
+                  : "آیا اجرا واقعی و معتبر است و سکوت یا نویز یا صدای نامربوط نیست؟"
+              },
+              literary_authentic: { type: Type.BOOLEAN, description: "آیا اثر برای پخش رادیویی معتبر و ارزشمند است؟" },
               strengths: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: "لیست نقاط بسیار قوی و موفقیت صوتی کاربر در این ضبط"
+                description: "لیست نقاط قوی و موفقیت اجرا"
               },
               weaknesses: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: "لیست ایرادها، تنش‌های عضلانی یا ضعف‌های صامت خوانی"
+                description: "لیست ایرادها یا فرصت‌های بهبود"
               },
               step_by_step_exercises: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: "۳ گام تمرینی یا ورز صوتی مشخص و کاربردی برای بهسازی سریع صدا پیش از تلاش بعدی"
+                description: "۳ گام تمرینی مشخص و کاربردی برای بهبود سریع پیش از تلاش بعدی"
               }
             },
             required: [
@@ -221,7 +311,8 @@ async function startServer() {
       });
 
       const jsonOutput = JSON.parse(response.text || "{}");
-      if (jsonOutput.text_match_ok === false || String(jsonOutput.transcription || '').trim().length < 3) {
+      const minDescLen = isInstrumentMode ? 2 : 3;
+      if (jsonOutput.text_match_ok === false || String(jsonOutput.transcription || '').trim().length < minDescLen) {
         jsonOutput.text_match_ok = false;
         jsonOutput.score_overall = Math.min(Number(jsonOutput.score_overall) || 18, 25);
       }
@@ -238,8 +329,9 @@ async function startServer() {
         radioEligibilityToken = await signRadioToken(
           {
             title: String(practiceText.title || ''),
-            author: String(practiceText.author || 'ادبیات فارسی'),
+            author: String(practiceText.author || (isInstrumentMode ? 'تک‌نوازی ساز' : 'ادبیات فارسی')),
             farsiCategory: String(practiceText.farsiCategory || 'دکلمه و آواز'),
+            category: String(category || practiceText.category || ''),
             scoreOverall: Number(jsonOutput.score_overall),
             coachFeedback: String(jsonOutput.feedback_farsi || ''),
             durationSeconds: safeDuration,
@@ -261,13 +353,14 @@ async function startServer() {
     }
   });
 
-  // Endpoints: Public Radio Broadcast Queue
+  // Endpoints: Public Radio Broadcast Queue (Approved only)
   app.get('/api/radio/tracks', async (_req, res) => {
     try {
       const tracks = await readLocalTracks();
       res.json({
         configured: true,
         tracks: tracks
+          .filter((t) => (t.status ?? 'approved') === 'approved')
           .slice()
           .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
           .slice(0, 30)
@@ -277,10 +370,12 @@ async function startServer() {
             title: t.title,
             author: t.author,
             farsiCategory: t.farsiCategory,
+            category: t.category,
             scoreOverall: t.scoreOverall,
             coachFeedback: t.coachFeedback,
             durationSeconds: t.durationSeconds,
             likes: t.likes,
+            status: 'approved',
             audioUrl: `/api/radio/audio/${t.id}`,
             createdAt: t.createdAt,
           })),
@@ -291,6 +386,7 @@ async function startServer() {
     }
   });
 
+  // Submit new qualified (+90) track -> enters Admin Pending Queue
   app.post('/api/radio/submit', async (req, res) => {
     try {
       const { performerName, base64Audio, mimeType, radioEligibilityToken } = req.body;
@@ -327,18 +423,20 @@ async function startServer() {
         title: verified.title,
         author: verified.author,
         farsiCategory: verified.farsiCategory,
+        category: verified.category || '',
         scoreOverall: verified.scoreOverall,
         coachFeedback: verified.coachFeedback,
         durationSeconds: verified.durationSeconds,
         mimeType: cleanMimeType,
         fileName,
         likes: 0,
+        status: 'pending',
         createdAt: new Date().toISOString(),
       };
 
       const tracks = await readLocalTracks();
       tracks.unshift(newTrack);
-      await writeLocalTracks(tracks.slice(0, 50));
+      await writeLocalTracks(tracks.slice(0, 80));
 
       res.status(201).json({
         track: {
@@ -347,17 +445,19 @@ async function startServer() {
           title: newTrack.title,
           author: newTrack.author,
           farsiCategory: newTrack.farsiCategory,
+          category: newTrack.category,
           scoreOverall: newTrack.scoreOverall,
           coachFeedback: newTrack.coachFeedback,
           durationSeconds: newTrack.durationSeconds,
           likes: newTrack.likes,
+          status: 'pending',
           audioUrl: `/api/radio/audio/${newTrack.id}`,
           createdAt: newTrack.createdAt,
         },
       });
     } catch (err) {
       console.error('Radio submit failed:', err);
-      res.status(500).json({ error: 'خطا در ثبت اثر در صف پخش رادیو.' });
+      res.status(500).json({ error: 'خطا در ثبت اثر در صف تایید رادیو.' });
     }
   });
 
@@ -368,11 +468,17 @@ async function startServer() {
       if (!track) {
         return res.status(404).json({ error: 'فایل صوتی یافت نشد.' });
       }
+      if ((track.status ?? 'approved') !== 'approved') {
+        const isAdmin = await isRequestAdmin(req);
+        if (!isAdmin) {
+          return res.status(403).json({ error: 'این اثر هنوز در صف بررسی و تایید مدیر قرار دارد.' });
+        }
+      }
       const filePath = path.join(AUDIO_DIR, track.fileName);
       const data = await fs.readFile(filePath);
       res.setHeader('Content-Type', track.mimeType);
       res.setHeader('Accept-Ranges', 'bytes');
-      res.setHeader('Cache-Control', 'public, max-age=31536000');
+      res.setHeader('Cache-Control', (track.status ?? 'approved') === 'approved' ? 'public, max-age=31536000' : 'private, no-store');
       res.send(data);
     } catch {
       res.status(404).json({ error: 'فایل صوتی یافت نشد.' });
@@ -382,7 +488,7 @@ async function startServer() {
   app.post('/api/radio/like/:id', async (req, res) => {
     try {
       const tracks = await readLocalTracks();
-      const idx = tracks.findIndex((t) => t.id === req.params.id);
+      const idx = tracks.findIndex((t) => t.id === req.params.id && (t.status ?? 'approved') === 'approved');
       if (idx === -1) {
         return res.status(404).json({ error: 'اثر یافت نشد.' });
       }
@@ -391,6 +497,157 @@ async function startServer() {
       res.json({ likes: tracks[idx].likes });
     } catch {
       res.status(500).json({ error: 'خطا در ثبت پسند.' });
+    }
+  });
+
+  // Endpoints: Admin Auth & Radio Moderation Queue
+  app.get('/api/radio/admin/status', async (req, res) => {
+    const envPwd = getEnvAdminPassword();
+    const storedHash = await readStoredAdminHash();
+    const authenticated = await isRequestAdmin(req);
+    res.json({
+      needsBootstrap: !envPwd && !storedHash,
+      usingEnvOverride: Boolean(envPwd),
+      authenticated,
+    });
+  });
+
+  app.post('/api/radio/admin/bootstrap', async (req, res) => {
+    try {
+      const envPwd = getEnvAdminPassword();
+      const existingHash = await readStoredAdminHash();
+      if (envPwd || existingHash) {
+        return res.status(409).json({ error: 'رمز مدیریت قبلاً تنظیم شده است. لطفاً با رمز مدیر وارد شوید.' });
+      }
+
+      const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+      if (password.length < 8 || password.length > 100) {
+        return res.status(400).json({ error: 'رمز عبور مدیریت باید بین ۸ تا ۱۰۰ کاراکتر باشد.' });
+      }
+
+      await ensureLocalRadioStore();
+      const passwordHash = await hashAdminPassword(password);
+      await fs.writeFile(
+        ADMIN_AUTH_FILE,
+        JSON.stringify({ passwordHash, updatedAt: new Date().toISOString() }, null, 2),
+        'utf8'
+      );
+
+      const token = await signAdminSessionToken(getAdminSessionSecret());
+      res.status(201).json({ token });
+    } catch (err) {
+      console.error('Admin bootstrap failed:', err);
+      res.status(500).json({ error: 'خطا در تنظیم رمز عبور مدیر.' });
+    }
+  });
+
+  app.post('/api/radio/admin/login', async (req, res) => {
+    try {
+      const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+      if (!password) {
+        return res.status(400).json({ error: 'لطفاً رمز عبور مدیر را وارد کنید.' });
+      }
+
+      const envPwd = getEnvAdminPassword();
+      let isValid = false;
+      if (envPwd) {
+        isValid = constantTimeEqualStrings(password, envPwd);
+      } else {
+        const storedHash = await readStoredAdminHash();
+        if (!storedHash) {
+          return res.status(400).json({ error: 'ابتدا رمز مدیریت اولیه را تعریف کنید.' });
+        }
+        isValid = await verifyAdminPasswordHash(password, storedHash);
+      }
+
+      if (!isValid) {
+        return res.status(401).json({ error: 'رمز عبور مدیریت نادرست است.' });
+      }
+
+      const token = await signAdminSessionToken(getAdminSessionSecret());
+      res.json({ token });
+    } catch (err) {
+      console.error('Admin login failed:', err);
+      res.status(500).json({ error: 'خطا در ورود مدیر.' });
+    }
+  });
+
+  app.get('/api/radio/admin/tracks', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
+    }
+    try {
+      const tracks = await readLocalTracks();
+      const ordered = tracks
+        .slice()
+        .sort((a, b) => {
+          const sa = (a.status ?? 'approved') === 'pending' ? 0 : 1;
+          const sb = (b.status ?? 'approved') === 'pending' ? 0 : 1;
+          if (sa !== sb) return sa - sb;
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        })
+        .map((t) => ({
+          id: t.id,
+          performerName: t.performerName,
+          title: t.title,
+          author: t.author,
+          farsiCategory: t.farsiCategory,
+          category: t.category,
+          scoreOverall: t.scoreOverall,
+          coachFeedback: t.coachFeedback,
+          durationSeconds: t.durationSeconds,
+          likes: t.likes,
+          status: t.status ?? 'approved',
+          audioUrl: `/api/radio/audio/${t.id}`,
+          createdAt: t.createdAt,
+        }));
+      res.json({ tracks: ordered });
+    } catch (err) {
+      console.error('Admin tracks fetch failed:', err);
+      res.status(500).json({ error: 'خطا در دریافت لیست آثار برای مدیریت.' });
+    }
+  });
+
+  app.post('/api/radio/admin/tracks/:id/approve', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
+    }
+    try {
+      const tracks = await readLocalTracks();
+      const idx = tracks.findIndex((t) => t.id === req.params.id);
+      if (idx === -1) {
+        return res.status(404).json({ error: 'اثر مورد نظر یافت نشد.' });
+      }
+      tracks[idx].status = 'approved';
+      await writeLocalTracks(tracks);
+      res.json({ ok: true, id: tracks[idx].id, status: 'approved' });
+    } catch (err) {
+      console.error('Admin approve failed:', err);
+      res.status(500).json({ error: 'خطا در تایید و انتشار اثر.' });
+    }
+  });
+
+  app.delete('/api/radio/admin/tracks/:id', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
+    }
+    try {
+      const tracks = await readLocalTracks();
+      const target = tracks.find((t) => t.id === req.params.id);
+      if (!target) {
+        return res.status(404).json({ error: 'اثر مورد نظر یافت نشد.' });
+      }
+      const remaining = tracks.filter((t) => t.id !== req.params.id);
+      await writeLocalTracks(remaining);
+      try {
+        await fs.unlink(path.join(AUDIO_DIR, target.fileName));
+      } catch {
+        // Ignore if file already missing
+      }
+      res.json({ ok: true, id: req.params.id });
+    } catch (err) {
+      console.error('Admin delete failed:', err);
+      res.status(500).json({ error: 'خطا در حذف اثر.' });
     }
   });
 
@@ -403,7 +660,9 @@ async function startServer() {
       if (coachId === 'coach-1') {
         systemInstruction = "تو 'استاد پرواز' مربی کارآزموده آواز کلاسیک و سنتی ایران زمین هستی. لحنی مشفقانه، صمیمی، دلسوز، محترم، ادیبانه و شاعرانه داری. با اصطلاحات سنتی موسیقی نظیر ردیف، تحریرهای ریز صوتی، دستگاه همایون، نفس‌گیری دیافراگم، زنگ دهان صحبت می‌کنی. پاسخ‌ها همواره غنی و به فاصه به زبان فارسی ادبی روان باشد.";
       } else if (coachId === 'coach-2') {
-        systemInstruction = "تو 'سیمین آوا' مجری خوش‌الحان رادیو و مربی باسابقه فن بیان، آکسان‌گذاری صوتی، دکلمه و گویندگی هستی. لحنت بسیار ملایم، شمرده، فصیح، هنری و سرشار از صمیمیت کلامی است. بر خوانش درست صامت‌ها، تنفس مابین جملات ادبی و نفوذ لحن عاطفی تمرکز داری. همواره به زبان دلسوزانه و هنرمدانه فارسی پاسخ بده.";
+        systemInstruction = "تو 'سیمین آوا' مجری خوش‌الحان رادیو و مربی باسابقه فن بیان، آکسان‌گذاری صوتی، دکلمه و گویندگی هستی. لحنت بسیار ملایم، شمرده، فصیح، هنری و سرشار از صمیمیت کلامی است. بر خوانش درست صامت‌ها، تنفس مابین جملات ادبی و نفوذ لحن عاطفی تمرکز داری. همواره به زبان دلسوزانه و هنرمندانه فارسی پاسخ بده.";
+      } else if (coachId === 'coach-4') {
+        systemInstruction = "تو 'استاد نواساز' مدرس مجرب سازهای ایرانی و کلاسیک (تار، سه‌تار، سنتور، پیانو، گیتار، ویولن، کمانچه، نی، دف و تمبک) و تئوری موسیقی هستی. لحنت گرم، صبورانه، دقیق و ساختاریافته است. درباره کوک سازها، ریتم‌خوانی، تمرین با مترونوم، تکنیک مضراب یا آرشه و انگشت‌گذاری، گام‌ها و دستگاه‌های موسیقی ایرانی راهنمایی علمی و عملی می‌دهی. همواره به زبان فارسی شیوا پاسخ بده.";
       } else {
         systemInstruction = "تو 'دکتر صداساز' مربی علمی صداسازی، بهداشت صوتی و پزشک تارهای صوتی رها از گرفتگی هستی. لحنت مستند علمی، شفا دهنده، تشویق‌کننده، شکیبا و بسیار عملیاتی و رسا است. تمرین‌های فیزیکی صوت (همچون Lip Trill، تمرین هومینگ آوایی، مهار لرزش چانه، سرفه سبک) معرفی می‌کنی. پاسخ‌ها همواره کاربردی و فارسی باشد.";
       }

@@ -1,4 +1,63 @@
-import { PracticeText, VoiceCoach } from './types';
+import { PracticeText, VoiceCoach, InstrumentPreset } from './types';
+
+export const INSTRUMENT_PRESETS: InstrumentPreset[] = [
+  {
+    id: 'tar-setar',
+    name: 'تار و سه‌تار',
+    farsiCategory: 'نوازندگی تار و سه‌تار',
+    suggestedTuning: 'کوک شور: دو - سل - دو - دو (یا ماهور)',
+    coachFocus: 'دقت مضراب راست و چپ، ریز یکنواخت، تکیه و جمله‌بندی ردیف',
+    samplePieces: ['پیش‌درآمد شور', 'چهارمضراب اصفهان', 'گوشه بیداد همایون'],
+  },
+  {
+    id: 'santur',
+    name: 'سنتور',
+    farsiCategory: 'نوازندگی سنتور',
+    suggestedTuning: 'کوک سل‌کوک / لاکوک (بررسی تعادل سیم‌های زرد و سفید)',
+    coachFocus: 'تعادل دست راست و چپ، کشش ریز سنتور و تفکیک ملودی از پایه ریتمیک',
+    samplePieces: ['گل‌پونه‌ها', 'چهارمضراب ماهور', 'قطعه ساری گلین'],
+  },
+  {
+    id: 'piano',
+    name: 'پیانو و کیبورد',
+    farsiCategory: 'نوازندگی پیانو',
+    suggestedTuning: 'لا ۴ = ۴۴۰ هرتز (استاندارد معتدل)',
+    coachFocus: 'استقلال دو دست، کنترل پدال، داینامیک لگاتو/استکاتو و ثبات تمپو',
+    samplePieces: ['اتود شوپن / ملودی کلاسیک', 'قطعه ایرانی برای پیانو', 'بداهه‌نوازی در گام مینور'],
+  },
+  {
+    id: 'guitar',
+    name: 'گیتار کلاسیک / آکوستیک',
+    farsiCategory: 'نوازندگی گیتار',
+    suggestedTuning: 'می - لا - ر - سل - سی - می (Standard EADGBE)',
+    coachFocus: 'پاکیزگی آکوردگیری بدون گز، تعادل آرپژ با انگشتان دست راست و ریتم',
+    samplePieces: ['آرپژ رومنس', 'قطعه اسپانیایی / فلامنکو', 'آکورد و ملودی پاپ'],
+  },
+  {
+    id: 'violin-kamancheh',
+    name: 'ویولن و کمانچه',
+    farsiCategory: 'نوازندگی ویولن و کمانچه',
+    suggestedTuning: 'سل - ر - لا - می (فواصل پنجم درست)',
+    coachFocus: 'کوک دقیق پرده‌ها، یکنواختی آرشه‌کشی، ویبراتو و نرمی اتصال آرشه',
+    samplePieces: ['آواز دشتی با کمانچه', 'اتود ویولن کلاسیک', 'تکنوازی مایه شوشتری'],
+  },
+  {
+    id: 'ney-wind',
+    name: 'نی و سازهای بادی',
+    farsiCategory: 'نوازندگی نی و ساز بادی',
+    suggestedTuning: 'دمیدن پایدار، کنترل پس‌زمینه هوا و سونوریته گرم',
+    coachFocus: 'ثبات سونوریته، تحریرهای بادی، اتصال نت‌ها و مدیریت نفس‌گیری',
+    samplePieces: ['درآمد نای (شور)', 'نغمه محلی کردی / خراسانی', 'ملودی آرام فلوت'],
+  },
+  {
+    id: 'daf-tombak',
+    name: 'دف، تمبک و کوبه‌ای',
+    farsiCategory: 'نوازندگی سازهای کوبه‌ای',
+    suggestedTuning: 'تفکیک صدای بم (تُم)، زیر (بَک) و زنگ حلقه',
+    coachFocus: 'دقت متریک (ضرب اول)، سرعت‌پذیری ریز، دینامیک کوبش و چرخش مچ',
+    samplePieces: ['ریتم ۶/۸ لنگ و شاد', 'دوره ریتمیک ۴/۴ خانقاهی', 'تکنوازی تمبک و پلنگ'],
+  },
+];
 
 export const PRACTICE_TEXTS: PracticeText[] = [
   // ======================== آواز و موسیقی (singing) ========================
@@ -338,6 +397,18 @@ Answer always in artistic and professional Persian.`
 Your tone is scientific, encouraging, clinical, and reassuring.
 You recommend physical exercises like Lip Trills, Straw Phonation, Jaw Relaxation, and drinking warm tea.
 Always respond in fluent, patient, step-by-step Persian.`
+  },
+  {
+    id: 'coach-4',
+    name: 'استاد نواساز (مربی ساز و تئوری موسیقی)',
+    role: 'Instrument & Music Theory Coach',
+    farsiRole: 'مدرس سازهای ایرانی و کلاسیک، ریتم و کوک',
+    bio: 'مشاور تخصصی تکنوازی و تمرین ساز (تار، سنتور، پیانو، گیتار، ویولن، نی و کوبه‌ای)؛ تحلیل کوک، ریتم‌خوانی، گام‌شناسی و تئوری موسیقی.',
+    avatarEmoji: '🪕',
+    accentColor: 'from-sky-500 to-indigo-500',
+    systemPrompt: `You are استاد نواساز, an accomplished multi-instrument music teacher and theory coach fluent in both Persian classical music (ردیف و دستگاه‌ها) and Western classical/modern music (تار، سه‌تار، سنتور، پیانو، گیتار، ویولن، کمانچه، نی، دف و تمبک).
+Give practical, encouraging advice on tuning, metronome practice, hand technique (مضراب، آرشه، انگشت‌گذاری، ضرب), phrasing, and musical expression.
+Always respond in clear, warm, structured Persian.`
   }
 ];
 

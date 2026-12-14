@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type WatermarkVariant = 'mic' | 'breath' | 'coach' | 'radio' | 'challenge' | 'progress';
+export type WatermarkVariant = 'mic' | 'breath' | 'coach' | 'radio' | 'challenge' | 'progress' | 'instrument';
 
 interface SectionWatermarkProps {
   variant: WatermarkVariant;
@@ -95,6 +95,20 @@ export default function SectionWatermark({ variant, className = '' }: SectionWat
           <circle cx="206" cy="54" r="6" fill="currentColor" />
           <line x1="24" y1="186" x2="214" y2="186" strokeOpacity="0.6" />
           <line x1="24" y1="36" x2="24" y2="186" strokeOpacity="0.6" />
+        </svg>
+      )}
+
+      {variant === 'instrument' && (
+        /* Acoustic Lyre & String Resonance Crest */
+        <svg viewBox="0 0 240 240" className="w-52 h-52" fill="none" stroke="currentColor" strokeWidth="2.5">
+          <path d="M72 48 C48 92 54 156 120 198 C186 156 192 92 168 48" strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M58 54 h124" strokeWidth="4" strokeLinecap="round" />
+          <line x1="92" y1="54" x2="92" y2="178" strokeOpacity="0.7" />
+          <line x1="110" y1="54" x2="110" y2="192" strokeOpacity="0.7" />
+          <line x1="128" y1="54" x2="128" y2="192" strokeOpacity="0.7" />
+          <line x1="146" y1="54" x2="146" y2="178" strokeOpacity="0.7" />
+          <circle cx="120" cy="134" r="24" strokeDasharray="5 5" />
+          <rect x="88" y="198" width="64" height="14" rx="7" />
         </svg>
       )}
     </div>

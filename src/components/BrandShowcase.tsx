@@ -11,7 +11,7 @@ export interface UserPracticeStats {
 
 interface BrandShowcaseProps {
   onStartPractice: () => void;
-  onNavigateTab: (tab: 'practice' | 'karaoke' | 'coach' | 'breath' | 'radio' | 'challenge') => void;
+  onNavigateTab: (tab: 'practice' | 'instrument' | 'karaoke' | 'coach' | 'breath' | 'radio' | 'challenge') => void;
   stats?: UserPracticeStats;
 }
 
@@ -131,7 +131,7 @@ export default function BrandShowcase({
               <div className="flex items-start gap-2.5 text-right">
                 <Radio className="w-4 h-4 text-[#C884FF] mt-0.5 shrink-0" />
                 <p className="text-xs text-slate-200 leading-relaxed">
-                  <strong className="text-white">پخش همگانی در رادیو نوا:</strong> اجراهای شعر، دکلمه و آواز شما که در سنجش هوشمند <strong className="text-[#C884FF]">امتیاز بالای ۹۰</strong> بگیرند، به‌صورت خودکار با نام خودتان در نوبت پخش رادیو نوا قرار می‌گیرند.
+                  <strong className="text-white">پخش همگانی در رادیو نوا:</strong> اجراهای شعر، دکلمه، آواز و نوازندگی شما با <strong className="text-[#C884FF]">امتیاز بالای ۹۰</strong>، پس از تایید ادمین با نام خودتان روی آنتن رادیو نوا منتشر می‌شوند.
                 </p>
               </div>
               <button
@@ -261,8 +261,8 @@ export default function BrandShowcase({
                     <div className="text-[11px] text-slate-400">امتیازدهی دقیق</div>
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-white tabular-nums">۳ مربی</div>
-                    <div className="text-[11px] text-slate-400">آواز و دوبلاژ</div>
+                    <div className="text-sm font-bold text-white tabular-nums">۴ مربی</div>
+                    <div className="text-[11px] text-slate-400">آواز، بیان و ساز</div>
                   </div>
                   <div>
                     <div className="text-sm font-bold text-white tabular-nums">آنی</div>
@@ -320,16 +320,16 @@ export default function BrandShowcase({
           whileHover={{ y: -3 }}
           whileTap={{ scale: 0.99 }}
           transition={{ duration: 0.18 }}
-          onClick={() => onNavigateTab('breath')}
+          onClick={() => onNavigateTab('instrument')}
           className="group text-right bg-[#18161E] hover:bg-[#1F1C27] border border-white/10 hover:border-[#A238FF]/60 rounded-2xl p-5 transition-colors flex items-start gap-3.5 cursor-pointer"
         >
           <div className="w-10 h-10 rounded-xl bg-[#A238FF]/15 group-hover:bg-[#A238FF]/25 text-[#C884FF] flex items-center justify-center shrink-0 transition-colors">
             <Wind className="w-5 h-5" />
           </div>
           <div className="space-y-1">
-            <div className="text-sm font-bold text-white">تنفس و تیونر آواز</div>
+            <div className="text-sm font-bold text-white">استودیوی ساز و موسیقی</div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              تمرین دیافراگمی و نمایش زنده نت موسیقی و کوک صدا.
+              ضبط نوازندگی با مترونوم و تیونر و ارزیابی کوک و ریتم توسط مربی ساز.
             </p>
           </div>
         </motion.button>

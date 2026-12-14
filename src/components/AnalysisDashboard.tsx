@@ -129,12 +129,21 @@ export default function AnalysisDashboard({
     }
   };
 
-  const metrics = [
-    { title: 'گام و زیروبم', value: analysis.score_pitch },
-    { title: 'ریتم و سرعت', value: analysis.score_pacing },
-    { title: 'وضوح و تلفظ', value: analysis.score_articulation },
-    { title: 'احساس و طنین', value: analysis.score_emotion },
-  ];
+  const isInstrumentMode = selectedText?.category === 'instrument';
+
+  const metrics = isInstrumentMode
+    ? [
+        { title: 'کوک و فواصل', value: analysis.score_pitch },
+        { title: 'ریتم و تمپو', value: analysis.score_pacing },
+        { title: 'تکنیک نوازندگی', value: analysis.score_articulation },
+        { title: 'حس و دینامیک', value: analysis.score_emotion },
+      ]
+    : [
+        { title: 'گام و زیروبم', value: analysis.score_pitch },
+        { title: 'ریتم و سرعت', value: analysis.score_pacing },
+        { title: 'وضوح و تلفظ', value: analysis.score_articulation },
+        { title: 'احساس و طنین', value: analysis.score_emotion },
+      ];
 
   const durationSeconds = recording?.durationSeconds ?? 0;
 
@@ -146,7 +155,7 @@ export default function AnalysisDashboard({
       <div className="lg:col-span-1 flex flex-col space-y-6">
         <div className="bg-[#18161E] border border-white/10 rounded-2xl p-6 relative overflow-hidden flex flex-col items-center">
           <span className="text-xs font-semibold text-[#C884FF] mb-4">
-            نتیجه ارزیابی کلی صدا
+            {isInstrumentMode ? 'نتیجه ارزیابی تخصصی نوازندگی' : 'نتیجه ارزیابی کلی صدا'}
           </span>
 
           <div className="relative w-36 h-36 flex items-center justify-center">
@@ -218,12 +227,16 @@ export default function AnalysisDashboard({
         <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5">
           <h4 className="text-sm font-bold text-white mb-3 flex items-center gap-1.5">
             <Volume2 className="w-4 h-4 text-[#C884FF]" />
-            <span>متن پیاده‌شده از صدای شما:</span>
+            <span>
+              {isInstrumentMode ? 'گزارش شنیداری ساز از اجرا:' : 'متن پیاده‌شده از صدای شما:'}
+            </span>
           </h4>
           <div className="bg-[#0F0D13] p-3.5 rounded-xl border border-white/10 text-xs text-slate-300 leading-relaxed text-right min-h-[60px]">
             {analysis.transcription
               ? `« ${analysis.transcription} »`
-              : 'کلمه‌ای از روی ضبط استخراج نشد.'}
+              : isInstrumentMode
+                ? 'صدای ساز واضحی در فایل تشخیص داده نشد.'
+                : 'کلمه‌ای از روی ضبط استخراج نشد.'}
           </div>
         </div>
       </div>
@@ -246,7 +259,7 @@ export default function AnalysisDashboard({
                     تبریک! اثر شما با امتیاز {analysis.score_overall}% واجد شرایط پخش در رادیو نوا شد
                   </h3>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    برای پخش همگانی این اجرا با نام خودتان در نوبت پخش «رادیو نوا»، نام هنری یا نام و شهر خود را ثبت کنید:
+                    برای ارسال این اجرا به صف بررسی و پخش «رادیو نوا»، نام هنری یا نام و شهر خود را ثبت کنید (پس از تایید ادمین منتشر می‌شود):
                   </p>
                 </div>
               </div>
@@ -256,7 +269,9 @@ export default function AnalysisDashboard({
               <div className="bg-[#0F0D13] border border-emerald-500/40 rounded-xl p-4 space-y-3">
                 <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>اثر شما با نام «{submittedTrack.performerName}» در صف پخش رادیو نوا ثبت شد!</span>
+                  <span>
+                    اثر شما با نام «{submittedTrack.performerName}» ثبت شد و پس از تایید ادمین در رادیو نوا منتشر خواهد شد.
+                  </span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -331,11 +346,13 @@ export default function AnalysisDashboard({
             <Radio className="w-4 h-4 text-[#C884FF] shrink-0" />
             <span>
               {!analysis.radioEligible
-                ? 'امتیاز عالی! برای قرار گرفتن در نوبت پخش رادیو نوا، یکی از متون شعر و آواز (دارای نشان رادیو +۹۰) یا شعر دلخواه ادبی خود را انتخاب و اجرا کنید.'
+                ? 'امتیاز عالی! برای قرار گرفتن در نوبت پخش رادیو نوا، یکی از متون شعر و آواز (دارای نشان رادیو +۹۰)، تک‌نوازی ساز یا شعر دلخواه ادبی خود را انتخاب و اجرا کنید.'
                 : selectedText?.isCustom && analysis.literary_authentic === false
                   ? 'امتیاز بالای ۹۰ کسب شد، اما متن واردشده به‌عنوان شعر یا متن ادبی مناسب پخش رادیو تایید نشد.'
                   : analysis.text_match_ok === false
-                    ? 'امتیاز بالای ۹۰ کسب شد، اما تطابق کامل با متن شعر انتخابی تایید نشد. لطفاً کل شعر را شفاف بخوانید تا وارد صف رادیو شوید.'
+                    ? isInstrumentMode
+                      ? 'امتیاز بالای ۹۰ کسب شد، اما سیگنال یا جمله‌بندی ساز به‌صورت شفاف تایید نشد. لطفاً نزدیک‌تر به میکروفون بنوازید.'
+                      : 'امتیاز بالای ۹۰ کسب شد، اما تطابق کامل با متن شعر انتخابی تایید نشد. لطفاً کل شعر را شفاف بخوانید تا وارد صف رادیو شوید.'
                     : durationSeconds < 8
                       ? `امتیاز بالای ۹۰ کسب شد! برای ورود به نوبت پخش رادیو نوا، حداقل ۸ ثانیه ضبط کنید (مدت این ضبط: ${durationSeconds} ثانیه).`
                       : 'برای ورود به صف رادیو نوا دوباره امتحان کنید.'}

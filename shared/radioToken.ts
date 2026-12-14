@@ -2,6 +2,7 @@ export interface RadioEligibilityPayload {
   title: string;
   author: string;
   farsiCategory: string;
+  category?: string;
   scoreOverall: number;
   coachFeedback: string;
   durationSeconds: number;

@@ -15,6 +15,13 @@ import {
   Star,
   Image as ImageIcon,
   Send,
+  ShieldCheck,
+  Trash2,
+  CheckCircle2,
+  Lock,
+  LogOut,
+  Loader2,
+  Volume2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { RadioBroadcastTrack } from '../types';
@@ -130,14 +137,31 @@ export default function RadioStation() {
   const [likesCount, setLikesCount] = useState<Record<string, number>>({});
   const [hasLiked, setHasLiked] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [feedFilter, setFeedFilter] = useState<'all' | 'singing' | 'poetry'>('all');
+  const [feedFilter, setFeedFilter] = useState<'all' | 'poetry' | 'singing' | 'instrument'>('all');
   const [feedSort, setFeedSort] = useState<'newest' | 'popular'>('newest');
   const [cardPayload, setCardPayload] = useState<RadioCardPayload | null>(null);
+
+  // Admin moderation drawer state (token held strictly in React state memory)
+  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState(false);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminStatus, setAdminStatus] = useState<{
+    needsBootstrap: boolean;
+    usingEnvOverride: boolean;
+    authenticated: boolean;
+  } | null>(null);
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminError, setAdminError] = useState<string | null>(null);
+  const [adminTracks, setAdminTracks] = useState<RadioBroadcastTrack[]>([]);
+  const [adminBusyTrackId, setAdminBusyTrackId] = useState<string | null>(null);
+  const [adminPreview, setAdminPreview] = useState<{ id: string; url: string } | null>(null);
 
   const realAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const activeNodesRef = useRef<{ stop: () => void; disconnect: () => void }[]>([]);
   const tuneTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const adminPreviewUrlRef = useRef<string | null>(null);
 
   const fetchBroadcastQueue = async () => {
     setIsLoadingTracks(true);
@@ -176,9 +200,238 @@ export default function RadioStation() {
     fetchBroadcastQueue();
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (adminPreviewUrlRef.current) {
+        URL.revokeObjectURL(adminPreviewUrlRef.current);
+      }
+    };
+  }, []);
+
+  const loadAdminStatus = async (tokenOverride?: string | null) => {
+    setAdminError(null);
+    const activeTok = tokenOverride !== undefined ? tokenOverride : adminToken;
+    try {
+      const res = await fetch('/api/radio/admin/status', {
+        headers: activeTok ? { Authorization: `Bearer ${activeTok}` } : undefined,
+      });
+      if (res.ok) {
+        const st = (await res.json()) as {
+          needsBootstrap: boolean;
+          usingEnvOverride: boolean;
+          authenticated: boolean;
+        };
+        setAdminStatus(st);
+        if (st.authenticated && activeTok) {
+          await fetchAdminTracks(activeTok);
+        } else if (!st.authenticated && activeTok) {
+          setAdminToken(null);
+        }
+      }
+    } catch {
+      setAdminError('خطا در بررسی وضعیت پنل مدیریت.');
+    }
+  };
+
+  const fetchAdminTracks = async (token: string) => {
+    setAdminLoading(true);
+    setAdminError(null);
+    try {
+      const res = await fetch('/api/radio/admin/tracks', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401) {
+        setAdminToken(null);
+        setAdminTracks([]);
+        return;
+      }
+      const data = (await res.json()) as { tracks?: RadioBroadcastTrack[]; error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'خطا در دریافت لیست آثار.');
+      }
+      setAdminTracks(Array.isArray(data.tracks) ? data.tracks : []);
+    } catch (err: unknown) {
+      setAdminError(err instanceof Error ? err.message : 'خطا در دریافت لیست مدیریت.');
+    } finally {
+      setAdminLoading(false);
+    }
+  };
+
+  const handleToggleAdminPanel = () => {
+    const nextOpen = !isAdminPanelOpen;
+    setIsAdminPanelOpen(nextOpen);
+    if (nextOpen) {
+      loadAdminStatus();
+    }
+  };
+
+  const handleAdminBootstrap = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (adminPassword.trim().length < 8) {
+      setAdminError('رمز عبور مدیریت باید حداقل ۸ کاراکتر باشد.');
+      return;
+    }
+    if (adminPassword.trim() !== adminConfirmPassword.trim()) {
+      setAdminError('رمز عبور و تکرار آن یکسان نیستند.');
+      return;
+    }
+    setAdminLoading(true);
+    setAdminError(null);
+    try {
+      const res = await fetch('/api/radio/admin/bootstrap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: adminPassword.trim() }),
+      });
+      const data = (await res.json()) as { token?: string; error?: string };
+      if (!res.ok || !data.token) {
+        throw new Error(data.error || 'خطا در ثبت رمز اولیه مدیر.');
+      }
+      setAdminToken(data.token);
+      setAdminPassword('');
+      setAdminConfirmPassword('');
+      await loadAdminStatus(data.token);
+    } catch (err: unknown) {
+      setAdminError(err instanceof Error ? err.message : 'خطا در تنظیم رمز مدیر.');
+    } finally {
+      setAdminLoading(false);
+    }
+  };
+
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminPassword.trim()) {
+      setAdminError('لطفاً رمز عبور مدیر را وارد کنید.');
+      return;
+    }
+    setAdminLoading(true);
+    setAdminError(null);
+    try {
+      const res = await fetch('/api/radio/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: adminPassword.trim() }),
+      });
+      const data = (await res.json()) as { token?: string; error?: string };
+      if (!res.ok || !data.token) {
+        throw new Error(data.error || 'رمز عبور نادرست است.');
+      }
+      setAdminToken(data.token);
+      setAdminPassword('');
+      await loadAdminStatus(data.token);
+    } catch (err: unknown) {
+      setAdminError(err instanceof Error ? err.message : 'خطا در ورود مدیر.');
+    } finally {
+      setAdminLoading(false);
+    }
+  };
+
+  const handleAdminLogout = () => {
+    setAdminToken(null);
+    setAdminTracks([]);
+    if (adminPreviewUrlRef.current) {
+      URL.revokeObjectURL(adminPreviewUrlRef.current);
+      adminPreviewUrlRef.current = null;
+    }
+    setAdminPreview(null);
+    loadAdminStatus(null);
+  };
+
+  const handleAdminPreviewTrack = async (trackItem: RadioBroadcastTrack) => {
+    if (!adminToken) return;
+    if (adminPreview?.id === trackItem.id) {
+      if (adminPreviewUrlRef.current) {
+        URL.revokeObjectURL(adminPreviewUrlRef.current);
+        adminPreviewUrlRef.current = null;
+      }
+      setAdminPreview(null);
+      return;
+    }
+
+    setAdminBusyTrackId(trackItem.id);
+    setAdminError(null);
+    try {
+      const res = await fetch(trackItem.audioUrl, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (!res.ok) {
+        throw new Error('بارگذاری فایل صوتی برای شنیدن ناموفق بود.');
+      }
+      const blob = await res.blob();
+      if (adminPreviewUrlRef.current) {
+        URL.revokeObjectURL(adminPreviewUrlRef.current);
+      }
+      const url = URL.createObjectURL(blob);
+      adminPreviewUrlRef.current = url;
+      setAdminPreview({ id: trackItem.id, url });
+    } catch (err: unknown) {
+      setAdminError(err instanceof Error ? err.message : 'خطا در بارگذاری صوت.');
+    } finally {
+      setAdminBusyTrackId(null);
+    }
+  };
+
+  const handleAdminApproveTrack = async (id: string) => {
+    if (!adminToken) return;
+    setAdminBusyTrackId(id);
+    setAdminError(null);
+    try {
+      const res = await fetch(`/api/radio/admin/tracks/${encodeURIComponent(id)}/approve`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'خطا در تایید اثر.');
+      }
+      await Promise.all([fetchAdminTracks(adminToken), fetchBroadcastQueue()]);
+    } catch (err: unknown) {
+      setAdminError(err instanceof Error ? err.message : 'خطا در تایید اثر.');
+    } finally {
+      setAdminBusyTrackId(null);
+    }
+  };
+
+  const handleAdminDeleteTrack = async (id: string) => {
+    if (!adminToken) return;
+    setAdminBusyTrackId(id);
+    setAdminError(null);
+    try {
+      const res = await fetch(`/api/radio/admin/tracks/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'خطا در حذف اثر.');
+      }
+      if (adminPreview?.id === id) {
+        if (adminPreviewUrlRef.current) {
+          URL.revokeObjectURL(adminPreviewUrlRef.current);
+          adminPreviewUrlRef.current = null;
+        }
+        setAdminPreview(null);
+      }
+      await Promise.all([fetchAdminTracks(adminToken), fetchBroadcastQueue()]);
+    } catch (err: unknown) {
+      setAdminError(err instanceof Error ? err.message : 'خطا در حذف اثر.');
+    } finally {
+      setAdminBusyTrackId(null);
+    }
+  };
+
+  const isInstrumentTrack = (t: RadioBroadcastTrack) => {
+    if (t.category === 'instrument') return true;
+    const cat = t.farsiCategory || '';
+    return /نوازندگی|تار|سنتور|پیانو|گیتار|ویولن|کمانچه|نی|دف|تمبک|ساز/.test(cat);
+  };
+
   const filteredBroadcasts = broadcastTracks
     .filter((t) => {
       if (feedFilter === 'all') return true;
+      const isInst = isInstrumentTrack(t);
+      if (feedFilter === 'instrument') return isInst;
+      if (isInst) return false;
       const cat = t.farsiCategory || '';
       const isSinging = cat.includes('آواز') || cat.includes('تصنیف');
       return feedFilter === 'singing' ? isSinging : !isSinging;
@@ -512,7 +765,7 @@ export default function RadioStation() {
             <div className="space-y-2.5">
               <h3 className="text-base font-extrabold text-white">رادیو منتخب نوا</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                هر اجرای شعر یا آوازی که در سنجش سایت امتیاز ۹۰ به بالا بگیرد، با نام هنرمند به‌طور خودکار در نوبت پخش این رادیو قرار می‌گیرد.
+                هر اجرای شعر، آواز یا تک‌نوازی ساز که امتیاز ۹۰+ بگیرد، پس از بررسی و تایید مدیر رادیو با نام هنرمند روی آنتن رادیو نوا قرار می‌گیرد.
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <a
@@ -796,7 +1049,7 @@ export default function RadioStation() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex bg-[#0F0D13] p-1 rounded-full border border-white/10 text-[11px] font-semibold gap-1">
+            <div className="flex flex-wrap bg-[#0F0D13] p-1 rounded-full border border-white/10 text-[11px] font-semibold gap-1">
               <button
                 type="button"
                 onClick={() => setFeedFilter('all')}
@@ -823,6 +1076,15 @@ export default function RadioStation() {
                 }`}
               >
                 آواز و تصنیف
+              </button>
+              <button
+                type="button"
+                onClick={() => setFeedFilter('instrument')}
+                className={`px-3 py-1 rounded-full cursor-pointer transition ${
+                  feedFilter === 'instrument' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                نوازندگی ساز
               </button>
             </div>
 
@@ -856,8 +1118,221 @@ export default function RadioStation() {
               <RefreshCw className={`w-3.5 h-3.5 ${isLoadingTracks ? 'animate-spin text-[#C884FF]' : ''}`} />
               <span>بروزرسانی</span>
             </button>
+
+            <button
+              type="button"
+              onClick={handleToggleAdminPanel}
+              className={`px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                isAdminPanelOpen
+                  ? 'bg-[#A238FF] border-[#A238FF] text-white'
+                  : 'bg-[#0F0D13] border-white/15 text-[#C884FF] hover:text-white'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>تایید ادمین</span>
+            </button>
           </div>
         </div>
+
+        {/* ADMIN MODERATION CONSOLE */}
+        {isAdminPanelOpen && (
+          <div className="bg-[#0F0D13] border border-[#A238FF]/45 rounded-2xl p-5 space-y-4 text-right">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+              <div>
+                <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#C884FF]" />
+                  <span>پنل تایید و نظارت مدیر رادیو نوا</span>
+                </h5>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  آثار ارسالی کاربران (+۹۰) ابتدا اینجا با صدا شنیده و سپس برای پخش عمومی تایید یا حذف می‌شوند.
+                </p>
+              </div>
+              {adminToken && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fetchAdminTracks(adminToken)}
+                    disabled={adminLoading}
+                    className="px-3 py-1.5 rounded-full bg-[#18161E] border border-white/10 text-[11px] font-semibold text-slate-300 hover:text-white flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${adminLoading ? 'animate-spin' : ''}`} />
+                    <span>بروزرسانی صف</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAdminLogout}
+                    className="px-3 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[11px] font-bold text-rose-300 hover:text-white flex items-center gap-1 cursor-pointer"
+                  >
+                    <LogOut className="w-3 h-3" />
+                    <span>خروج</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {adminError && (
+              <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 text-xs text-rose-300">
+                {adminError}
+              </div>
+            )}
+
+            {!adminToken ? (
+              adminStatus?.needsBootstrap ? (
+                <form onSubmit={handleAdminBootstrap} className="space-y-3 max-w-md">
+                  <div className="text-xs text-slate-300 leading-relaxed">
+                    هنوز رمز عبور مدیریت رادیو تنظیم نشده است. یک رمز امن (حداقل ۸ کاراکتر) برای پنل ادمین تعیین کنید:
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="password"
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      placeholder="رمز عبور ادمین (۸+ کاراکتر)"
+                      className="bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3.5 py-2 text-xs text-white outline-none"
+                    />
+                    <input
+                      type="password"
+                      value={adminConfirmPassword}
+                      onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                      placeholder="تکرار رمز عبور ادمین"
+                      className="bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3.5 py-2 text-xs text-white outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={adminLoading}
+                    className="px-5 py-2 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {adminLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
+                    <span>ثبت رمز و ورود به پنل ادمین</span>
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleAdminLogin} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 max-w-md">
+                  <input
+                    type="password"
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder="رمز عبور ادمین رادیو..."
+                    className="flex-1 bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-full px-4 py-2 text-xs text-white outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={adminLoading}
+                    className="px-5 py-2 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {adminLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
+                    <span>ورود مدیر</span>
+                  </button>
+                </form>
+              )
+            ) : (
+              <div className="space-y-4">
+                {(() => {
+                  const pendingList = adminTracks.filter((t) => t.status === 'pending');
+                  const liveList = adminTracks.filter((t) => t.status !== 'pending');
+                  return (
+                    <>
+                      <div className="space-y-2.5">
+                        <div className="text-xs font-bold text-amber-300 flex items-center justify-between">
+                          <span>صف در انتظار تایید ({pendingList.length})</span>
+                        </div>
+                        {pendingList.length === 0 ? (
+                          <div className="bg-[#18161E] border border-white/10 rounded-xl p-3 text-xs text-slate-400">
+                            در حال حاضر اثر جدیدی در صف انتظار نیست.
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5">
+                            {pendingList.map((item) => (
+                              <div
+                                key={item.id}
+                                className="bg-[#18161E] border border-amber-500/35 rounded-xl p-3.5 space-y-2.5"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-white">
+                                      {item.performerName} — {item.title}
+                                    </div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5">
+                                      {item.farsiCategory} · امتیاز {item.scoreOverall}% · {formatSeconds(item.durationSeconds)}
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAdminPreviewTrack(item)}
+                                      disabled={adminBusyTrackId === item.id}
+                                      className="px-3 py-1.5 rounded-full bg-[#0F0D13] border border-white/15 text-[11px] font-semibold text-slate-200 hover:text-white flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Volume2 className="w-3.5 h-3.5 text-[#C884FF]" />
+                                      <span>{adminPreview?.id === item.id ? 'بستن پخش' : 'شنیدن اثر'}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAdminApproveTrack(item.id)}
+                                      disabled={adminBusyTrackId === item.id}
+                                      className="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <span>تایید و انتشار</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAdminDeleteTrack(item.id)}
+                                      disabled={adminBusyTrackId === item.id}
+                                      className="px-3 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-600 border border-rose-500/30 text-rose-300 hover:text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      <span>رد و حذف</span>
+                                    </button>
+                                  </div>
+                                </div>
+                                {adminPreview?.id === item.id && (
+                                  <audio src={adminPreview.url} controls autoPlay className="w-full h-9" />
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {liveList.length > 0 && (
+                        <div className="space-y-2 border-t border-white/10 pt-3">
+                          <div className="text-xs font-bold text-slate-300">
+                            آثار تاییدشده روی آنتن ({liveList.length})
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            {liveList.map((item) => (
+                              <div
+                                key={item.id}
+                                className="bg-[#18161E] border border-white/10 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-bold text-white truncate">{item.performerName}</div>
+                                  <div className="text-[11px] text-slate-400 truncate">{item.title} ({item.scoreOverall}%)</div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdminDeleteTrack(item.id)}
+                                  disabled={adminBusyTrackId === item.id}
+                                  className="px-2.5 py-1 rounded-full bg-rose-500/10 hover:bg-rose-600 border border-rose-500/25 text-rose-300 hover:text-white text-[11px] flex items-center gap-1 shrink-0 cursor-pointer"
+                                  title="حذف از رادیو"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>حذف</span>
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+        )}
 
         {!dbConfigured ? (
           <div className="bg-[#0F0D13] border border-amber-500/30 rounded-xl p-4 text-xs text-amber-200 leading-relaxed text-right">

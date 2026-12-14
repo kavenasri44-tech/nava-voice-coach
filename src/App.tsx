@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download } from 'lucide-react';
+import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download, SlidersHorizontal } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import VoiceRecorder from './components/VoiceRecorder';
 import AnalysisDashboard from './components/AnalysisDashboard';
@@ -13,6 +13,7 @@ import WeeklyChallenge from './components/WeeklyChallenge';
 import VocalTherapyGym from './components/VocalTherapyGym';
 import RadioStation from './components/RadioStation';
 import KaraokeStudio from './components/KaraokeStudio';
+import InstrumentStudio from './components/InstrumentStudio';
 import BrandShowcase, { UserPracticeStats } from './components/BrandShowcase';
 import SponsorSpace from './components/SponsorSpace';
 import NavaLogo from './components/NavaLogo';
@@ -28,7 +29,7 @@ import {
 import { PracticeText, AnalysisResult, AnalysisHistoryEntry } from './types';
 import { CORNER_WEEP_EXERCISES } from './data';
 
-type StudioTab = 'practice' | 'karaoke' | 'coach' | 'challenge' | 'breath' | 'radio';
+type StudioTab = 'practice' | 'instrument' | 'karaoke' | 'coach' | 'challenge' | 'breath' | 'radio';
 
 const STATS_STORAGE_KEY = 'nava_user_stats';
 const HISTORY_STORAGE_KEY = 'nava_analysis_history';
@@ -80,6 +81,7 @@ export default function App() {
   const [userStats, setUserStats] = useState<UserPracticeStats>(loadUserStats);
   const [analysisHistory, setAnalysisHistory] = useState<AnalysisHistoryEntry[]>(loadAnalysisHistory);
   const [isLogoModalOpen, setIsLogoModalOpen] = useState(false);
+  const [preferredCoachId, setPreferredCoachId] = useState<string | undefined>(undefined);
 
   const handleRecordingComplete = async (
     _audioBlob: Blob,
@@ -240,8 +242,8 @@ export default function App() {
             <span className="text-lg font-black tracking-tight">نوا</span>
           </a>
 
-          {/* Zone 2: Concise Navigation Links (5 clean links) */}
-          <nav className="hidden md:flex items-center gap-7 text-xs font-semibold text-slate-300">
+          {/* Zone 2: Concise Navigation Links (6 clean links) */}
+          <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-300">
             <button
               type="button"
               onClick={() => navigateToStudio('practice')}
@@ -250,6 +252,15 @@ export default function App() {
               }`}
             >
               ضبط و سنجش
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToStudio('instrument')}
+              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'instrument' ? 'text-white' : ''
+              }`}
+            >
+              ساز و موسیقی
             </button>
             <button
               type="button"
@@ -313,12 +324,13 @@ export default function App() {
           stats={userStats}
         />
 
-        {/* RESPONSIVE TAB WORKSPACE SELECTOR (5 FREE MODULES WITH SMOOTH SLIDING PILL) */}
+        {/* RESPONSIVE TAB WORKSPACE SELECTOR */}
         <div id="studio-workspace" className="scroll-mt-20 flex items-center justify-start md:justify-center border-b border-white/10 pb-4 overflow-x-auto scrollbar-thin">
           <div className="bg-[#18161E] border border-white/10 p-1.5 rounded-full flex items-center gap-1 text-xs font-semibold shrink-0">
             {(
               [
                 { id: 'practice', label: 'ضبط و سنجش', icon: <BookOpen className="w-4 h-4" /> },
+                { id: 'instrument', label: 'ساز و موسیقی', icon: <SlidersHorizontal className="w-4 h-4 text-sky-400" /> },
                 { id: 'karaoke', label: 'استودیوی کارائوکه', icon: <Music2 className="w-4 h-4 text-[#C884FF]" /> },
                 { id: 'coach', label: 'مربی هوشمند', icon: <MessageSquare className="w-4 h-4" /> },
                 { id: 'breath', label: 'تنفس و تیونر آواز', icon: <Wind className="w-4 h-4 text-emerald-400" /> },
@@ -471,6 +483,79 @@ export default function App() {
                 onClearHistory={handleClearHistory}
               />
             </motion.div>
+          ) : activeTab === 'instrument' ? (
+            <motion.div
+              key="instrument-tab"
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.25 }}
+              className="space-y-6"
+            >
+              <InstrumentStudio
+                onRecordingComplete={(blob, base64, mimeType, duration, piece) => {
+                  handleRecordingComplete(blob, base64, mimeType, duration, piece);
+                }}
+                onReset={handleReset}
+                onOpenCoach={() => {
+                  setPreferredCoachId('coach-4');
+                  navigateToStudio('coach');
+                }}
+              />
+
+              <AnimatePresence mode="wait">
+                {isAnalyzing && (
+                  <motion.div
+                    key="loading-instrument-analysis"
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                  >
+                    <AnalysisDashboard
+                      analysis={{} as AnalysisResult}
+                      isLoading={true}
+                      selectedText={selectedText}
+                      onRetake={handleReset}
+                    />
+                  </motion.div>
+                )}
+
+                {analysis && !isAnalyzing && (
+                  <motion.div
+                    key="ready-instrument-analysis"
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -15 }}
+                  >
+                    <AnalysisDashboard
+                      analysis={analysis}
+                      isLoading={false}
+                      selectedText={selectedText}
+                      recording={lastRecording}
+                      onRetake={handleReset}
+                      onOpenRadio={() => navigateToStudio('radio')}
+                    />
+                  </motion.div>
+                )}
+
+                {analysisError && !isAnalyzing && (
+                  <motion.div
+                    key="error-instrument-analysis"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    className="bg-rose-500/10 border border-rose-500/25 rounded-xl p-5 text-rose-300 text-xs text-right leading-relaxed flex items-center gap-2 justify-center"
+                  >
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>{analysisError}</span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <ProgressReport
+                history={analysisHistory}
+                onClearHistory={handleClearHistory}
+              />
+            </motion.div>
           ) : activeTab === 'karaoke' ? (
             <motion.div
               key="karaoke-tab"
@@ -495,7 +580,7 @@ export default function App() {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.25 }}
             >
-              <VoiceCoachChat />
+              <VoiceCoachChat initialCoachId={preferredCoachId} />
             </motion.div>
           ) : activeTab === 'challenge' ? (
             <motion.div
