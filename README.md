@@ -1,20 +1,68 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
+<div dir="rtl" align="right">
+
+<p align="center">
+  <img src="public/pwa-192x192.png" alt="لوگوی استودیوی نوا" width="112" />
+</p>
+
+<h1 align="center">نوا (Nava) — استودیوی هوشمند صداسازی، آواز و آموزش ساز</h1>
+
+<p align="center">
+  پلتفرم تخصصی تمرین، ضبط و ارزیابی صدا، آواز، دکلمه، گویندگی و نوازندگی ساز به زبان فارسی
+  <br />
+  <a href="https://nava-voice-coach.kave-nasri44.workers.dev/">مشاهده نسخه آنلاین</a>
+  ·
+  <a href="https://t.me/+0MZoMlulyj8zZGM0">کانال رسمی تلگرام</a>
+  ·
+  <a href="https://t.me/studionavaa">ارتباط با پشتیبانی (@studionavaa)</a>
+</p>
+
+---
+
+## امکانات اصلی
+
+- **تمرین و ارزیابی صدا و آواز:** ضبط و تحلیل چهارمحوره (کنترل گام، ریتم و تمپو، وضوح تلفظ و بیان احساس) با متون ادبی و تمرین‌های آواز، دکلمه و دیالوگ یا متن دلخواه هنرجو.
+- **استودیوی ساز و موسیقی:** ارزیابی تخصصی نوازندگی برای ۷ خانواده ساز (تار و سه‌تار، سنتور، پیانو، گیتار، ویولن و کمانچه، نی، دف و تمبک) همراه با مترونوم داخلی، تیونر زنده و تحلیل تکنیک و کوک.
+- **بخش تمرین با آهنگ دلخواه (کارائوکه):** بارگذاری فایل صوتی توسط خود هنرجو و خوانش هم‌زمان روی اثر با تنظیم سطح صدای بکینگ‌ترک و میکروفون.
+- **گفتگو با ۴ مربی تخصصی:** مشاوره تمرینی و دریافت برنامه گام‌به‌گام از استاد پرواز (آواز)، سیمین آوا (گویندگی و دکلمه)، دکتر صداساز (بهداشت حنجره) و استاد نواساز (ساز و تئوری موسیقی).
+- **رادیو نوا و پنل تایید ادمین:** ارسال خودکار اجراهای باکیفیت (امتیاز ۹۰ به بالا) به صف بررسی مدیر و انتشار عمومی پس از شنیدن و تایید ادمین.
+- **کارنامه پیشرفت و نسخه PWA:** رسم نمودار روند پیشرفت، چاپ یا خروجی PDF از کارنامه و قابلیت نصب به‌عنوان وب‌اپلیکیشن روی موبایل و دسکتاپ.
+
+---
+
+## اجرای محلی (توسعه)
+
+پیش‌نیاز: **Node.js 20+**
+
+۱. نصب وابستگی‌ها:
+```bash
+npm install
+```
+
+۲. ایجاد فایل `.env` مطابق فایل `.env.example` و تنظیم کلیدهای لازم:
+```env
+GEMINI_API_KEY="YOUR_API_KEY"
+RADIO_ADMIN_PASSWORD=""
+```
+
+۳. اجرای سرور توسعه:
+```bash
+npm run dev
+```
+
+۴. ساخت نسخه نهایی (Production Build):
+```bash
+npm run build
+```
+
+---
+
+## استقرار روی Cloudflare Workers
+
+تنظیمات استقرار در فایل `wrangler.toml` قرار دارد (ورودی `worker.ts`، دارایی‌های استاتیک `./dist` و دیتابیس `D1` با شناسه `RADIO_DB`).
+
+متغیرهای محرمانه (Secrets) پیشنهادی در داشبورد کلادفلر:
+- `GEMINI_API_KEY` *(ضروری)*
+- `RADIO_ADMIN_PASSWORD` *(اختیاری — در صورت خالی بودن، از طریق پنل «تایید ادمین» در رادیو نوا قابل تنظیم در اولین ورود است)*
+- `TELEGRAM_BOT_TOKEN` و `TELEGRAM_CHANNEL_ID` *(اختیاری — برای ارسال خودکار آثار تاییدشده به کانال تلگرام)*
+
 </div>
-
-# Run and deploy your AI Studio app
-
-This contains everything you need to run your app locally.
-
-View your app in AI Studio: https://ai.studio/apps/cb6469e6-57d2-48fe-97e9-5f18625019fc
-
-## Run Locally
-
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
