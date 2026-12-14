@@ -1,13 +1,27 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Pause, SkipForward, Disc, RadioTower, Award, Heart, Share2, Shuffle, Check } from 'lucide-react';
+import {
+  Play,
+  Pause,
+  SkipForward,
+  Disc,
+  RadioTower,
+  Award,
+  Heart,
+  Share2,
+  Shuffle,
+  Check,
+  RefreshCw,
+  Mic,
+  Star,
+} from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { RadioBroadcastTrack } from '../types';
 
-interface RadioTrack {
+interface CuratedReferenceTrack {
   id: string;
   frequency: string;
   title: string;
   vocalist: string;
-  category: 'singing' | 'voiceover' | 'podcast' | 'epic';
   farsiCategory: string;
   poemAuthor: string;
   duration: string;
@@ -16,18 +30,34 @@ interface RadioTrack {
   ambientFreq: number;
 }
 
-const CURATED_TRACKS: RadioTrack[] = [
+interface UnifiedStationItem {
+  id: string;
+  kind: 'broadcast' | 'reference';
+  frequency: string;
+  title: string;
+  vocalist: string;
+  farsiCategory: string;
+  poemAuthor: string;
+  duration: string;
+  likes: number;
+  coachReview: string;
+  scoreOverall?: number;
+  audioUrl?: string;
+  ambientFreq?: number;
+}
+
+const CURATED_TRACKS: CuratedReferenceTrack[] = [
   {
     id: 'radio-1',
     frequency: '۹۲.۴ FM',
     title: 'آواز ابوعطا - غزل حافظ شیرازی',
     vocalist: 'مریم یکتاپور (اصفهان)',
-    category: 'singing',
     farsiCategory: 'آواز سنتی اصیل',
     poemAuthor: 'حافظ شیرازی',
     duration: '۳:۱۵',
     likes: 412,
-    coachReview: 'تحریرهای غلت و چکشی فوق‌العاده در پرده بالا. اوج نفس‌گیری بیست ثانیه‌ای در بیت تخلص، الگوی دقیق آواز دشتی است.',
+    coachReview:
+      'تحریرهای غلت و چکشی فوق‌العاده در پرده بالا. اوج نفس‌گیری بیست ثانیه‌ای در بیت تخلص، الگوی دقیق آواز دشتی است.',
     ambientFreq: 330,
   },
   {
@@ -35,12 +65,12 @@ const CURATED_TRACKS: RadioTrack[] = [
     frequency: '۹۸.۸ FM',
     title: 'دکلمه «داروگ» نیما یوشیج',
     vocalist: 'پیمان حسینی',
-    category: 'voiceover',
     farsiCategory: 'کلام معاصر',
     poemAuthor: 'نیما یوشیج',
     duration: '۲:۴۰',
     likes: 389,
-    coachReview: 'رعایت عالی فاصله‌اندازی کلمات و آکسان‌گذاری. سکوت‌های میانی حس انتظار باران را به خوبی منتقل کرده است.',
+    coachReview:
+      'رعایت عالی فاصله‌اندازی کلمات و آکسان‌گذاری. سکوت‌های میانی حس انتظار باران را به خوبی منتقل کرده است.',
     ambientFreq: 196,
   },
   {
@@ -48,61 +78,115 @@ const CURATED_TRACKS: RadioTrack[] = [
     frequency: '۱۰۴.۲ FM',
     title: 'شاهنامه‌خوانی - رستم و سهراب',
     vocalist: 'استاد علی‌اکبر زارعی (خراسان)',
-    category: 'epic',
     farsiCategory: 'خوانش نقالی غرا',
     poemAuthor: 'ابوالقاسم فردوسی',
     duration: '۵:۱۰',
     likes: 567,
-    coachReview: 'بهره‌گیری هوشمند از رزونانس سینه و تغییر بم به اوج برای القای فضای حماسی و روایت‌پردازی.',
+    coachReview:
+      'بهره‌گیری هوشمند از رزونانس سینه و تغییر بم به اوج برای القای فضای حماسی و روایت‌پردازی.',
     ambientFreq: 147,
   },
   {
     id: 'radio-4',
-    frequency: '۸۷.۵ FM',
-    title: 'پادکست کالبدشناسی سکوت - اپیزود سوم',
-    vocalist: 'سارا رجبی',
-    category: 'podcast',
-    farsiCategory: 'دیالوگ صمیمی پادکست',
-    poemAuthor: 'نگارش گروهی نوا',
-    duration: '۴:۰۵',
-    likes: 295,
-    coachReview: 'بیان صمیمی بدون نویز تنفس روی میکروفون و مهار آرام بازدم در پایان جملات.',
-    ambientFreq: 220,
-  },
-  {
-    id: 'radio-5',
     frequency: '۱۰۷.۰ FM',
     title: 'تصنیف «مرغ سحر» در گام دشتی',
     vocalist: 'گروه هنرجویان رها',
-    category: 'singing',
     farsiCategory: 'تصنیف‌خوانی هم‌سرایی',
     poemAuthor: 'ملک‌الشعرای بهار',
     duration: '۳:۵۰',
     likes: 620,
-    coachReview: 'هماهنگی فرکانسی دقیق هم‌سرایی و تنظیم یکدست رزونانس سر در بندهای اوج.',
+    coachReview:
+      'هماهنگی فرکانسی دقیق هم‌سرایی و تنظیم یکدست رزونانس سر در بندهای اوج.',
     ambientFreq: 294,
   },
 ];
 
 const EQ_BAR_PATTERN = [28, 52, 74, 42, 88, 60, 96, 54, 78, 36, 66, 92, 48, 70, 40, 84, 58, 34];
 
+function formatSeconds(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
 export default function RadioStation() {
+  const [broadcastTracks, setBroadcastTracks] = useState<RadioBroadcastTrack[]>([]);
+  const [isLoadingTracks, setIsLoadingTracks] = useState(true);
+  const [dbConfigured, setDbConfigured] = useState(true);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isTuning, setIsTuning] = useState(false);
+  const [audioProgress, setAudioProgress] = useState(0);
   const [likesCount, setLikesCount] = useState<Record<string, number>>({});
   const [hasLiked, setHasLiked] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const track = CURATED_TRACKS[currentIdx];
+  const realAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const activeNodesRef = useRef<{ stop: () => void; disconnect: () => void }[]>([]);
   const tuneTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const fetchBroadcastQueue = async () => {
+    setIsLoadingTracks(true);
+    try {
+      const res = await fetch('/api/radio/tracks');
+      if (res.ok) {
+        const data = (await res.json()) as {
+          configured?: boolean;
+          tracks?: RadioBroadcastTrack[];
+        };
+        setDbConfigured(data.configured !== false);
+        setBroadcastTracks(Array.isArray(data.tracks) ? data.tracks : []);
+      }
+    } catch {
+      // Keep fallback curated list if offline
+    } finally {
+      setIsLoadingTracks(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchBroadcastQueue();
+  }, []);
+
+  const allStations: UnifiedStationItem[] = [
+    ...broadcastTracks.map((t, idx) => ({
+      id: t.id,
+      kind: 'broadcast' as const,
+      frequency: `نوبت #${idx + 1}`,
+      title: t.title,
+      vocalist: t.performerName,
+      farsiCategory: t.farsiCategory,
+      poemAuthor: t.author,
+      duration: formatSeconds(t.durationSeconds),
+      likes: t.likes,
+      coachReview: t.coachFeedback,
+      scoreOverall: t.scoreOverall,
+      audioUrl: t.audioUrl,
+    })),
+    ...CURATED_TRACKS.map((t) => ({
+      id: t.id,
+      kind: 'reference' as const,
+      frequency: t.frequency,
+      title: t.title,
+      vocalist: t.vocalist,
+      farsiCategory: t.farsiCategory,
+      poemAuthor: t.poemAuthor,
+      duration: t.duration,
+      likes: t.likes,
+      coachReview: t.coachReview,
+      ambientFreq: t.ambientFreq,
+    })),
+  ];
+
+  const safeIdx = currentIdx < allStations.length ? currentIdx : 0;
+  const track = allStations[safeIdx];
+
   const getAudioContext = (): AudioContext | null => {
     try {
       const AudioCtx =
-        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       if (!audioContextRef.current || audioContextRef.current.state === 'closed') {
         audioContextRef.current = new AudioCtx();
@@ -128,7 +212,13 @@ export default function RadioStation() {
     activeNodesRef.current = [];
   };
 
-  const startAmbientSynth = () => {
+  const stopRealAudio = () => {
+    if (realAudioRef.current) {
+      realAudioRef.current.pause();
+    }
+  };
+
+  const startAmbientSynth = (freq: number) => {
     stopAmbientSynth();
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -146,14 +236,13 @@ export default function RadioStation() {
       filter.connect(masterGain);
       masterGain.connect(ctx.destination);
 
-      // Gentle warm chord: root + perfect fifth
       const oscRoot = ctx.createOscillator();
       oscRoot.type = 'sine';
-      oscRoot.frequency.setValueAtTime(track.ambientFreq, now);
+      oscRoot.frequency.setValueAtTime(freq, now);
 
       const oscFifth = ctx.createOscillator();
       oscFifth.type = 'triangle';
-      oscFifth.frequency.setValueAtTime(track.ambientFreq * 1.5, now);
+      oscFifth.frequency.setValueAtTime(freq * 1.5, now);
 
       const fifthGain = ctx.createGain();
       fifthGain.gain.setValueAtTime(0.35, now);
@@ -172,17 +261,32 @@ export default function RadioStation() {
   };
 
   useEffect(() => {
-    if (isPlaying) {
-      startAmbientSynth();
-    } else {
-      stopAmbientSynth();
+    setAudioProgress(0);
+    stopAmbientSynth();
+    stopRealAudio();
+
+    if (!isPlaying || !track) return;
+
+    if (track.kind === 'broadcast' && track.audioUrl && realAudioRef.current) {
+      realAudioRef.current.src = track.audioUrl;
+      realAudioRef.current.currentTime = 0;
+      realAudioRef.current.play().catch(() => {
+        setIsPlaying(false);
+      });
+    } else if (track.kind === 'reference') {
+      startAmbientSynth(track.ambientFreq ?? 220);
     }
-    return () => stopAmbientSynth();
-  }, [isPlaying, currentIdx]);
+
+    return () => {
+      stopAmbientSynth();
+      stopRealAudio();
+    };
+  }, [isPlaying, safeIdx, track?.id]);
 
   useEffect(() => {
     return () => {
       stopAmbientSynth();
+      stopRealAudio();
       if (tuneTimeoutRef.current) clearTimeout(tuneTimeoutRef.current);
       if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
         audioContextRef.current.close().catch(() => {});
@@ -191,8 +295,17 @@ export default function RadioStation() {
   }, []);
 
   const togglePlay = () => {
-    getAudioContext();
+    if (track?.kind === 'reference') {
+      getAudioContext();
+    }
     setIsPlaying((prev) => !prev);
+  };
+
+  const selectStation = (idx: number, autoPlay = true) => {
+    if (tuneTimeoutRef.current) clearTimeout(tuneTimeoutRef.current);
+    setCurrentIdx(idx);
+    setIsTuning(false);
+    setIsPlaying(autoPlay);
   };
 
   const handleRandomTune = () => {
@@ -222,14 +335,14 @@ export default function RadioStation() {
     }
 
     tuneTimeoutRef.current = setTimeout(() => {
-      let nextIdx = currentIdx;
-      while (nextIdx === currentIdx && CURATED_TRACKS.length > 1) {
-        nextIdx = Math.floor(Math.random() * CURATED_TRACKS.length);
+      let nextIdx = safeIdx;
+      while (nextIdx === safeIdx && allStations.length > 1) {
+        nextIdx = Math.floor(Math.random() * allStations.length);
       }
       setCurrentIdx(nextIdx);
       setIsTuning(false);
       setIsPlaying(true);
-    }, 850);
+    }, 750);
   };
 
   const handleNextTrack = () => {
@@ -237,19 +350,32 @@ export default function RadioStation() {
     setIsTuning(true);
     setIsPlaying(false);
     tuneTimeoutRef.current = setTimeout(() => {
-      setCurrentIdx((prevIdx) => (prevIdx + 1) % CURATED_TRACKS.length);
+      setCurrentIdx((prevIdx) => (prevIdx + 1) % allStations.length);
       setIsTuning(false);
       setIsPlaying(true);
-    }, 550);
+    }, 450);
   };
 
-  const handleLike = (id: string, initialLikes: number) => {
-    if (hasLiked[id]) {
-      setHasLiked((prev) => ({ ...prev, [id]: false }));
-      setLikesCount((prev) => ({ ...prev, [id]: (likesCount[id] ?? initialLikes) - 1 }));
-    } else {
-      setHasLiked((prev) => ({ ...prev, [id]: true }));
-      setLikesCount((prev) => ({ ...prev, [id]: (likesCount[id] ?? initialLikes) + 1 }));
+  const handleLike = async (item: UnifiedStationItem) => {
+    if (hasLiked[item.id]) return;
+
+    setHasLiked((prev) => ({ ...prev, [item.id]: true }));
+    setLikesCount((prev) => ({ ...prev, [item.id]: (likesCount[item.id] ?? item.likes) + 1 }));
+
+    if (item.kind === 'broadcast') {
+      try {
+        const res = await fetch(`/api/radio/like/${encodeURIComponent(item.id)}`, {
+          method: 'POST',
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { likes?: number };
+          if (typeof data.likes === 'number') {
+            setLikesCount((prev) => ({ ...prev, [item.id]: data.likes as number }));
+          }
+        }
+      } catch {
+        // Keep optimistic count
+      }
     }
   };
 
@@ -268,7 +394,6 @@ export default function RadioStation() {
       setCopiedId(trackId);
       setTimeout(() => setCopiedId((prev) => (prev === trackId ? null : prev)), 2500);
     } catch {
-      // Fallback if user cancelled share sheet or clipboard permission denied
       setCopiedId(trackId);
       setTimeout(() => setCopiedId((prev) => (prev === trackId ? null : prev)), 2500);
     }
@@ -278,236 +403,363 @@ export default function RadioStation() {
   const activeHasLiked = hasLiked[track.id] ?? false;
 
   return (
-    <div id="nava-radio-station-workspace" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      {/* LEFT: Curated Audio Console */}
-      <div className="lg:col-span-6 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
-        <div className="space-y-4 text-right">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-semibold text-[#C884FF] flex items-center gap-1.5">
-              <RadioTower className="w-4 h-4" />
-              <span>تالار شنیداری هنرمندان</span>
-            </span>
-            <span className="text-[11px] font-mono text-slate-400">
-              NAVA BROADCAST FM
-            </span>
-          </div>
+    <div id="nava-radio-station-workspace" className="space-y-6">
+      <audio
+        ref={realAudioRef}
+        className="hidden"
+        onTimeUpdate={(e) => {
+          const el = e.currentTarget;
+          if (el.duration && Number.isFinite(el.duration)) {
+            setAudioProgress((el.currentTime / el.duration) * 100);
+          }
+        }}
+        onEnded={() => {
+          setAudioProgress(0);
+          if (allStations.length > 1) {
+            handleNextTrack();
+          } else {
+            setIsPlaying(false);
+          }
+        }}
+        onError={() => setIsPlaying(false)}
+      />
 
-          <div className="space-y-1">
-            <h3 className="text-base font-extrabold text-white">رادیو منتخب نوا</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              نمونه آثار برگزیده هنرجویان و گویندگان برای الهام‌گیری لحن، نفس‌گیری و ریتم اجرا.
-            </p>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* LEFT: Curated Audio Console */}
+        <div className="lg:col-span-6 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
+          <div className="space-y-4 text-right">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-[#C884FF] flex items-center gap-1.5">
+                <RadioTower className="w-4 h-4" />
+                <span>
+                  {track.kind === 'broadcast'
+                    ? 'پخش زنده صدای برگزیده کاربران (+۹۰)'
+                    : 'تالار شنیداری و ایستگاه مرجع'}
+                </span>
+              </span>
+              <span className="text-[11px] font-mono text-slate-400">
+                NAVA BROADCAST FM
+              </span>
+            </div>
 
-        {/* Tuner Display Card */}
-        <div className="my-7 bg-[#0F0D13] border border-white/10 rounded-xl p-5 text-center space-y-4 relative overflow-hidden">
-          <div className="absolute inset-x-0 bottom-0 h-12 opacity-25 flex items-end justify-center gap-1.5 px-6 pointer-events-none">
-            {EQ_BAR_PATTERN.map((barHeight, i) => (
-              <motion.div
-                key={i}
-                animate={
-                  isPlaying
-                    ? {
-                        scaleY: [
-                          0.25,
-                          barHeight / 100,
-                          Math.max(0.25, (barHeight / 100) * 0.45),
-                          barHeight / 100,
-                        ],
-                      }
-                    : { scaleY: 0.18 }
-                }
-                transition={
-                  isPlaying
-                    ? {
-                        duration: 0.9 + (i % 4) * 0.2,
-                        repeat: Infinity,
-                        ease: 'easeInOut',
-                        delay: i * 0.05,
-                      }
-                    : { duration: 0.25 }
-                }
-                className="w-1 h-full bg-[#A238FF] rounded-t origin-bottom"
-              />
-            ))}
-          </div>
-
-          <div className="flex items-center justify-between font-mono text-[10px] text-slate-500 px-2">
-            <span>SIGNAL: CLEAN</span>
-            <span>REFERENCE TONE</span>
-          </div>
-
-          <div className="space-y-1 relative z-10 py-2">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={track.id + String(isTuning)}
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={{ duration: 0.25 }}
-              >
-                {isTuning ? (
-                  <span className="text-3xl font-black text-slate-500 font-mono tracking-wider italic">
-                    TUNING...
-                  </span>
-                ) : (
-                  <span className="text-4xl font-black text-[#C884FF] font-mono tracking-widest block">
-                    {track.frequency}
-                  </span>
-                )}
-              </motion.div>
-            </AnimatePresence>
-
-            <p className="text-xs font-bold text-slate-200 truncate tracking-wide mt-1 h-4">
-              {!isTuning ? `${track.title} (${track.vocalist})` : 'جستجوی موج صوتی...'}
-            </p>
-          </div>
-
-          <div className="border-t border-b border-white/10 py-1.5 relative select-none">
-            <div className="h-1 bg-white/10 rounded relative">
-              <div className="absolute inset-x-0 top-0 h-1 flex justify-between px-1 opacity-50">
-                {Array.from({ length: 9 }).map((_, i) => (
-                  <div key={i} className="w-0.5 h-1 bg-slate-400" />
-                ))}
-              </div>
-              <motion.div
-                animate={{
-                  left: isTuning ? '50%' : `${((currentIdx + 1) / CURATED_TRACKS.length) * 85}%`,
-                }}
-                transition={{ type: 'spring', damping: 18 }}
-                className="absolute top-[-4px] w-1.5 h-3 bg-[#A238FF] rounded z-20"
-              />
+            <div className="space-y-1">
+              <h3 className="text-base font-extrabold text-white">رادیو منتخب نوا</h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                هر اجرای شعر یا آوازی که در سنجش سایت امتیاز ۹۰ به بالا بگیرد، با نام هنرمند به‌طور خودکار در نوبت پخش این رادیو قرار می‌گیرد.
+              </p>
             </div>
           </div>
-        </div>
 
-        {/* Control Deck */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-center gap-4">
-            <button
-              type="button"
-              onClick={handleRandomTune}
-              disabled={isTuning}
-              className="px-3.5 py-2.5 bg-[#0F0D13] hover:bg-white/5 border border-white/10 rounded-full transition text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-              title="انتخاب موج تصادفی"
-            >
-              <Shuffle className={`w-4 h-4 ${isTuning ? 'animate-spin text-[#C884FF]' : ''}`} />
-              <span className="text-xs font-semibold">ایستگاه تصادفی</span>
-            </button>
+          {/* Tuner Display Card */}
+          <div className="my-7 bg-[#0F0D13] border border-white/10 rounded-xl p-5 text-center space-y-4 relative overflow-hidden">
+            <div className="absolute inset-x-0 bottom-0 h-12 opacity-25 flex items-end justify-center gap-1.5 px-6 pointer-events-none">
+              {EQ_BAR_PATTERN.map((barHeight, i) => (
+                <motion.div
+                  key={i}
+                  animate={
+                    isPlaying
+                      ? {
+                          scaleY: [
+                            0.25,
+                            barHeight / 100,
+                            Math.max(0.25, (barHeight / 100) * 0.45),
+                            barHeight / 100,
+                          ],
+                        }
+                      : { scaleY: 0.18 }
+                  }
+                  transition={
+                    isPlaying
+                      ? {
+                          duration: 0.9 + (i % 4) * 0.2,
+                          repeat: Infinity,
+                          ease: 'easeInOut',
+                          delay: i * 0.05,
+                        }
+                      : { duration: 0.25 }
+                  }
+                  className="w-1 h-full bg-[#A238FF] rounded-t origin-bottom"
+                />
+              ))}
+            </div>
 
-            <button
-              type="button"
-              onClick={togglePlay}
-              disabled={isTuning}
-              className={`p-4 rounded-full transition flex items-center justify-center cursor-pointer ${
-                isPlaying
-                  ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                  : 'bg-[#A238FF] hover:bg-[#8E24F0] text-white'
-              }`}
-              title={isPlaying ? 'توقف صدا' : 'پخش دیاپازون و موج مرجع'}
-            >
-              {isPlaying ? <Pause className="w-5 h-5 fill-white stroke-none" /> : <Play className="w-5 h-5 fill-white stroke-none" />}
-            </button>
+            <div className="flex items-center justify-between font-mono text-[10px] text-slate-500 px-2">
+              <span>{track.kind === 'broadcast' ? 'USER RECORDING' : 'REFERENCE TONE'}</span>
+              <span>{track.scoreOverall ? `SCORE: ${track.scoreOverall}%` : 'STUDIO ARCHIVE'}</span>
+            </div>
 
-            <button
-              type="button"
-              onClick={handleNextTrack}
-              disabled={isTuning}
-              className="p-3 bg-[#0F0D13] hover:bg-white/5 border border-white/10 rounded-full transition text-slate-200 cursor-pointer"
-              title="ایستگاه بعدی"
-            >
-              <SkipForward className="w-4 h-4" />
-            </button>
+            <div className="space-y-1 relative z-10 py-2">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={track.id + String(isTuning)}
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={{ duration: 0.25 }}
+                >
+                  {isTuning ? (
+                    <span className="text-3xl font-black text-slate-500 font-mono tracking-wider italic">
+                      TUNING...
+                    </span>
+                  ) : (
+                    <span className="text-3xl sm:text-4xl font-black text-[#C884FF] font-mono tracking-wide block">
+                      {track.frequency}
+                    </span>
+                  )}
+                </motion.div>
+              </AnimatePresence>
+
+              <p className="text-xs font-bold text-slate-200 truncate tracking-wide mt-1 h-4">
+                {!isTuning ? `${track.title} (${track.vocalist})` : 'جستجوی موج صوتی...'}
+              </p>
+            </div>
+
+            {/* Playback progress or tuner ruler */}
+            <div className="border-t border-b border-white/10 py-1.5 relative select-none">
+              <div className="h-1.5 bg-white/10 rounded-full relative overflow-hidden">
+                {track.kind === 'broadcast' ? (
+                  <div
+                    className="h-full bg-[#A238FF] transition-all duration-150"
+                    style={{ width: `${audioProgress}%` }}
+                  />
+                ) : (
+                  <motion.div
+                    animate={{
+                      left: isTuning
+                        ? '50%'
+                        : `${((safeIdx + 1) / Math.max(allStations.length, 1)) * 85}%`,
+                    }}
+                    transition={{ type: 'spring', damping: 18 }}
+                    className="absolute top-0 w-2 h-full bg-[#A238FF] rounded-full"
+                  />
+                )}
+              </div>
+            </div>
           </div>
 
-          <p className="text-[11px] text-slate-400 text-center leading-normal">
-            پخش هم‌اکنون صدای آکورد مرجع گام (Web Audio) را برای تنظیم گوش و دیاپازون پخش می‌کند.
-          </p>
+          {/* Control Deck */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-center gap-4">
+              <button
+                type="button"
+                onClick={handleRandomTune}
+                disabled={isTuning}
+                className="px-3.5 py-2.5 bg-[#0F0D13] hover:bg-white/5 border border-white/10 rounded-full transition text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                title="انتخاب موج تصادفی"
+              >
+                <Shuffle className={`w-4 h-4 ${isTuning ? 'animate-spin text-[#C884FF]' : ''}`} />
+                <span className="text-xs font-semibold">ایستگاه تصادفی</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={togglePlay}
+                disabled={isTuning}
+                className={`p-4 rounded-full transition flex items-center justify-center cursor-pointer ${
+                  isPlaying
+                    ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                    : 'bg-[#A238FF] hover:bg-[#8E24F0] text-white'
+                }`}
+                title={isPlaying ? 'توقف پخش' : 'پخش اثر'}
+              >
+                {isPlaying ? (
+                  <Pause className="w-5 h-5 fill-white stroke-none" />
+                ) : (
+                  <Play className="w-5 h-5 fill-white stroke-none" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleNextTrack}
+                disabled={isTuning}
+                className="p-3 bg-[#0F0D13] hover:bg-white/5 border border-white/10 rounded-full transition text-slate-200 cursor-pointer"
+                title="اثر بعدی"
+              >
+                <SkipForward className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-[11px] text-slate-400 text-center leading-normal">
+              {track.kind === 'broadcast'
+                ? 'در حال پخش صدای واقعی ضبط‌شده توسط هنرجوی برگزیده (دارای امتیاز بالای ۹۰).'
+                : 'ایستگاه آرشیو مرجع — برای تست گوش، آکورد گام را پخش می‌کند. آثار بالای ۹۰ کاربران با صدای واقعی در لیست نوبت پخش می‌نشینند.'}
+            </p>
+          </div>
+        </div>
+
+        {/* RIGHT: Track Details & Coach Feedback */}
+        <div className="lg:col-span-6 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col justify-between">
+          <div className="space-y-5 text-right">
+            <div className="border-b border-white/10 pb-4 flex items-start justify-between gap-3">
+              <div>
+                <span className="text-xs text-slate-400">مشخصات اجرایی اثر</span>
+                <h4 className="text-sm font-bold text-white mt-1 flex items-center gap-2 justify-start">
+                  <Disc className={`w-4 h-4 text-[#C884FF] ${isPlaying ? 'animate-spin' : ''}`} />
+                  <span>{track.title}</span>
+                </h4>
+              </div>
+              {track.scoreOverall && (
+                <span className="px-3 py-1 rounded-full bg-[#A238FF]/15 border border-[#A238FF]/40 text-xs font-bold text-[#C884FF] tabular-nums shrink-0">
+                  امتیاز {track.scoreOverall}%
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="bg-[#0F0D13] p-3.5 rounded-xl border border-white/10">
+                <span className="text-[11px] text-slate-400 block">اجراکننده / هنرمند:</span>
+                <span className="font-bold text-white mt-1 block">{track.vocalist}</span>
+              </div>
+              <div className="bg-[#0F0D13] p-3.5 rounded-xl border border-white/10">
+                <span className="text-[11px] text-slate-400 block">ژانر طنین:</span>
+                <span className="font-bold text-[#C884FF] mt-1 block">{track.farsiCategory}</span>
+              </div>
+              <div className="bg-[#0F0D13] p-3.5 rounded-xl border border-white/10">
+                <span className="text-[11px] text-slate-400 block">اثر مرجع:</span>
+                <span className="font-bold text-white mt-1 block">{track.poemAuthor}</span>
+              </div>
+              <div className="bg-[#0F0D13] p-3.5 rounded-xl border border-white/10">
+                <span className="text-[11px] text-slate-400 block">نوع پخش:</span>
+                <span className="font-bold text-white mt-1 block">
+                  {track.kind === 'broadcast' ? 'صدای واقعی کاربر' : 'فرکانس مرجع'}
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-[#A238FF]/10 border border-[#A238FF]/25 p-4 rounded-xl space-y-2">
+              <div className="flex items-center gap-2 justify-start">
+                <Award className="w-4 h-4 text-[#C884FF]" />
+                <span className="text-xs font-bold text-[#C884FF]">تحلیل فنی مربی هوشمند</span>
+              </div>
+              <p className="text-xs text-slate-200 leading-loose text-right line-clamp-4">
+                {track.coachReview}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-white/10 pt-4 text-xs font-semibold">
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleLike(track)}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full transition border cursor-pointer ${
+                    activeHasLiked
+                      ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                      : 'bg-[#0F0D13] border-white/10 text-slate-300 hover:border-white/25'
+                  }`}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${activeHasLiked ? 'fill-rose-500 stroke-none' : ''}`} />
+                  <span className="tabular-nums">{activeLikes} پسند</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleShare(track.id)}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0F0D13] border border-white/10 text-slate-300 hover:border-white/25 transition cursor-pointer"
+                >
+                  {copiedId === track.id ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span className="text-emerald-300">لینک کپی شد</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>اشتراک‌گذاری</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <span className="text-xs text-slate-400 font-mono tabular-nums">{track.duration}</span>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* RIGHT: Track Details & Coach Feedback */}
-      <div className="lg:col-span-6 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col justify-between">
-        <div className="space-y-5 text-right">
-          <div className="border-b border-white/10 pb-4">
-            <span className="text-xs text-slate-400">مشخصات اجرایی اثر</span>
-            <h4 className="text-sm font-bold text-white mt-1 flex items-center gap-2 justify-start">
-              <Disc className={`w-4 h-4 text-[#C884FF] ${isPlaying ? 'animate-spin' : ''}`} />
-              <span>{track.title}</span>
+      {/* PUBLIC BROADCAST QUEUE LIST (REAL USER RECORDINGS +90) */}
+      <div className="bg-[#18161E] border border-white/10 rounded-2xl p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+          <div className="text-right">
+            <h4 className="text-base font-bold text-white flex items-center gap-2">
+              <Mic className="w-4 h-4 text-[#C884FF]" />
+              <span>نوبت پخش آثار برگزیده کاربران (امتیاز +۹۰)</span>
             </h4>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="bg-[#0F0D13] p-3.5 rounded-xl border border-white/10">
-              <span className="text-[11px] text-slate-400 block">صداپیشه:</span>
-              <span className="font-bold text-white mt-1 block">{track.vocalist}</span>
-            </div>
-            <div className="bg-[#0F0D13] p-3.5 rounded-xl border border-white/10">
-              <span className="text-[11px] text-slate-400 block">ژانر طنین:</span>
-              <span className="font-bold text-[#C884FF] mt-1 block">{track.farsiCategory}</span>
-            </div>
-            <div className="bg-[#0F0D13] p-3.5 rounded-xl border border-white/10">
-              <span className="text-[11px] text-slate-400 block">اثر مرجع:</span>
-              <span className="font-bold text-white mt-1 block">{track.poemAuthor}</span>
-            </div>
-            <div className="bg-[#0F0D13] p-3.5 rounded-xl border border-white/10">
-              <span className="text-[11px] text-slate-400 block">فرکانس دیاپازون پایه:</span>
-              <span className="font-mono text-[#C884FF] mt-1 block tabular-nums">{track.ambientFreq} Hz</span>
-            </div>
-          </div>
-
-          <div className="bg-[#A238FF]/10 border border-[#A238FF]/25 p-4 rounded-xl space-y-2">
-            <div className="flex items-center gap-2 justify-start">
-              <Award className="w-4 h-4 text-[#C884FF]" />
-              <span className="text-xs font-bold text-[#C884FF]">تحلیل فنی شورای مربیان</span>
-            </div>
-            <p className="text-xs text-slate-200 leading-loose text-right">
-              {track.coachReview}
+            <p className="text-xs text-slate-400 mt-1">
+              آثار شعر، دکلمه ادبی و آواز که در ارزیابی هوشمند نمره بالای ۹۰ دریافت کرده‌اند به‌طور عمومی اینجا پخش می‌شوند.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={fetchBroadcastQueue}
+            disabled={isLoadingTracks}
+            className="px-4 py-2 rounded-full bg-[#0F0D13] hover:bg-white/5 border border-white/10 text-xs font-semibold text-slate-300 flex items-center gap-1.5 self-start sm:self-center cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoadingTracks ? 'animate-spin text-[#C884FF]' : ''}`} />
+            <span>بروزرسانی صف پخش</span>
+          </button>
+        </div>
 
-          <div className="flex items-center justify-between border-t border-white/10 pt-4 text-xs font-semibold">
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => handleLike(track.id, track.likes)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full transition border cursor-pointer ${
-                  activeHasLiked
-                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
-                    : 'bg-[#0F0D13] border-white/10 text-slate-300 hover:border-white/25'
-                }`}
-              >
-                <Heart className={`w-3.5 h-3.5 ${activeHasLiked ? 'fill-rose-500 stroke-none' : ''}`} />
-                <span className="tabular-nums">{activeLikes} پسند</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleShare(track.id)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0F0D13] border border-white/10 text-slate-300 hover:border-white/25 transition cursor-pointer"
-              >
-                {copiedId === track.id ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-emerald-300">لینک کپی شد</span>
-                  </>
-                ) : (
-                  <>
-                    <Share2 className="w-3.5 h-3.5" />
-                    <span>اشتراک‌گذاری</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            <span className="text-xs text-slate-400 font-mono tabular-nums">{track.duration}</span>
+        {!dbConfigured ? (
+          <div className="bg-[#0F0D13] border border-amber-500/30 rounded-xl p-4 text-xs text-amber-200 leading-relaxed text-right">
+            صف پخش همگانی آماده کدنویسی شده است و برای ذخیره‌سازی همگانی در کلادفلر منتظر اتصال دیتابیس رایگان <strong>Cloudflare D1 (RADIO_DB)</strong> است.
           </div>
-        </div>
+        ) : broadcastTracks.length === 0 && !isLoadingTracks ? (
+          <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-5 text-center space-y-1">
+            <p className="text-xs font-bold text-white">هنوز اثری از کاربران در نوبت پخش ثبت نشده است.</p>
+            <p className="text-xs text-slate-400">
+              اولین نفر باشید! در بخش «ضبط و سنجش»، یکی از اشعار یا آوازها را با امتیاز بالای ۹۰ بخوانید تا صدایتان با نام خودتان اینجا پخش شود.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {broadcastTracks.map((item, idx) => {
+              const isCurrent = track.id === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => selectStation(idx, true)}
+                  className={`text-right p-4 rounded-xl border transition flex items-center justify-between gap-3 cursor-pointer ${
+                    isCurrent
+                      ? 'bg-[#A238FF]/15 border-[#A238FF]'
+                      : 'bg-[#0F0D13] border-white/10 hover:border-white/25'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                        isCurrent && isPlaying
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-[#A238FF]/20 text-[#C884FF]'
+                      }`}
+                    >
+                      {isCurrent && isPlaying ? (
+                        <Pause className="w-4 h-4 fill-white stroke-none" />
+                      ) : (
+                        <Play className="w-4 h-4 fill-[#C884FF] stroke-none" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white truncate">{item.performerName}</div>
+                      <div className="text-[11px] text-slate-400 truncate mt-0.5">{item.title}</div>
+                    </div>
+                  </div>
 
-        <div className="mt-6 text-slate-400 text-right text-xs leading-relaxed">
-          صدای شما هم می‌تواند اینجا معرفی شود؛ در چالش هفتگی شرکت کنید و رکورد خود را ثبت نمایید.
-        </div>
+                  <div className="flex items-center gap-3 shrink-0 text-xs">
+                    <span className="font-bold text-[#C884FF] flex items-center gap-1 tabular-nums">
+                      <Star className="w-3.5 h-3.5 fill-[#C884FF] stroke-none" />
+                      {item.scoreOverall}%
+                    </span>
+                    <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+                      {formatSeconds(item.durationSeconds)}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

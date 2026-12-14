@@ -10,7 +10,8 @@ export const PRACTICE_TEXTS: PracticeText[] = [
     author: 'حافظ شیرازی',
     difficulty: 'hard',
     farsiDifficulty: 'پیشرفته (نیاز به تحریر و نفس‌گیری)',
-    suggestedTempo: 'آرام و کشیده (ردیف آواز اصفهان یا دشتی)'
+    suggestedTempo: 'آرام و کشیده (ردیف آواز اصفهان یا دشتی)',
+    radioEligible: true
   },
   {
     id: 'text-2',
@@ -21,7 +22,8 @@ export const PRACTICE_TEXTS: PracticeText[] = [
     author: 'سهراب سپهری',
     difficulty: 'easy',
     farsiDifficulty: 'متوسط (نیاز به لحن احساسی و مکث)',
-    suggestedTempo: 'بسیار آرام، با آرامش و وضوح لحن'
+    suggestedTempo: 'بسیار آرام، با آرامش و وضوح لحن',
+    radioEligible: true
   },
   {
     id: 'text-3',
@@ -32,7 +34,8 @@ export const PRACTICE_TEXTS: PracticeText[] = [
     author: 'ابوالقاسم فردوسی',
     difficulty: 'medium',
     farsiDifficulty: 'متوسط (نیاز به لحن استوار و پرطنین)',
-    suggestedTempo: 'رسا، محکم تند و با صلابت'
+    suggestedTempo: 'رسا، محکم تند و با صلابت',
+    radioEligible: true
   },
   {
     id: 'text-4',
@@ -43,7 +46,8 @@ export const PRACTICE_TEXTS: PracticeText[] = [
     author: 'تحریریه خبر',
     difficulty: 'medium',
     farsiDifficulty: 'متوسط (نیاز به روان‌خوانی و تلفظ کامل حروف)',
-    suggestedTempo: 'معمولی، بدون مکث‌های طولانی، لحن جدی و رسا'
+    suggestedTempo: 'معمولی، بدون مکث‌های طولانی، لحن جدی و رسا',
+    radioEligible: false
   },
   {
     id: 'text-5',
@@ -54,7 +58,8 @@ export const PRACTICE_TEXTS: PracticeText[] = [
     author: 'نویسندگی توسعه فردی',
     difficulty: 'easy',
     farsiDifficulty: 'آسان (نیاز به صمیمیت و هیجان مهارشده)',
-    suggestedTempo: 'پرانرژی، سرعت رو به افزایش، صمیمی و محکم'
+    suggestedTempo: 'پرانرژی، سرعت رو به افزایش، صمیمی و محکم',
+    radioEligible: false
   }
 ];
 

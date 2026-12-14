@@ -86,6 +86,7 @@ export default function WeeklyChallenge({ onSelectChallengeText }: WeeklyChallen
     difficulty: 'hard',
     farsiDifficulty: 'پیشرفته (نیازمند تنظیم دقیق طنین گلو)',
     suggestedTempo: 'آرام، با شکوه حماسی فزاینده',
+    radioEligible: true,
   };
 
   const stopPreviewAudio = () => {

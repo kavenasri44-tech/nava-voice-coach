@@ -41,12 +41,23 @@ export default function App() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [lastRecording, setLastRecording] = useState<{
+    base64Audio: string;
+    mimeType: string;
+    durationSeconds: number;
+  } | null>(null);
   const [userStats, setUserStats] = useState<UserPracticeStats>(loadUserStats);
 
-  const handleRecordingComplete = async (_audioBlob: Blob, base64Audio: string, mimeType: string) => {
+  const handleRecordingComplete = async (
+    _audioBlob: Blob,
+    base64Audio: string,
+    mimeType: string,
+    durationSeconds: number
+  ) => {
     setIsAnalyzing(true);
     setAnalysisError(null);
     setAnalysis(null);
+    setLastRecording({ base64Audio, mimeType, durationSeconds });
 
     try {
       const response = await fetch('/api/analyze-audio', {
@@ -57,6 +68,7 @@ export default function App() {
         body: JSON.stringify({
           base64Audio,
           mimeType,
+          durationSeconds,
           practiceText: selectedText,
           category: selectedText ? selectedText.category : 'voiceover',
         }),
@@ -103,6 +115,7 @@ export default function App() {
     setAnalysis(null);
     setAnalysisError(null);
     setIsAnalyzing(false);
+    setLastRecording(null);
   };
 
   const navigateToStudio = (tab: StudioTab) => {
@@ -316,7 +329,9 @@ export default function App() {
                           analysis={analysis}
                           isLoading={false}
                           practiceTextTitle={selectedText ? selectedText.title : undefined}
+                          recording={lastRecording}
                           onRetake={handleReset}
+                          onOpenRadio={() => navigateToStudio('radio')}
                         />
                       </motion.div>
                     )}

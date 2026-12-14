@@ -3,7 +3,7 @@ import { Mic, Square, Trash2, CheckCircle, Volume2, AlertCircle } from 'lucide-r
 import { motion, AnimatePresence } from 'motion/react';
 
 interface VoiceRecorderProps {
-  onRecordingComplete: (audioBlob: Blob, base64Audio: string, mimeType: string) => void;
+  onRecordingComplete: (audioBlob: Blob, base64Audio: string, mimeType: string, durationSeconds: number) => void;
   onReset: () => void;
   selectedTextTitle?: string;
 }
@@ -25,6 +25,7 @@ export default function VoiceRecorder({ onRecordingComplete, onReset, selectedTe
   const animationFrameRef = useRef<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioURLRef = useRef<string | null>(null);
+  const recordingStartTimeRef = useRef<number>(0);
 
   useEffect(() => {
     return () => {
@@ -167,6 +168,10 @@ export default function VoiceRecorder({ onRecordingComplete, onReset, selectedTe
       };
 
       mediaRecorder.onstop = () => {
+        const elapsedSeconds = Math.max(
+          1,
+          Math.round((Date.now() - recordingStartTimeRef.current) / 1000)
+        );
         const audioBlob = new Blob(audioChunksRef.current, { type: actualMimeType });
         const url = URL.createObjectURL(audioBlob);
         audioURLRef.current = url;
@@ -178,11 +183,12 @@ export default function VoiceRecorder({ onRecordingComplete, onReset, selectedTe
         reader.onloadend = () => {
           const base64data = reader.result as string;
           const rawBase64 = base64data.split(',')[1] || '';
-          onRecordingComplete(audioBlob, rawBase64, actualMimeType);
+          onRecordingComplete(audioBlob, rawBase64, actualMimeType, elapsedSeconds);
         };
       };
 
       isRecordingRef.current = true;
+      recordingStartTimeRef.current = Date.now();
       mediaRecorder.start(100);
       setIsRecording(true);
       setRecordingDuration(0);

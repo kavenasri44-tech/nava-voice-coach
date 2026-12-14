@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { PracticeText } from '../types';
 import { PRACTICE_TEXTS } from '../data';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Radio } from 'lucide-react';
 
 interface PracticeTextsProps {
   selectedText: PracticeText | null;
@@ -106,7 +106,15 @@ export default function PracticeTexts({ selectedText, onSelect }: PracticeTextsP
                 </div>
 
                 <div>
-                  <h4 className="text-sm font-bold text-white">{item.title}</h4>
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-bold text-white">{item.title}</h4>
+                    {item.radioEligible && (
+                      <span className="text-[11px] font-medium text-[#C884FF] flex items-center gap-1 shrink-0">
+                        <Radio className="w-3 h-3" />
+                        <span>رادیو +۹۰</span>
+                      </span>
+                    )}
+                  </div>
                   <span className="text-[11px] text-slate-400 block mt-1">اثر: {item.author}</span>
                 </div>
 

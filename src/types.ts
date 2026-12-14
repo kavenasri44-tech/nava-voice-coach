@@ -8,6 +8,7 @@ export interface PracticeText {
   difficulty: 'easy' | 'medium' | 'hard';
   farsiDifficulty: string;
   suggestedTempo: string;
+  radioEligible?: boolean;
 }
 
 export interface AnalysisResult {
@@ -22,6 +23,23 @@ export interface AnalysisResult {
   weaknesses: string[];
   step_by_step_exercises: string[];
   date: string;
+  text_match_ok?: boolean;
+  radioEligible?: boolean;
+  radioEligibilityToken?: string;
+}
+
+export interface RadioBroadcastTrack {
+  id: string;
+  performerName: string;
+  title: string;
+  author: string;
+  farsiCategory: string;
+  scoreOverall: number;
+  coachFeedback: string;
+  durationSeconds: number;
+  likes: number;
+  audioUrl: string;
+  createdAt: string;
 }
 
 export interface VoiceCoach {
