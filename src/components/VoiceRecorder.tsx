@@ -49,6 +49,7 @@ export default function VoiceRecorder({
   const streamRef = useRef<MediaStream | null>(null);
   const audioURLRef = useRef<string | null>(null);
   const recordingStartTimeRef = useRef<number>(0);
+  const peakLevelRef = useRef<number>(0);
 
   useEffect(() => {
     return () => {
@@ -114,6 +115,14 @@ export default function VoiceRecorder({
 
         analyser.getByteFrequencyData(dataArray);
         ctx.clearRect(0, 0, width, height);
+
+        let frameMax = 0;
+        for (let i = 0; i < bufferLength; i++) {
+          if (dataArray[i] > frameMax) frameMax = dataArray[i];
+        }
+        if (frameMax > peakLevelRef.current) {
+          peakLevelRef.current = frameMax;
+        }
 
         const barWidth = (width / bufferLength) * 1.6;
         let x = 0;
@@ -195,6 +204,12 @@ export default function VoiceRecorder({
           1,
           Math.round((Date.now() - recordingStartTimeRef.current) / 1000)
         );
+        if (peakLevelRef.current < 8) {
+          setAudioURL(null);
+          setHasRecorded(false);
+          setPermissionError('صدایی از میکروفون دریافت نشد یا میکروفون روی سکوت (Mute) است. لطفاً با صدای رسا دوباره ضبط کنید.');
+          return;
+        }
         const audioBlob = new Blob(audioChunksRef.current, { type: actualMimeType });
         const url = URL.createObjectURL(audioBlob);
         audioURLRef.current = url;
@@ -211,6 +226,7 @@ export default function VoiceRecorder({
       };
 
       isRecordingRef.current = true;
+      peakLevelRef.current = 0;
       recordingStartTimeRef.current = Date.now();
       mediaRecorder.start(100);
       setIsRecording(true);

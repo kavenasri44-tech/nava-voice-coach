@@ -211,26 +211,83 @@ export default {
             ? mimeType.split(";")[0]
             : "audio/webm";
 
+        const safeDuration = Number(durationSeconds) || 0;
+        const isTextRadioEligible = Boolean(practiceText?.radioEligible);
+
+        let isSilentInput = base64Audio.length < 2200;
+        if (!isSilentInput && cleanMimeType === "audio/wav") {
+          try {
+            const rawBytes = base64ToUint8Array(base64Audio);
+            const isRiff =
+              rawBytes.length > 44 &&
+              rawBytes[0] === 0x52 &&
+              rawBytes[1] === 0x49 &&
+              rawBytes[2] === 0x46 &&
+              rawBytes[3] === 0x46;
+            const offset = isRiff ? 44 : 0;
+            const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
+            let peak = 0;
+            let sumSq = 0;
+            let samples = 0;
+            for (let i = offset; i + 1 < rawBytes.length; i += 2) {
+              const sample = Math.abs(view.getInt16(i, true));
+              if (sample > peak) peak = sample;
+              sumSq += sample * sample;
+              samples += 1;
+            }
+            const rms = samples > 0 ? Math.sqrt(sumSq / samples) : 0;
+            if (peak < 220 || rms < 45) {
+              isSilentInput = true;
+            }
+          } catch {
+            // Ignore malformed WAV parsing and fall through
+          }
+        }
+
+        if (isSilentInput) {
+          return Response.json({
+            score_overall: 15,
+            score_pitch: 12,
+            score_pacing: 12,
+            score_articulation: 12,
+            score_emotion: 12,
+            transcription: "",
+            feedback_farsi:
+              "در فایل صوتی ارسال‌شده صدایی شنیده نشد یا میکروفون در حالت سکوت بود. لطفاً مطمئن شوید میکروفون فعال است و با صدای رسا مجدداً ضبط کنید.",
+            text_match_ok: false,
+            literary_authentic: isTextRadioEligible,
+            strengths: [],
+            weaknesses: ["عدم دریافت سیگنال صوتی واضح از میکروفون"],
+            step_by_step_exercises: [
+              "بررسی فعال بودن میکروفون در تنظیمات مرورگر و سیستم.",
+              "نزدیک‌تر کردن میکروفون (حدود ۱۵ سانتی‌متر) و خواندن با صدای رسا.",
+              "انجام یک دم عمیق دیافراگمی پیش از فشردن دکمه ضبط.",
+            ],
+            radioEligible: isTextRadioEligible,
+          });
+        }
+
         const contextualBrief = practiceText
-          ? `کاربر قطعه ای صوتی ضبط کرده است که تمرین خوانش متن زیر است (${practiceText.isCustom ? "متن دلخواه ارسالی توسط کاربر" : "متن منتخب آرشیو"}):\nعنوان: "${practiceText.title ?? ""}"\nنویسنده/شاعر: "${practiceText.author ?? ""}"\nخوانش/متن: "${practiceText.text ?? ""}"\nموضوع تمرین: "${category === "singing" ? "خوانندگی و آواز سنتی" : "دکلمه، گویندگی و فن بیان"}"`
+          ? `تمرین انتخاب‌شده توسط کاربر (${practiceText.isCustom ? "متن دلخواه ارسالی توسط کاربر" : "متن منتخب آرشیو"}):\nعنوان: "${practiceText.title ?? ""}"\nنویسنده/شاعر: "${practiceText.author ?? ""}"\nمتن مرجع: "${practiceText.text ?? ""}"\nموضوع تمرین: "${category === "singing" ? "خوانندگی و آواز سنتی" : "دکلمه، گویندگی و فن بیان"}"`
           : `کاربر گفتار یا آوازی آزادانه و دلبخواه ضبط کرده است که متن از پیش تعریفی ندارد. او را در مهارتهای طنین صوتی، تنفس دیافراگمی و کنترل صدا راهنمایی کنید.`;
 
         const instruction = `
-          به عنوان یک مربی ارشد و کارکشته صداپیشه، استاد دوبلاژ، استاد ردیف‌های صوتی آواز و آسیب‌شناس حنجره در ایران فعالیت می‌کنی.
-          بر مبنای فایل صوتی فرستاده شده، یک آنالیز بسیار تخصصی، دقیق، دلسوزانه و گام‌به‌گام به زبان فارسی سلیس ارائه بده.
-          
-          جزییات بررسی صوتی فرستاده شده:
+          به عنوان یک مربی ارشد صداپیشه، استاد دوبلاژ، استاد ردیف‌های صوتی آواز و آسیب‌شناس حنجره فعالیت می‌کنی.
+
+          قانون اول و حیاتی (ضد توهم صوتی):
+          ابتدا فقط و فقط به فایل صوتی پیوست‌شده گوش بده و دقیقاً همان کلماتی را که از دهان گوینده می‌شنوی در فیلد transcription بنویس.
+          هشدار اکید: هرگز متن مرجع پایین را بدون شنیدن واقعی آن در فایل صوتی در فیلد transcription کپی نکن! اگر در فایل صوتی فقط سکوت، نویز باد، خش‌خش یا کمتر از ۳ کلمه نامفهوم وجود داشت، حتماً transcription را خالی ("") بگذار، text_match_ok را false ثبت کن و score_overall را بین ۱۰ تا ۲۰ بده.
+
           ${contextualBrief}
 
-          محورهای چهارگانه امتیازدهی صوتی (بین ۱ تا ۱۰۰):
+          محورهای چهارگانه امتیازدهی صوتی (بین ۱۰ تا ۱۰۰):
           ۱. کنترل زیروبم صوتی و گام صوتی (Pitch): عدم نوسان ناهنجار گام صوتی، تطبیق با مخرج آواز یا دکلمه.
           ۲. ریتم صوتی کلام و تمپو (Pacing): بررسی لکنت، سرعت متناسب خوانندگی و دکلمه‌نویسی، مکث‌های نفس‌گیری دیافراگمی.
           ۳. وضوح کامل، وضوح واژه و تلفظ (Articulation): تلفظ فاقد سایش، ادای محکم کلمات بخصوص مخرج‌های ق، غ، ع و ش.
           ۴. بیان عاطفی احساس و نفوذ طنین صوتی (Emotion): انتقال شور شعر یا لحن اثر ادبی.
 
           همچنین:
-          - متن پیاده شده از روی فایل صوتی را در بخش transcription وارد کن.
-          - در فیلد text_match_ok دقیقاً بررسی کن آیا صدای ضبط‌شده واقعاً گفتار یا آواز اصیل مرتبط با متن/تمرین خواسته‌شده است (true) یا سکوت، نویز، صوت بدون کلام واضح یا صحبت نامربوط است (false). اگر فایل فقط سکوت یا نویز بدون کلام انسانی است، حتماً text_match_ok را false بگذار و امتیاز کلی (score_overall) را زیر ۲۵ ثبت کن.
+          - در فیلد text_match_ok بررسی کن آیا صدای ضبط‌شده واقعاً گفتار یا آواز اصیل مرتبط با متن/تمرین خواسته‌شده است (true) یا سکوت، نویز، صوت بدون کلام واضح یا صحبت نامربوط است (false).
           - در فیلد literary_authentic بررسی کن آیا متن مرجع (به‌خصوص اگر متن دلخواه کاربر است) واقعاً شعر، نثر ادبی فاخر یا ترانه/آواز مناسب پخش عمومی رادیو نوا هست (true) یا متن آزمایشی، روزمره، تبلیغاتی، رکیک یا بی‌معناست (false).
           - حداقل ۳ گام یا تمرین اختصاصی متناسب با ضعف‌های این ضبط ارائه بده.
 
@@ -316,8 +373,10 @@ export default {
         }
 
         const jsonOutput = JSON.parse(result.text) as Record<string, unknown>;
-        const safeDuration = Number(durationSeconds) || 0;
-        const isTextRadioEligible = Boolean(practiceText?.radioEligible);
+        if (jsonOutput.text_match_ok === false || String(jsonOutput.transcription ?? "").trim().length < 3) {
+          jsonOutput.text_match_ok = false;
+          jsonOutput.score_overall = Math.min(Number(jsonOutput.score_overall) || 18, 25);
+        }
         const isCustomLiteraryValid = !practiceText?.isCustom || jsonOutput.literary_authentic !== false;
         const qualifiesForRadio =
           isTextRadioEligible &&
