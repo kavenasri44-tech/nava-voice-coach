@@ -1,104 +1,32 @@
 import React, { useState } from 'react';
-import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download, SlidersHorizontal } from 'lucide-react';
+import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import VoiceRecorder from './components/VoiceRecorder';
 import AnalysisDashboard from './components/AnalysisDashboard';
-import PracticeTexts, {
-  PracticeSectionFilter,
-  getFilteredPracticeTexts,
-  getSectionFilterLabel,
-} from './components/PracticeTexts';
+import PracticeTexts from './components/PracticeTexts';
 import VoiceCoachChat from './components/VoiceCoachChat';
 import WeeklyChallenge from './components/WeeklyChallenge';
 import VocalTherapyGym from './components/VocalTherapyGym';
 import RadioStation from './components/RadioStation';
-import KaraokeStudio from './components/KaraokeStudio';
-import InstrumentStudio from './components/InstrumentStudio';
-import BrandShowcase, { UserPracticeStats } from './components/BrandShowcase';
+import BrandShowcase from './components/BrandShowcase';
 import SponsorSpace from './components/SponsorSpace';
 import NavaLogo from './components/NavaLogo';
-import PWAInstallButton from './components/PWAInstallButton';
-import OfflineIndicator from './components/OfflineIndicator';
-import ProgressReport from './components/ProgressReport';
-import LogoKitModal from './components/LogoKitModal';
-import {
-  TELEGRAM_CHANNEL_URL,
-  TELEGRAM_SUPPORT_HANDLE,
-  TELEGRAM_SUPPORT_URL,
-} from './config/community';
-import { PracticeText, AnalysisResult, AnalysisHistoryEntry } from './types';
+import { PracticeText, AnalysisResult } from './types';
 import { CORNER_WEEP_EXERCISES } from './data';
 
-type StudioTab = 'practice' | 'instrument' | 'karaoke' | 'coach' | 'challenge' | 'breath' | 'radio';
-
-const STATS_STORAGE_KEY = 'nava_user_stats';
-const HISTORY_STORAGE_KEY = 'nava_analysis_history';
-
-function loadAnalysisHistory(): AnalysisHistoryEntry[] {
-  try {
-    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as AnalysisHistoryEntry[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function loadUserStats(): UserPracticeStats {
-  try {
-    const raw = localStorage.getItem(STATS_STORAGE_KEY);
-    if (!raw) return { count: 0, bestScore: 0, lastScore: 0 };
-    const parsed = JSON.parse(raw) as Partial<UserPracticeStats>;
-    return {
-      count: typeof parsed.count === 'number' ? parsed.count : 0,
-      bestScore: typeof parsed.bestScore === 'number' ? parsed.bestScore : 0,
-      lastScore: typeof parsed.lastScore === 'number' ? parsed.lastScore : 0,
-    };
-  } catch {
-    return { count: 0, bestScore: 0, lastScore: 0 };
-  }
-}
+type StudioTab = 'practice' | 'coach' | 'challenge' | 'breath' | 'radio';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<StudioTab>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('station')) return 'radio';
-    }
-    return 'practice';
-  });
+  const [activeTab, setActiveTab] = useState<StudioTab>('practice');
   const [selectedText, setSelectedText] = useState<PracticeText | null>(null);
-  const [practiceSectionFilter, setPracticeSectionFilter] = useState<PracticeSectionFilter>('all');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
-  const [lastRecording, setLastRecording] = useState<{
-    base64Audio: string;
-    mimeType: string;
-    durationSeconds: number;
-  } | null>(null);
-  const [userStats, setUserStats] = useState<UserPracticeStats>(loadUserStats);
-  const [analysisHistory, setAnalysisHistory] = useState<AnalysisHistoryEntry[]>(loadAnalysisHistory);
-  const [isLogoModalOpen, setIsLogoModalOpen] = useState(false);
-  const [preferredCoachId, setPreferredCoachId] = useState<string | undefined>(undefined);
 
-  const handleRecordingComplete = async (
-    _audioBlob: Blob,
-    base64Audio: string,
-    mimeType: string,
-    durationSeconds: number,
-    overrideText?: PracticeText
-  ) => {
-    const targetText = overrideText ?? selectedText;
-    if (overrideText) {
-      setSelectedText(overrideText);
-    }
-
+  const handleRecordingComplete = async (_audioBlob: Blob, base64Audio: string, mimeType: string) => {
     setIsAnalyzing(true);
     setAnalysisError(null);
     setAnalysis(null);
-    setLastRecording({ base64Audio, mimeType, durationSeconds });
 
     try {
       const response = await fetch('/api/analyze-audio', {
@@ -109,9 +37,8 @@ export default function App() {
         body: JSON.stringify({
           base64Audio,
           mimeType,
-          durationSeconds,
-          practiceText: targetText,
-          category: targetText ? targetText.category : 'voiceover',
+          practiceText: selectedText,
+          category: selectedText ? selectedText.category : 'voiceover',
         }),
       });
 
@@ -128,44 +55,6 @@ export default function App() {
 
       const result = (await response.json()) as AnalysisResult;
       setAnalysis(result);
-      if (typeof result.score_overall === 'number') {
-        const entry: AnalysisHistoryEntry = {
-          id: `hist-${Date.now()}`,
-          date: new Date().toLocaleDateString('fa-IR'),
-          title: targetText ? targetText.title : 'تمرین گفتار یا آواز آزاد',
-          category: targetText ? targetText.category : 'voiceover',
-          score_overall: result.score_overall,
-          score_pitch: result.score_pitch,
-          score_pacing: result.score_pacing,
-          score_articulation: result.score_articulation,
-          score_emotion: result.score_emotion,
-          durationSeconds,
-          radioQualified: Boolean(result.radioEligibilityToken),
-        };
-        setAnalysisHistory((prev) => {
-          const next = [entry, ...prev].slice(0, 20);
-          try {
-            localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
-          } catch {
-            // Ignore storage quota issues
-          }
-          return next;
-        });
-
-        setUserStats((prev) => {
-          const next: UserPracticeStats = {
-            count: prev.count + 1,
-            bestScore: Math.max(prev.bestScore, result.score_overall),
-            lastScore: result.score_overall,
-          };
-          try {
-            localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(next));
-          } catch {
-            // Ignore storage quota issues
-          }
-          return next;
-        });
-      }
     } catch (err: unknown) {
       console.error('Analysis transmission error', err);
       const message = err instanceof Error ? err.message : 'خطا در برقراری ارتباط با سرور هوش مصنوعی.';
@@ -175,52 +64,10 @@ export default function App() {
     }
   };
 
-  const handleClearHistory = () => {
-    setAnalysisHistory([]);
-    try {
-      localStorage.removeItem(HISTORY_STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
-  };
-
   const handleReset = () => {
     setAnalysis(null);
     setAnalysisError(null);
     setIsAnalyzing(false);
-    setLastRecording(null);
-  };
-
-  const handleStepPracticeText = (direction: 'prev' | 'next' | 'random') => {
-    const activePool =
-      practiceSectionFilter === 'custom'
-        ? getFilteredPracticeTexts('all')
-        : getFilteredPracticeTexts(practiceSectionFilter);
-
-    if (activePool.length === 0) return;
-
-    if (practiceSectionFilter === 'custom') {
-      setPracticeSectionFilter('all');
-    }
-
-    const currentIdx = selectedText ? activePool.findIndex((t) => t.id === selectedText.id) : -1;
-    let nextIdx = 0;
-
-    if (direction === 'next') {
-      nextIdx = currentIdx >= 0 ? (currentIdx + 1) % activePool.length : 0;
-    } else if (direction === 'prev') {
-      nextIdx = currentIdx >= 0 ? (currentIdx - 1 + activePool.length) % activePool.length : activePool.length - 1;
-    } else {
-      if (activePool.length === 1) {
-        nextIdx = 0;
-      } else {
-        do {
-          nextIdx = Math.floor(Math.random() * activePool.length);
-        } while (nextIdx === currentIdx);
-      }
-    }
-
-    setSelectedText(activePool[nextIdx]);
   };
 
   const navigateToStudio = (tab: StudioTab) => {
@@ -242,8 +89,8 @@ export default function App() {
             <span className="text-lg font-black tracking-tight">نوا</span>
           </a>
 
-          {/* Zone 2: Concise Navigation Links (6 clean links) */}
-          <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-300">
+          {/* Zone 2: Concise Navigation Links */}
+          <nav className="hidden md:flex items-center gap-7 text-xs font-semibold text-slate-300">
             <button
               type="button"
               onClick={() => navigateToStudio('practice')}
@@ -252,24 +99,6 @@ export default function App() {
               }`}
             >
               ضبط و سنجش
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateToStudio('instrument')}
-              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'instrument' ? 'text-white' : ''
-              }`}
-            >
-              ساز و موسیقی
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateToStudio('karaoke')}
-              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'karaoke' ? 'text-white' : ''
-              }`}
-            >
-              کارائوکه
             </button>
             <button
               type="button"
@@ -287,7 +116,7 @@ export default function App() {
                 activeTab === 'breath' ? 'text-white' : ''
               }`}
             >
-              تنفس و تیونر
+              تنفس بصری
             </button>
             <button
               type="button"
@@ -296,13 +125,21 @@ export default function App() {
                 activeTab === 'radio' ? 'text-white' : ''
               }`}
             >
-              رادیو +۹۰
+              رادیو نوا
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToStudio('challenge')}
+              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'challenge' ? 'text-white' : ''
+              }`}
+            >
+              چالش هفتگی
             </button>
           </nav>
 
-          {/* Zone 3: Primary Free CTA + In-App PWA Install */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <PWAInstallButton />
+          {/* Zone 3: Single Primary Free CTA */}
+          <div className="flex items-center shrink-0">
             <button
               type="button"
               onClick={() => navigateToStudio('practice')}
@@ -321,47 +158,71 @@ export default function App() {
         <BrandShowcase
           onStartPractice={() => navigateToStudio('practice')}
           onNavigateTab={navigateToStudio}
-          stats={userStats}
         />
 
-        {/* RESPONSIVE TAB WORKSPACE SELECTOR */}
+        {/* RESPONSIVE TAB WORKSPACE SELECTOR (5 FREE MODULES) */}
         <div id="studio-workspace" className="scroll-mt-20 flex items-center justify-start md:justify-center border-b border-white/10 pb-4 overflow-x-auto scrollbar-thin">
           <div className="bg-[#18161E] border border-white/10 p-1.5 rounded-full flex items-center gap-1 text-xs font-semibold shrink-0">
-            {(
-              [
-                { id: 'practice', label: 'ضبط و سنجش', icon: <BookOpen className="w-4 h-4" /> },
-                { id: 'instrument', label: 'ساز و موسیقی', icon: <SlidersHorizontal className="w-4 h-4 text-sky-400" /> },
-                { id: 'karaoke', label: 'استودیوی کارائوکه', icon: <Music2 className="w-4 h-4 text-[#C884FF]" /> },
-                { id: 'coach', label: 'مربی هوشمند', icon: <MessageSquare className="w-4 h-4" /> },
-                { id: 'breath', label: 'تنفس و تیونر آواز', icon: <Wind className="w-4 h-4 text-emerald-400" /> },
-                { id: 'radio', label: 'رادیو نوا (+۹۰)', icon: <Radio className="w-4 h-4 text-rose-400" /> },
-                { id: 'challenge', label: 'چالش هفتگی', icon: <Trophy className="w-4 h-4 text-amber-400" /> },
-              ] as const
-            ).map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`relative px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                    isActive ? 'text-white' : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="studioActiveTab"
-                      transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[#A238FF]"
-                    />
-                  )}
-                  <span className="relative z-10 flex items-center gap-1.5">
-                    {tab.icon}
-                    <span>{tab.label}</span>
-                  </span>
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              onClick={() => setActiveTab('practice')}
+              className={`px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'practice'
+                  ? 'bg-[#A238FF] text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>ضبط و سنجش</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('coach')}
+              className={`px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'coach'
+                  ? 'bg-[#A238FF] text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <MessageSquare className="w-4 h-4" />
+              <span>مربی هوشمند</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('breath')}
+              className={`px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'breath'
+                  ? 'bg-[#A238FF] text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Wind className="w-4 h-4 text-emerald-400" />
+              <span>تنفس بصری</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('radio')}
+              className={`px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'radio'
+                  ? 'bg-[#A238FF] text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Radio className="w-4 h-4 text-rose-400" />
+              <span>رادیو نوا</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('challenge')}
+              className={`px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'challenge'
+                  ? 'bg-[#A238FF] text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Trophy className="w-4 h-4 text-amber-400" />
+              <span>چالش هفتگی</span>
+            </button>
           </div>
         </div>
 
@@ -415,10 +276,7 @@ export default function App() {
                   <VoiceRecorder
                     onRecordingComplete={handleRecordingComplete}
                     onReset={handleReset}
-                    selectedText={selectedText}
-                    sectionLabel={getSectionFilterLabel(practiceSectionFilter)}
-                    onStepText={handleStepPracticeText}
-                    onClearText={() => setSelectedText(null)}
+                    selectedTextTitle={selectedText ? selectedText.title : undefined}
                   />
 
                   <AnimatePresence mode="wait">
@@ -447,10 +305,8 @@ export default function App() {
                         <AnalysisDashboard
                           analysis={analysis}
                           isLoading={false}
-                          selectedText={selectedText}
-                          recording={lastRecording}
+                          practiceTextTitle={selectedText ? selectedText.title : undefined}
                           onRetake={handleReset}
-                          onOpenRadio={() => navigateToStudio('radio')}
                         />
                       </motion.div>
                     )}
@@ -472,104 +328,7 @@ export default function App() {
 
               <PracticeTexts
                 selectedText={selectedText}
-                sectionFilter={practiceSectionFilter}
-                onSectionFilterChange={setPracticeSectionFilter}
                 onSelect={setSelectedText}
-                onStepText={handleStepPracticeText}
-              />
-
-              <ProgressReport
-                history={analysisHistory}
-                onClearHistory={handleClearHistory}
-              />
-            </motion.div>
-          ) : activeTab === 'instrument' ? (
-            <motion.div
-              key="instrument-tab"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              transition={{ duration: 0.25 }}
-              className="space-y-6"
-            >
-              <InstrumentStudio
-                onRecordingComplete={(blob, base64, mimeType, duration, piece) => {
-                  handleRecordingComplete(blob, base64, mimeType, duration, piece);
-                }}
-                onReset={handleReset}
-                onOpenCoach={() => {
-                  setPreferredCoachId('coach-4');
-                  navigateToStudio('coach');
-                }}
-              />
-
-              <AnimatePresence mode="wait">
-                {isAnalyzing && (
-                  <motion.div
-                    key="loading-instrument-analysis"
-                    initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.98 }}
-                  >
-                    <AnalysisDashboard
-                      analysis={{} as AnalysisResult}
-                      isLoading={true}
-                      selectedText={selectedText}
-                      onRetake={handleReset}
-                    />
-                  </motion.div>
-                )}
-
-                {analysis && !isAnalyzing && (
-                  <motion.div
-                    key="ready-instrument-analysis"
-                    initial={{ opacity: 0, y: 15 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -15 }}
-                  >
-                    <AnalysisDashboard
-                      analysis={analysis}
-                      isLoading={false}
-                      selectedText={selectedText}
-                      recording={lastRecording}
-                      onRetake={handleReset}
-                      onOpenRadio={() => navigateToStudio('radio')}
-                    />
-                  </motion.div>
-                )}
-
-                {analysisError && !isAnalyzing && (
-                  <motion.div
-                    key="error-instrument-analysis"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="bg-rose-500/10 border border-rose-500/25 rounded-xl p-5 text-rose-300 text-xs text-right leading-relaxed flex items-center gap-2 justify-center"
-                  >
-                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                    <span>{analysisError}</span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              <ProgressReport
-                history={analysisHistory}
-                onClearHistory={handleClearHistory}
-              />
-            </motion.div>
-          ) : activeTab === 'karaoke' ? (
-            <motion.div
-              key="karaoke-tab"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              transition={{ duration: 0.25 }}
-            >
-              <KaraokeStudio
-                selectedText={selectedText}
-                onRecordingComplete={(blob, base64, mimeType, duration, piece) => {
-                  navigateToStudio('practice');
-                  handleRecordingComplete(blob, base64, mimeType, duration, piece);
-                }}
               />
             </motion.div>
           ) : activeTab === 'coach' ? (
@@ -580,7 +339,7 @@ export default function App() {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.25 }}
             >
-              <VoiceCoachChat initialCoachId={preferredCoachId} />
+              <VoiceCoachChat />
             </motion.div>
           ) : activeTab === 'challenge' ? (
             <motion.div
@@ -625,41 +384,10 @@ export default function App() {
       </main>
 
       {/* QUIET FOOTER */}
-      <footer className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10 border-t border-white/10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+      <footer className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10 border-t border-white/10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
         <p>صداسازی هوشمند نوا · مربی رایگان بیان، گویندگی و آواز فارسی</p>
-        <div className="flex flex-wrap items-center justify-center gap-4">
-          <a
-            href={TELEGRAM_CHANNEL_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#7AD3FF] hover:text-white transition font-semibold"
-          >
-            کانال تلگرام نوا
-          </a>
-          <span aria-hidden="true" className="text-slate-600">·</span>
-          <a
-            href={TELEGRAM_SUPPORT_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            dir="ltr"
-            className="font-mono text-[#C884FF] hover:text-white transition"
-          >
-            {TELEGRAM_SUPPORT_HANDLE}
-          </a>
-          <span aria-hidden="true" className="text-slate-600">·</span>
-          <button
-            type="button"
-            onClick={() => setIsLogoModalOpen(true)}
-            className="inline-flex items-center gap-1.5 text-[#C884FF] hover:text-white transition font-semibold cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>دانلود لوگو</span>
-          </button>
-        </div>
+        <p>تمامی حقوق ادبی متون متعلق به ادبیات فارسی است.</p>
       </footer>
-
-      <LogoKitModal isOpen={isLogoModalOpen} onClose={() => setIsLogoModalOpen(false)} />
-      <OfflineIndicator />
     </div>
   );
 }

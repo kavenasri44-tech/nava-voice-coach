@@ -3,33 +3,15 @@ import { VoiceCoach, ChatMessage } from '../types';
 import { VOICE_COACHES } from '../data';
 import { Send, Bot, User, Loader2, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import SectionWatermark from './SectionWatermark';
 
-interface VoiceCoachChatProps {
-  initialCoachId?: string;
-}
-
-export default function VoiceCoachChat({ initialCoachId }: VoiceCoachChatProps) {
-  const [selectedCoach, setSelectedCoach] = useState<VoiceCoach>(() => {
-    if (initialCoachId) {
-      const found = VOICE_COACHES.find((c) => c.id === initialCoachId);
-      if (found) return found;
-    }
-    return VOICE_COACHES[0];
-  });
+export default function VoiceCoachChat() {
+  const [selectedCoach, setSelectedCoach] = useState<VoiceCoach>(VOICE_COACHES[0]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
 
   const threadEndRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (initialCoachId) {
-      const found = VOICE_COACHES.find((c) => c.id === initialCoachId);
-      if (found) setSelectedCoach(found);
-    }
-  }, [initialCoachId]);
 
   useEffect(() => {
     resetChat(selectedCoach);
@@ -44,9 +26,6 @@ export default function VoiceCoachChat({ initialCoachId }: VoiceCoachChatProps) 
     } else if (coach.id === 'coach-2') {
       greeting =
         'سلام و احترام. من سیمین آوا هستم، مربی گویندگی و دکلمه. خوشحال می‌شوم تکنیک آکسان‌گذاری، کنترل سرعت و طنین کلام را با هم تمرین کنیم.';
-    } else if (coach.id === 'coach-4') {
-      greeting =
-        'سلام هنرمند عزیز! من استاد نواساز، مربی ساز و تئوری موسیقی هستم. هر سؤالی درباره کوک ساز، مضراب و آرشه، تمرین با مترونوم یا گام و دستگاه‌های موسیقی دارید بپرسید.';
     } else {
       greeting =
         'سلام! من دکتر صداساز هستم. آماده‌ام با تمرین‌های علمی لرزش لب، رهاسازی فک و بهداشت تارهای صوتی، گرفتگی و خستگی صدای شما را برطرف کنم.';
@@ -124,29 +103,21 @@ export default function VoiceCoachChat({ initialCoachId }: VoiceCoachChatProps) 
     }
   };
 
-  const quickPrompts =
-    selectedCoach.id === 'coach-4'
-      ? [
-          { title: 'برنامه تمرین با مترونوم', prompt: 'چطور سرعت دست و دقت ریتم خود را با مترونوم بدون شتاب‌زدگی افزایش دهم؟' },
-          { title: 'رفع فالش بودن و کوک', prompt: 'برای تشخیص و اصلاح نت‌های فالش هنگام نواختن چه تمرین گوشی پیشنهاد می‌کنید؟' },
-          { title: 'آشنایی با دستگاه شور و ماهور', prompt: 'تفاوت حال‌وهوا و نت شاهد در دستگاه شور و ماهور را ساده توضیح دهید.' },
-        ]
-      : [
-          { title: 'تقویت طنین و زنگ صدا', prompt: 'چگونه طنین و رزونانس صوتی خود را تقویت کنم که صدا زنگدار شود؟' },
-          { title: 'رفع گرفتگی گلو', prompt: 'برای رفع خستگی تارهای صوتی و گرفتگی گلو قبل از ضبط چه تمرینی پیشنهاد می‌کنید؟' },
-          { title: 'کنترل سرعت و تپق', prompt: 'چگونه نفس کم نیاورم و کلمات سنگین را شفاف و بدون تپق بیان کنم؟' },
-        ];
+  const quickPrompts = [
+    { title: 'تقویت طنین و زنگ صدا', prompt: 'چگونه طنین و رزونانس صوتی خود را تقویت کنم که صدا زنگدار شود؟' },
+    { title: 'رفع گرفتگی گلو', prompt: 'برای رفع خستگی تارهای صوتی و گرفتگی گلو قبل از ضبط چه تمرینی پیشنهاد می‌کنید؟' },
+    { title: 'کنترل سرعت و تپق', prompt: 'چگونه نفس کم نیاورم و کلمات سنگین را شفاف و بدون تپق بیان کنم؟' },
+  ];
 
   return (
-    <div id="voice-coach-chat-root" className="bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col h-[680px] relative overflow-hidden">
-      <SectionWatermark variant="coach" />
-      <div className="relative z-10 border-b border-white/10 pb-4 mb-4">
+    <div id="voice-coach-chat-root" className="bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col h-[640px] relative overflow-hidden">
+      <div className="border-b border-white/10 pb-4 mb-4">
         <div className="flex items-center justify-between gap-2 mb-3">
-          <h3 className="text-base font-bold text-white">گفتگو با مربی خصوصی صدا و ساز</h3>
-          <span className="text-xs font-medium text-[#C884FF]">دسترسی رایگان به هر ۴ مربی</span>
+          <h3 className="text-base font-bold text-white">گفتگو با مربی خصوصی صدا</h3>
+          <span className="text-xs font-medium text-[#C884FF]">دسترسی رایگان به هر ۳ مربی</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {VOICE_COACHES.map((coach) => {
             const isActive = selectedCoach.id === coach.id;
             return (

@@ -1,10 +1,5 @@
 import React, { useState } from 'react';
-import { Megaphone, Share2, Check, Mic2, Sparkles, Send } from 'lucide-react';
-import {
-  TELEGRAM_CHANNEL_URL,
-  TELEGRAM_SUPPORT_HANDLE,
-  TELEGRAM_SUPPORT_URL,
-} from '../config/community';
+import { Megaphone, Share2, Check, Mic2, Sparkles } from 'lucide-react';
 
 export default function SponsorSpace() {
   const [linkCopied, setLinkCopied] = useState(false);
@@ -77,17 +72,7 @@ export default function SponsorSpace() {
               <span>آماده اتصال به یکتانت، گوگل ادسنس یا اسپانسر مستقیم:</span>
             </div>
             <p className="text-slate-400">
-              این کادر با شناسه <span className="font-mono text-white">nava-ad-slot-banner</span> برای قرارگیری اسکریپت بنر همسان یا بنر اسپانسرهای تجهیزات استودیویی طراحی شده است. برای هماهنگی مستقیم اسپانسری با آیدی تلگرام{' '}
-              <a
-                href={TELEGRAM_SUPPORT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                dir="ltr"
-                className="font-mono text-[#C884FF] hover:underline"
-              >
-                {TELEGRAM_SUPPORT_HANDLE}
-              </a>{' '}
-              در ارتباط باشید.
+              این کادر با شناسه <span className="font-mono text-white">nava-ad-slot-banner</span> برای قرارگیری اسکریپت بنر همسان (یکتانت / مدیااد / AdSense) یا بنر اسپانسرهای فروشگاه تجهیزات استودیویی طراحی شده است.
             </p>
           </div>
         )}
@@ -100,52 +85,29 @@ export default function SponsorSpace() {
             <Sparkles className="w-4 h-4" />
             <span>همه‌چیز رایگان برای همه</span>
           </div>
-          <h3 className="text-sm font-bold text-white">جامعه تلگرام و معرفی نوا به دوستان</h3>
+          <h3 className="text-sm font-bold text-white">معرفی نوا به دوستان و همکاران</h3>
           <p className="text-xs text-slate-300 leading-relaxed">
-            آثار برتر (+۹۰) در رادیو و کانال تلگرام معرفی می‌شوند. به جمع اعضای «نوا» بپیوندید.
+            اگر تمرین با نوا برایتان مفید بود، لینک استودیو را با دوستان علاقه‌مند به آواز، پادکست و گویندگی به اشتراک بگذارید.
           </p>
         </div>
 
-        <div className="space-y-2">
-          <a
-            href={TELEGRAM_CHANNEL_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full py-2.5 px-4 rounded-full bg-[#229ED9] hover:bg-[#1D8EC4] text-white text-xs font-bold transition flex items-center justify-center gap-2 whitespace-nowrap"
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span>عضویت در کانال رسمی تلگرام نوا</span>
-          </a>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={handleInviteFriends}
-              className="py-2 px-3 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-[11px] font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              {linkCopied ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>کپی شد</span>
-                </>
-              ) : (
-                <>
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span>اشتراک سایت</span>
-                </>
-              )}
-            </button>
-
-            <a
-              href={TELEGRAM_SUPPORT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="py-2 px-3 rounded-full bg-[#0F0D13] hover:bg-white/5 border border-white/15 text-slate-200 text-[11px] font-semibold transition flex items-center justify-center gap-1 whitespace-nowrap"
-            >
-              <span dir="ltr" className="font-mono text-[#C884FF]">{TELEGRAM_SUPPORT_HANDLE}</span>
-            </a>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={handleInviteFriends}
+          className="w-full py-2.5 px-4 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold transition flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+        >
+          {linkCopied ? (
+            <>
+              <Check className="w-4 h-4" />
+              <span>لینک دعوت کپی شد</span>
+            </>
+          ) : (
+            <>
+              <Share2 className="w-4 h-4" />
+              <span>اشتراک‌گذاری لینک سایت</span>
+            </>
+          )}
+        </button>
       </div>
     </section>
   );

@@ -7,9 +7,3 @@ compatibility_flags = ["nodejs_compat"]
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-
-[[d1_databases]]
-binding = "RADIO_DB"
-database_name = "nava-radio-db"
-database_id = "6cc4a119-6a9d-4c3f-a4b3-de0d4ad7c5ca"
-

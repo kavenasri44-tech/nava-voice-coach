@@ -1,27 +1,13 @@
-export type PracticeCategory = 'singing' | 'voiceover' | 'dialogue' | 'instrument';
-
 export interface PracticeText {
   id: string;
   title: string;
-  category: PracticeCategory;
-  sectionGroup?: 'singing' | 'poetry' | 'epic' | 'media' | 'instrument';
+  category: 'singing' | 'voiceover' | 'dialogue';
   farsiCategory: string;
   text: string;
   author: string;
   difficulty: 'easy' | 'medium' | 'hard';
   farsiDifficulty: string;
   suggestedTempo: string;
-  radioEligible?: boolean;
-  isCustom?: boolean;
-}
-
-export interface InstrumentPreset {
-  id: string;
-  name: string;
-  farsiCategory: string;
-  suggestedTuning: string;
-  coachFocus: string;
-  samplePieces: string[];
 }
 
 export interface AnalysisResult {
@@ -36,40 +22,6 @@ export interface AnalysisResult {
   weaknesses: string[];
   step_by_step_exercises: string[];
   date: string;
-  text_match_ok?: boolean;
-  literary_authentic?: boolean;
-  radioEligible?: boolean;
-  radioEligibilityToken?: string;
-}
-
-export interface AnalysisHistoryEntry {
-  id: string;
-  date: string;
-  title: string;
-  category: PracticeCategory;
-  score_overall: number;
-  score_pitch: number;
-  score_pacing: number;
-  score_articulation: number;
-  score_emotion: number;
-  durationSeconds: number;
-  radioQualified: boolean;
-}
-
-export interface RadioBroadcastTrack {
-  id: string;
-  performerName: string;
-  title: string;
-  author: string;
-  farsiCategory: string;
-  category?: string;
-  scoreOverall: number;
-  coachFeedback: string;
-  durationSeconds: number;
-  likes: number;
-  audioUrl: string;
-  status?: 'pending' | 'approved';
-  createdAt: string;
 }
 
 export interface VoiceCoach {

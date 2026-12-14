@@ -1,8 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Trophy, Calendar, Play, Pause, Sparkles, Star, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Trophy, Calendar, Play, Pause, Sparkles, Star } from 'lucide-react';
 import { PracticeText } from '../types';
-import { WEEKLY_CHALLENGE_TEXTS } from '../data';
-import SectionWatermark from './SectionWatermark';
 
 interface LeaderboardUser {
   id: string;
@@ -23,7 +21,6 @@ interface WeeklyChallengeProps {
 
 export default function WeeklyChallenge({ onSelectChallengeText }: WeeklyChallengeProps) {
   const [playingId, setPlayingId] = useState<string | null>(null);
-  const [challengeIdx, setChallengeIdx] = useState(0);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const stopTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeOscsRef = useRef<OscillatorNode[]>([]);
@@ -79,14 +76,16 @@ export default function WeeklyChallenge({ onSelectChallengeText }: WeeklyChallen
     },
   ];
 
-  const weeklyChallengeText = WEEKLY_CHALLENGE_TEXTS[challengeIdx] ?? WEEKLY_CHALLENGE_TEXTS[0];
-
-  const handleStepChallenge = (dir: 'prev' | 'next') => {
-    setChallengeIdx((prev) =>
-      dir === 'next'
-        ? (prev + 1) % WEEKLY_CHALLENGE_TEXTS.length
-        : (prev - 1 + WEEKLY_CHALLENGE_TEXTS.length) % WEEKLY_CHALLENGE_TEXTS.length
-    );
+  const weeklyChallengeText: PracticeText = {
+    id: 'text-challenge',
+    title: 'چالش ویژه هفته: غزل شورانگیز «وطن» از اخوان ثالث',
+    category: 'voiceover',
+    farsiCategory: 'چالش همگانی دکلمه',
+    text: 'بخوان به نام گل سرخ، در مخروبه‌های شب\nکه آفتاب دوباره با طراوت عاطفه سر خواهد زد\nبخوان که صدای تو، زنگ بیداریِ سردابه‌های خاموش است\nوطن، ای طنینِ دیرینه و مانا، دگر باره بتاب...',
+    author: 'مهدی اخوان ثالث',
+    difficulty: 'hard',
+    farsiDifficulty: 'پیشرفته (نیازمند تنظیم دقیق طنین گلو)',
+    suggestedTempo: 'آرام، با شکوه حماسی فزاینده',
   };
 
   const stopPreviewAudio = () => {
@@ -170,8 +169,7 @@ export default function WeeklyChallenge({ onSelectChallengeText }: WeeklyChallen
     <div id="weekly-challenge-hub" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       {/* COLUMN 1: Active Weekly Challenge Details & Action */}
       <div className="lg:col-span-5 bg-[#18161E] border border-[#A238FF]/30 rounded-2xl p-6 relative overflow-hidden flex flex-col justify-between">
-        <SectionWatermark variant="challenge" />
-        <div className="relative z-10 space-y-5 text-right">
+        <div className="space-y-5 text-right">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[#C884FF] flex items-center gap-1.5">
               <Calendar className="w-4 h-4" />
@@ -193,28 +191,8 @@ export default function WeeklyChallenge({ onSelectChallengeText }: WeeklyChallen
           </div>
 
           <div className="bg-[#0F0D13] border border-white/10 p-5 rounded-xl text-center space-y-3">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <button
-                type="button"
-                onClick={() => handleStepChallenge('prev')}
-                className="px-2.5 py-1 rounded-full bg-[#18161E] hover:bg-white/10 border border-white/10 text-slate-200 flex items-center gap-1 transition cursor-pointer"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-                <span>قبلی</span>
-              </button>
-
-              <span className="font-semibold text-[#C884FF] tabular-nums">
-                {weeklyChallengeText.author} · {challengeIdx + 1} از {WEEKLY_CHALLENGE_TEXTS.length}
-              </span>
-
-              <button
-                type="button"
-                onClick={() => handleStepChallenge('next')}
-                className="px-2.5 py-1 rounded-full bg-[#A238FF]/20 hover:bg-[#A238FF]/30 border border-[#A238FF]/40 text-[#C884FF] font-bold flex items-center gap-1 transition cursor-pointer"
-              >
-                <span>متن بعدی</span>
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
+            <div className="text-[11px] font-semibold text-[#C884FF]">
+              {weeklyChallengeText.author}
             </div>
             <h4 className="text-xs font-bold text-white">{weeklyChallengeText.title}</h4>
             <div className="text-xs leading-loose text-slate-200 max-w-sm mx-auto whitespace-pre-line">
@@ -228,8 +206,8 @@ export default function WeeklyChallenge({ onSelectChallengeText }: WeeklyChallen
               <span className="text-xs font-bold text-[#C884FF]">معرفی در رادیو نوا</span>
             </div>
             <div className="bg-[#0F0D13] p-3 rounded-xl border border-white/10">
-              <span className="text-[11px] text-slate-400 block mb-0.5">بخش این چالش</span>
-              <span className="text-xs font-bold text-white">{weeklyChallengeText.farsiCategory}</span>
+              <span className="text-[11px] text-slate-400 block mb-0.5">سطح تمرین</span>
+              <span className="text-xs font-bold text-white">حماسی و عاطفی</span>
             </div>
           </div>
         </div>
