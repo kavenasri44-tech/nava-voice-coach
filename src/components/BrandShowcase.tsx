@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mic, ArrowUpLeft, MessageSquare, Wind } from 'lucide-react';
+import { Mic, ArrowUpLeft, Wind, Radio, Music2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import NavaLogo from './NavaLogo';
 
@@ -11,7 +11,7 @@ export interface UserPracticeStats {
 
 interface BrandShowcaseProps {
   onStartPractice: () => void;
-  onNavigateTab: (tab: 'practice' | 'coach' | 'breath' | 'radio' | 'challenge') => void;
+  onNavigateTab: (tab: 'practice' | 'karaoke' | 'coach' | 'breath' | 'radio' | 'challenge') => void;
   stats?: UserPracticeStats;
 }
 
@@ -118,11 +118,29 @@ export default function BrandShowcase({
                 type="button"
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
-                onClick={() => onNavigateTab('coach')}
-                className="border border-white/20 hover:border-white/40 text-white text-sm font-semibold px-6 py-3 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={() => onNavigateTab('karaoke')}
+                className="border border-white/20 hover:border-white/40 text-white text-sm font-semibold px-6 py-3 rounded-full transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                گفتگو با مربی خصوصی
+                <Music2 className="w-4 h-4 text-[#C884FF]" />
+                <span>کارائوکه بدون کپی‌رایت</span>
               </motion.button>
+            </div>
+
+            {/* Clear Announcement: High-scoring performances (+90) broadcast on Radio Nava */}
+            <div className="bg-[#0F0D13]/90 border border-[#A238FF]/35 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-2">
+              <div className="flex items-start gap-2.5 text-right">
+                <Radio className="w-4 h-4 text-[#C884FF] mt-0.5 shrink-0" />
+                <p className="text-xs text-slate-200 leading-relaxed">
+                  <strong className="text-white">پخش همگانی در رادیو نوا:</strong> اجراهای شعر، دکلمه و آواز شما که در سنجش هوشمند <strong className="text-[#C884FF]">امتیاز بالای ۹۰</strong> بگیرند، به‌صورت خودکار با نام خودتان در نوبت پخش رادیو نوا قرار می‌گیرند.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('radio')}
+                className="text-xs font-bold text-[#C884FF] hover:text-white transition whitespace-nowrap shrink-0 cursor-pointer self-end sm:self-center"
+              >
+                شنیدن رادیو ←
+              </button>
             </div>
           </div>
 
@@ -257,8 +275,8 @@ export default function BrandShowcase({
         </div>
       </motion.div>
 
-      {/* DEEZER-STYLE 3-CARD QUICK ENTRY STRIP WITH TACTILE MOTION */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* DEEZER-STYLE 4-CARD QUICK ENTRY STRIP WITH TACTILE MOTION */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <motion.button
           type="button"
           whileHover={{ y: -3 }}
@@ -271,9 +289,9 @@ export default function BrandShowcase({
             <Mic className="w-5 h-5" />
           </div>
           <div className="space-y-1">
-            <div className="text-sm font-bold text-white">ضبط و آنالیز هوشمند</div>
+            <div className="text-sm font-bold text-white">ضبط و سنجش +۹۰</div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              سنجش دقیق گام صوتی، سرعت کلام، وضوح تلفظ و انتقال احساس.
+              آنالیز گام، ریتم و تلفظ؛ امتیاز ۹۰+ مجوز ورود به رادیو نواست.
             </p>
           </div>
         </motion.button>
@@ -283,16 +301,16 @@ export default function BrandShowcase({
           whileHover={{ y: -3 }}
           whileTap={{ scale: 0.99 }}
           transition={{ duration: 0.18 }}
-          onClick={() => onNavigateTab('coach')}
+          onClick={() => onNavigateTab('karaoke')}
           className="group text-right bg-[#18161E] hover:bg-[#1F1C27] border border-white/10 hover:border-[#A238FF]/60 rounded-2xl p-5 transition-colors flex items-start gap-3.5 cursor-pointer"
         >
           <div className="w-10 h-10 rounded-xl bg-[#A238FF]/15 group-hover:bg-[#A238FF]/25 text-[#C884FF] flex items-center justify-center shrink-0 transition-colors">
-            <MessageSquare className="w-5 h-5" />
+            <Music2 className="w-5 h-5" />
           </div>
           <div className="space-y-1">
-            <div className="text-sm font-bold text-white">مربی اختصاصی صدا</div>
+            <div className="text-sm font-bold text-white">استودیوی کارائوکه</div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              پرسش و پاسخ مستقیم با استاد آواز سنتی، مجری رادیو یا پزشک حنجره.
+              موسیقی بیکلام اختصاصی بدون کپی‌رایت با نمایش هم‌زمان ابیات.
             </p>
           </div>
         </motion.button>
@@ -309,9 +327,28 @@ export default function BrandShowcase({
             <Wind className="w-5 h-5" />
           </div>
           <div className="space-y-1">
-            <div className="text-sm font-bold text-white">تنفس دیافراگمی و آرامش</div>
+            <div className="text-sm font-bold text-white">تنفس و تیونر آواز</div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              تمرین بصری ریتم تنفس پیش از اجرا برای صدای محکم‌تر و بدون لرزش.
+              تمرین دیافراگمی و نمایش زنده نت موسیقی و کوک صدا.
+            </p>
+          </div>
+        </motion.button>
+
+        <motion.button
+          type="button"
+          whileHover={{ y: -3 }}
+          whileTap={{ scale: 0.99 }}
+          transition={{ duration: 0.18 }}
+          onClick={() => onNavigateTab('radio')}
+          className="group text-right bg-[#18161E] hover:bg-[#1F1C27] border border-white/10 hover:border-[#A238FF]/60 rounded-2xl p-5 transition-colors flex items-start gap-3.5 cursor-pointer"
+        >
+          <div className="w-10 h-10 rounded-xl bg-[#A238FF]/15 group-hover:bg-[#A238FF]/25 text-[#C884FF] flex items-center justify-center shrink-0 transition-colors">
+            <Radio className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <div className="text-sm font-bold text-white">رادیو منتخب (+۹۰)</div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              شنیدن آثار برگزیده کاربران با امتیاز بالای ۹۰ و اشتراک در تلگرام.
             </p>
           </div>
         </motion.button>

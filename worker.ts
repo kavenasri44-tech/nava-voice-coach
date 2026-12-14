@@ -66,10 +66,10 @@ interface D1RadioTrackRow {
 }
 
 const GEMINI_MODEL_CANDIDATES = [
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-flash",
-  "gemini-4-hydrogen",
+  "gemini-3.5-flash-lite",
+  "gemini-flash-lite-latest",
   "gemini-3.5-flash",
+  "gemini-4-hydrogen",
 ];
 
 function base64ToUint8Array(base64: string): Uint8Array {

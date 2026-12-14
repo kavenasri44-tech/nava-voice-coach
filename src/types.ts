@@ -2,6 +2,7 @@ export interface PracticeText {
   id: string;
   title: string;
   category: 'singing' | 'voiceover' | 'dialogue';
+  sectionGroup?: 'singing' | 'poetry' | 'epic' | 'media';
   farsiCategory: string;
   text: string;
   author: string;

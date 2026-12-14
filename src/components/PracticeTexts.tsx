@@ -1,27 +1,66 @@
 import React, { useState } from 'react';
 import { PracticeText } from '../types';
 import { PRACTICE_TEXTS } from '../data';
-import { BookOpen, Radio, Feather, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  BookOpen,
+  Radio,
+  Feather,
+  CheckCircle2,
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  Shuffle,
+  X,
+} from 'lucide-react';
+
+export type PracticeSectionFilter = 'all' | 'singing' | 'poetry' | 'epic' | 'media' | 'custom';
+
+export function getFilteredPracticeTexts(filter: PracticeSectionFilter): PracticeText[] {
+  if (filter === 'all') return PRACTICE_TEXTS;
+  if (filter === 'custom') return [];
+  return PRACTICE_TEXTS.filter((t) => (t.sectionGroup ?? t.category) === filter);
+}
+
+export function getSectionFilterLabel(filter: PracticeSectionFilter): string {
+  switch (filter) {
+    case 'singing':
+      return 'آواز و موسیقی';
+    case 'poetry':
+      return 'شعر و دکلمه';
+    case 'epic':
+      return 'حماسه و نقالی';
+    case 'media':
+      return 'پادکست و گویندگی';
+    case 'custom':
+      return 'متن دلخواه من';
+    default:
+      return 'همه بخش‌ها';
+  }
+}
 
 interface PracticeTextsProps {
   selectedText: PracticeText | null;
-  onSelect: (text: PracticeText) => void;
+  sectionFilter: PracticeSectionFilter;
+  onSectionFilterChange: (filter: PracticeSectionFilter) => void;
+  onSelect: (text: PracticeText | null) => void;
+  onStepText: (direction: 'prev' | 'next' | 'random') => void;
 }
 
-export default function PracticeTexts({ selectedText, onSelect }: PracticeTextsProps) {
-  const [filter, setFilter] = useState<'all' | 'singing' | 'voiceover' | 'dialogue' | 'custom'>('all');
+export default function PracticeTexts({
+  selectedText,
+  sectionFilter,
+  onSectionFilterChange,
+  onSelect,
+  onStepText,
+}: PracticeTextsProps) {
   const [customTitle, setCustomTitle] = useState('');
   const [customAuthor, setCustomAuthor] = useState('');
   const [customCategory, setCustomCategory] = useState<'voiceover' | 'singing'>('voiceover');
   const [customBody, setCustomBody] = useState('');
   const [customError, setCustomError] = useState<string | null>(null);
 
-  const filteredTexts =
-    filter === 'all'
-      ? PRACTICE_TEXTS
-      : filter === 'custom'
-        ? []
-        : PRACTICE_TEXTS.filter((t) => t.category === filter);
+  const filteredTexts = getFilteredPracticeTexts(sectionFilter);
+  const currentIndex = selectedText ? filteredTexts.findIndex((t) => t.id === selectedText.id) : -1;
 
   const getDifficultyColor = (diff: string) => {
     switch (diff) {
@@ -33,6 +72,16 @@ export default function PracticeTexts({ selectedText, onSelect }: PracticeTextsP
         return 'text-rose-400';
       default:
         return 'text-slate-400';
+    }
+  };
+
+  const handleFilterClick = (nextFilter: PracticeSectionFilter) => {
+    onSectionFilterChange(nextFilter);
+    if (nextFilter !== 'custom') {
+      const nextList = getFilteredPracticeTexts(nextFilter);
+      if (nextList.length > 0 && (!selectedText || !nextList.some((t) => t.id === selectedText.id))) {
+        onSelect(nextList[0]);
+      }
     }
   };
 
@@ -72,6 +121,14 @@ export default function PracticeTexts({ selectedText, onSelect }: PracticeTextsP
     onSelect(customPractice);
   };
 
+  const sectionTabs: { id: PracticeSectionFilter; label: string }[] = [
+    { id: 'all', label: 'همه آثار' },
+    { id: 'singing', label: 'آواز و موسیقی' },
+    { id: 'poetry', label: 'شعر و دکلمه' },
+    { id: 'epic', label: 'حماسه و نقالی' },
+    { id: 'media', label: 'پادکست و گویندگی' },
+  ];
+
   return (
     <div id="practice-texts-container" className="bg-[#18161E] border border-white/10 rounded-2xl p-6 space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-white/10 pb-5">
@@ -81,52 +138,28 @@ export default function PracticeTexts({ selectedText, onSelect }: PracticeTextsP
             <span>متون و سناریوهای تمرینی</span>
           </h3>
           <p className="text-xs text-slate-400 mt-1">
-            از آرشیو کلاسیک و معاصر انتخاب کنید یا شعر و متن ادبی دلخواه خودتان را برای ضبط و ورود به رادیو نوا (+۹۰) وارد کنید.
+            در هر بخش می‌توانید با دکمه‌های «متن قبلی / بعدی» بین چندین اثر بچرخید یا شعر و متن دلخواه خودتان را وارد کنید.
           </p>
         </div>
 
         <div className="flex flex-wrap bg-[#0F0D13] p-1 rounded-full border border-white/10 w-fit self-end text-xs font-semibold gap-1">
+          {sectionTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => handleFilterClick(tab.id)}
+              className={`px-3.5 py-1.5 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                sectionFilter === tab.id ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
           <button
             type="button"
-            onClick={() => setFilter('all')}
-            className={`px-3.5 py-1.5 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              filter === 'all' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            همه آثار
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('singing')}
-            className={`px-3.5 py-1.5 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              filter === 'singing' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            آواز و تصنیف
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('voiceover')}
-            className={`px-3.5 py-1.5 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              filter === 'voiceover' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            شعر و دکلمه
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('dialogue')}
-            className={`px-3.5 py-1.5 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              filter === 'dialogue' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            پادکست
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('custom')}
+            onClick={() => handleFilterClick('custom')}
             className={`px-3.5 py-1.5 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-              filter === 'custom'
+              sectionFilter === 'custom'
                 ? 'bg-emerald-600 text-white'
                 : 'text-emerald-300 hover:text-white bg-emerald-500/10'
             }`}
@@ -137,7 +170,64 @@ export default function PracticeTexts({ selectedText, onSelect }: PracticeTextsP
         </div>
       </div>
 
-      {filter === 'custom' ? (
+      {/* Section Quick Switcher Bar */}
+      {sectionFilter !== 'custom' && filteredTexts.length > 0 && (
+        <div className="bg-[#0F0D13] border border-white/10 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-slate-300 flex items-center gap-2">
+            <span className="font-bold text-[#C884FF]">{getSectionFilterLabel(sectionFilter)}</span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="text-slate-400 tabular-nums">
+              {currentIndex >= 0
+                ? `اثر ${currentIndex + 1} از ${filteredTexts.length}`
+                : `${filteredTexts.length} اثر آماده انتخاب`}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onStepText('prev')}
+              className="px-3 py-1.5 rounded-full bg-[#18161E] hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1 transition cursor-pointer"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+              <span>شعر / متن قبلی</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onStepText('next')}
+              className="px-3.5 py-1.5 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-xs font-bold text-white flex items-center gap-1 transition cursor-pointer"
+            >
+              <span>شعر / متن بعدی</span>
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onStepText('random')}
+              className="px-3 py-1.5 rounded-full bg-[#18161E] hover:bg-white/10 border border-white/10 text-xs font-semibold text-[#C884FF] flex items-center gap-1 transition cursor-pointer"
+              title="انتخاب تصادفی یک اثر از این بخش"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+              <span>تصادفی</span>
+            </button>
+
+            {selectedText && (
+              <button
+                type="button"
+                onClick={() => onSelect(null)}
+                className="px-2.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 text-[11px] font-medium text-slate-400 hover:text-white flex items-center gap-1 transition cursor-pointer"
+                title="بازگشت به تمرین آزاد بدون متن"
+              >
+                <X className="w-3 h-3" />
+                <span>تمرین آزاد</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {sectionFilter === 'custom' ? (
         <form onSubmit={handleApplyCustomText} className="bg-[#0F0D13] border border-emerald-500/30 rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-4">
             <div className="text-right">
@@ -296,18 +386,39 @@ export default function PracticeTexts({ selectedText, onSelect }: PracticeTextsP
       )}
 
       {selectedText && (
-        <div className="bg-[#0F0D13] border border-[#A238FF]/40 rounded-xl p-5 mt-4">
-          <div className="flex items-center justify-between mb-3 gap-2">
+        <div className="bg-[#0F0D13] border border-[#A238FF]/40 rounded-xl p-5 mt-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-sm font-bold text-white text-right">
               {selectedText.title}
               {selectedText.isCustom ? ' (متن دلخواه شما)' : ''}
             </h4>
-            <span className="text-xs font-medium text-[#C884FF] shrink-0">متن کامل برای خوانش</span>
+            <div className="flex items-center gap-2 shrink-0">
+              {!selectedText.isCustom && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onStepText('prev')}
+                    className="px-2.5 py-1 rounded-full bg-[#18161E] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-slate-200 flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <ChevronRight className="w-3 h-3" />
+                    <span>قبلی</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onStepText('next')}
+                    className="px-3 py-1 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-[11px] font-bold text-white flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <span>شعر / متن بعدی</span>
+                    <ChevronLeft className="w-3 h-3" />
+                  </button>
+                </>
+              )}
+            </div>
           </div>
           <div className="bg-[#18161E] p-5 rounded-lg border border-white/5 text-base leading-loose text-slate-100 text-center whitespace-pre-line">
             {selectedText.text}
           </div>
-          <p className="text-xs text-slate-400 mt-3 text-center">
+          <p className="text-xs text-slate-400 text-center">
             نکته تنفسی: پیش از شروع هر سطر نفس شکمی عمیق بگیرید و حروف را شفاف تلفظ کنید.
           </p>
         </div>
