@@ -21,6 +21,11 @@ import { RadioBroadcastTrack } from '../types';
 import SectionWatermark from './SectionWatermark';
 import RadioCardModal from './RadioCardModal';
 import { buildShareMetadata, RadioCardPayload } from '../utils/radioCardGenerator';
+import {
+  TELEGRAM_CHANNEL_URL,
+  TELEGRAM_SUPPORT_HANDLE,
+  TELEGRAM_SUPPORT_URL,
+} from '../config/community';
 
 interface CuratedReferenceTrack {
   id: string;
@@ -504,11 +509,31 @@ export default function RadioStation() {
               </span>
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-2.5">
               <h3 className="text-base font-extrabold text-white">رادیو منتخب نوا</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
                 هر اجرای شعر یا آوازی که در سنجش سایت امتیاز ۹۰ به بالا بگیرد، با نام هنرمند به‌طور خودکار در نوبت پخش این رادیو قرار می‌گیرد.
               </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <a
+                  href={TELEGRAM_CHANNEL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#229ED9]/15 hover:bg-[#229ED9]/25 border border-[#229ED9]/40 text-[#7AD3FF] text-[11px] font-bold transition"
+                >
+                  <Send className="w-3 h-3" />
+                  <span>کانال رسمی تلگرام نوا</span>
+                </a>
+                <a
+                  href={TELEGRAM_SUPPORT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0F0D13] hover:bg-white/5 border border-white/10 text-slate-300 hover:text-white text-[11px] font-semibold transition"
+                >
+                  <span>ارتباط با مدیریت:</span>
+                  <span dir="ltr" className="font-mono text-[#C884FF]">{TELEGRAM_SUPPORT_HANDLE}</span>
+                </a>
+              </div>
             </div>
           </div>
 

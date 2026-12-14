@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2 } from 'lucide-react';
+import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import VoiceRecorder from './components/VoiceRecorder';
 import AnalysisDashboard from './components/AnalysisDashboard';
@@ -19,6 +19,12 @@ import NavaLogo from './components/NavaLogo';
 import PWAInstallButton from './components/PWAInstallButton';
 import OfflineIndicator from './components/OfflineIndicator';
 import ProgressReport from './components/ProgressReport';
+import LogoKitModal from './components/LogoKitModal';
+import {
+  TELEGRAM_CHANNEL_URL,
+  TELEGRAM_SUPPORT_HANDLE,
+  TELEGRAM_SUPPORT_URL,
+} from './config/community';
 import { PracticeText, AnalysisResult, AnalysisHistoryEntry } from './types';
 import { CORNER_WEEP_EXERCISES } from './data';
 
@@ -73,6 +79,7 @@ export default function App() {
   } | null>(null);
   const [userStats, setUserStats] = useState<UserPracticeStats>(loadUserStats);
   const [analysisHistory, setAnalysisHistory] = useState<AnalysisHistoryEntry[]>(loadAnalysisHistory);
+  const [isLogoModalOpen, setIsLogoModalOpen] = useState(false);
 
   const handleRecordingComplete = async (
     _audioBlob: Blob,
@@ -533,11 +540,40 @@ export default function App() {
       </main>
 
       {/* QUIET FOOTER */}
-      <footer className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10 border-t border-white/10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+      <footer className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10 border-t border-white/10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
         <p>صداسازی هوشمند نوا · مربی رایگان بیان، گویندگی و آواز فارسی</p>
-        <p>تمامی حقوق ادبی متون متعلق به ادبیات فارسی است.</p>
+        <div className="flex flex-wrap items-center justify-center gap-4">
+          <a
+            href={TELEGRAM_CHANNEL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#7AD3FF] hover:text-white transition font-semibold"
+          >
+            کانال تلگرام نوا
+          </a>
+          <span aria-hidden="true" className="text-slate-600">·</span>
+          <a
+            href={TELEGRAM_SUPPORT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            dir="ltr"
+            className="font-mono text-[#C884FF] hover:text-white transition"
+          >
+            {TELEGRAM_SUPPORT_HANDLE}
+          </a>
+          <span aria-hidden="true" className="text-slate-600">·</span>
+          <button
+            type="button"
+            onClick={() => setIsLogoModalOpen(true)}
+            className="inline-flex items-center gap-1.5 text-[#C884FF] hover:text-white transition font-semibold cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>دانلود لوگو</span>
+          </button>
+        </div>
       </footer>
 
+      <LogoKitModal isOpen={isLogoModalOpen} onClose={() => setIsLogoModalOpen(false)} />
       <OfflineIndicator />
     </div>
   );

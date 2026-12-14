@@ -5,6 +5,7 @@ import {
   GeneratedRadioCard,
   RadioCardPayload,
 } from '../utils/radioCardGenerator';
+import { TELEGRAM_CHANNEL_URL } from '../config/community';
 
 interface RadioCardModalProps {
   payload: RadioCardPayload | null;
@@ -155,6 +156,16 @@ export default function RadioCardModal({ payload, onClose }: RadioCardModalProps
                   )}
                 </button>
               )}
+
+              <a
+                href={TELEGRAM_CHANNEL_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full px-4 py-2.5 rounded-full bg-[#229ED9]/15 hover:bg-[#229ED9]/25 border border-[#229ED9]/40 text-[#7AD3FF] text-xs font-bold flex items-center justify-center gap-2 transition"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>عضویت در کانال رسمی تلگرام رادیو نوا</span>
+              </a>
 
               <p className="text-[11px] text-slate-400 text-center leading-relaxed">
                 در کامپیوتر ابتدا «دانلود تصویر کارت» را بزنید و همزمان با «ارسال در تلگرام» لینک شنیدن را بفرستید؛ در موبایل دکمه سوم تصویر و متن را یکجا ارسال می‌کند.

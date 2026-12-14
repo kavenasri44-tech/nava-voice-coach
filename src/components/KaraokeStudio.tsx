@@ -12,23 +12,12 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
-  Shuffle,
   Upload,
-  Sparkles,
-  Search,
-  Sliders,
   FileAudio,
-  Minus,
-  Plus,
+  FileText,
+  ShieldCheck,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import {
-  KARAOKE_CATALOG,
-  KARAOKE_STYLE_LABELS,
-  KaraokeStyleGroup,
-  KaraokeTrack,
-} from '../data/karaokeCatalog';
-import { KaraokeBandSynth } from '../utils/karaokeSynth';
 import { PracticeText } from '../types';
 import SectionWatermark from './SectionWatermark';
 
@@ -43,63 +32,74 @@ interface KaraokeStudioProps {
   ) => void;
 }
 
-type KaraokeMode = 'library' | 'upload';
+interface ParsedLyricLine {
+  timeSec: number | null;
+  text: string;
+}
 
-function computeActiveLyricLine(track: KaraokeTrack, barIndex: number): number {
-  const totalBars = track.lyrics.reduce((sum, item) => sum + item.bars, 0);
-  if (totalBars <= 0 || track.lyrics.length === 0) return 0;
-  const wrappedBar = barIndex % totalBars;
-  let acc = 0;
-  for (let i = 0; i < track.lyrics.length; i++) {
-    acc += track.lyrics[i].bars;
-    if (wrappedBar < acc) return i;
+function parseLyricsWithOptionalLrc(raw: string): ParsedLyricLine[] {
+  const timestampRegex = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+  const rows = raw.split('\n');
+  const parsed: ParsedLyricLine[] = [];
+
+  for (const row of rows) {
+    const trimmed = row.trim();
+    if (!trimmed) continue;
+
+    // Skip LRC metadata tags like [ar:...], [ti:...]
+    if (/^\[[a-zA-Z]+:.*\]$/.test(trimmed)) continue;
+
+    const matches = [...trimmed.matchAll(timestampRegex)];
+    const cleanText = trimmed.replace(timestampRegex, '').trim();
+    if (!cleanText) continue;
+
+    if (matches.length > 0) {
+      for (const m of matches) {
+        const min = Number(m[1] || 0);
+        const sec = Number(m[2] || 0);
+        const fracRaw = m[3] || '0';
+        const frac = Number(fracRaw) / (fracRaw.length === 3 ? 1000 : fracRaw.length === 2 ? 100 : 10);
+        parsed.push({ timeSec: min * 60 + sec + frac, text: cleanText });
+      }
+    } else {
+      parsed.push({ timeSec: null, text: cleanText });
+    }
   }
-  return 0;
+
+  // Sort timed lines chronologically if LRC timestamps exist
+  const hasAnyTimes = parsed.some((p) => p.timeSec !== null);
+  if (hasAnyTimes) {
+    parsed.sort((a, b) => (a.timeSec ?? 999999) - (b.timeSec ?? 999999));
+  }
+
+  return parsed;
 }
 
 export default function KaraokeStudio({ selectedText, onRecordingComplete }: KaraokeStudioProps) {
-  const [mode, setMode] = useState<KaraokeMode>('library');
+  const [uploadedFileName, setUploadedFileName] = useState<string>('');
+  const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
+  const [customSongTitle, setCustomSongTitle] = useState<string>('آهنگ کارائوکه من');
+  const [customLyricsText, setCustomLyricsText] = useState<string>(
+    'خط اول شعر یا ترانه خود را اینجا بنویسید\nخط دوم هم‌زمان هنگام پخش آهنگ در پایین صحنه نمایش داده می‌شود\nمی‌توانید فایل زیرنویس .lrc هم بارگذاری کنید تا سطرها سر ثانیه دقیق روشن شوند\nپس از پایان خواندن، صدای شما برای امتیازدهی هوشمند تحلیل می‌شود'
+  );
 
-  // Library state
-  const [styleFilter, setStyleFilter] = useState<'all' | KaraokeStyleGroup>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeTrack, setActiveTrack] = useState<KaraokeTrack>(KARAOKE_CATALOG[0]);
-  const [bpm, setBpm] = useState<number>(KARAOKE_CATALOG[0].bpm);
-  const [transpose, setTranspose] = useState<number>(0);
-  const [guideMelodyEnabled, setGuideMelodyEnabled] = useState<boolean>(true);
-  const [musicVolume, setMusicVolume] = useState<number>(0.65);
-
-  // Shared playback & recording state
+  const [vocalRemoverEnabled, setVocalRemoverEnabled] = useState<boolean>(true);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [musicVolume, setMusicVolume] = useState<number>(0.75);
   const [withMicRecording, setWithMicRecording] = useState<boolean>(true);
+  const [responsibilityAccepted, setResponsibilityAccepted] = useState<boolean>(true);
+
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [currentLineIdx, setCurrentLineIdx] = useState<number>(0);
-  const [barProgress, setBarProgress] = useState<{
-    barIndex: number;
-    beatInBar: number;
-    beatsPerBar: number;
-    totalBars: number;
-  }>({ barIndex: 0, beatInBar: 0, beatsPerBar: 4, totalBars: 8 });
-  const [micError, setMicError] = useState<string | null>(null);
-  const [recordedNotice, setRecordedNotice] = useState<boolean>(false);
-
-  // Custom Upload state
-  const [uploadedFileName, setUploadedFileName] = useState<string>('');
-  const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
-  const [customSongTitle, setCustomSongTitle] = useState<string>('اجرای آهنگ دلخواه من');
-  const [customLyricsText, setCustomLyricsText] = useState<string>(
-    'خط اول شعر یا ترانه خود را اینجا بنویسید\nخط دوم با ریتم موسیقی هم‌زمان پایین نمایش داده می‌شود\nمی‌توانید صدای خواننده را کاهش دهید و همراه آهنگ بخوانید\nپس از پایان، هوش مصنوعی اجرای شما را ارزیابی می‌کند'
-  );
-  const [vocalRemoverEnabled, setVocalRemoverEnabled] = useState<boolean>(true);
-  const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [uploadTime, setUploadTime] = useState<{ current: number; duration: number }>({
     current: 0,
     duration: 0,
   });
+  const [micError, setMicError] = useState<string | null>(null);
+  const [recordedNotice, setRecordedNotice] = useState<boolean>(false);
 
-  // Synth & Timer Refs
-  const synthRef = useRef<KaraokeBandSynth | null>(null);
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Mic Recorder Refs
@@ -111,7 +111,7 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
   const peakMicLevelRef = useRef<number>(0);
   const micRafRef = useRef<number | null>(null);
 
-  // Custom Upload Web Audio Graph Refs
+  // Uploaded Audio Web Audio Vocal Remover Graph Refs
   const uploadAudioRef = useRef<HTMLAudioElement | null>(null);
   const uploadCtxRef = useRef<AudioContext | null>(null);
   const uploadSourceConnectedRef = useRef<boolean>(false);
@@ -119,40 +119,18 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
   const karaokeGainRef = useRef<GainNode | null>(null);
   const uploadMasterGainRef = useRef<GainNode | null>(null);
 
-  // Filtered tracks for library
-  const filteredTracks = KARAOKE_CATALOG.filter((t) => {
-    const matchesStyle = styleFilter === 'all' || t.styleGroup === styleFilter;
-    const q = searchQuery.trim();
-    const matchesSearch =
-      !q ||
-      t.title.includes(q) ||
-      t.author.includes(q) ||
-      t.farsiStyle.includes(q) ||
-      t.inspiredBy.includes(q);
-    return matchesStyle && matchesSearch;
-  });
+  const parsedLines = parseLyricsWithOptionalLrc(customLyricsText);
+  const hasLrcTimestamps = parsedLines.some((l) => l.timeSec !== null);
 
-  const activeTrackIdx = filteredTracks.findIndex((t) => t.id === activeTrack.id);
-
-  // Sync if user picked a custom poem in PracticeTexts
+  // Pre-fill custom poem if user already created one in PracticeTexts
   useEffect(() => {
-    if (selectedText?.isCustom && mode === 'upload') {
+    if (selectedText?.isCustom) {
       setCustomSongTitle(selectedText.title);
       setCustomLyricsText(selectedText.text);
     }
-  }, [selectedText?.id, mode]);
+  }, [selectedText?.id]);
 
-  // Update synth live params
-  useEffect(() => {
-    synthRef.current?.updateSettings({
-      bpm,
-      transpose,
-      guideMelodyEnabled,
-      musicVolume,
-    });
-  }, [bpm, transpose, guideMelodyEnabled, musicVolume]);
-
-  // Update uploaded audio volume, speed, and vocal remover mix live
+  // Live update audio speed, volume, and Mid/Side vocal remover mix
   useEffect(() => {
     if (uploadAudioRef.current) {
       uploadAudioRef.current.playbackRate = playbackRate;
@@ -174,11 +152,10 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
     }
   }, [vocalRemoverEnabled, musicVolume, playbackRate]);
 
-  // Cleanup everything on unmount
+  // Cleanup on unmount
   useEffect(() => {
     return () => {
       if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
-      synthRef.current?.destroy();
       stopMicMonitor();
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         try {
@@ -194,7 +171,7 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
     };
   }, []);
 
-  // Revoke previous object URL when replaced
+  // Revoke previous blob URL when replaced
   useEffect(() => {
     return () => {
       if (uploadedUrl) {
@@ -277,13 +254,13 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
       master.gain.setValueAtTime(musicVolume, ctx.currentTime);
       master.connect(ctx.destination);
 
-      // Branch A: Normal Stereo (Dry)
+      // Dry stereo branch
       const dryGain = ctx.createGain();
       dryGain.gain.setValueAtTime(vocalRemoverEnabled ? 0 : 1, ctx.currentTime);
       source.connect(dryGain);
       dryGain.connect(master);
 
-      // Branch B: Karaoke Vocal Reduction (Mid/Center cancellation L - R + Bass preservation < 180Hz)
+      // Mid-Side Karaoke Vocal Suppression branch (L - R + <185Hz bass crossover preservation)
       const karaokeGain = ctx.createGain();
       karaokeGain.gain.setValueAtTime(vocalRemoverEnabled ? 1.35 : 0, ctx.currentTime);
 
@@ -292,7 +269,6 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
       invertR.gain.setValueAtTime(-1, ctx.currentTime);
       const sideSum = ctx.createGain();
 
-      // Low-pass bass keep so kick & bassline stay strong
       const bassLP = ctx.createBiquadFilter();
       bassLP.type = 'lowpass';
       bassLP.frequency.setValueAtTime(185, ctx.currentTime);
@@ -317,41 +293,25 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
       uploadMasterGainRef.current = master;
       uploadSourceConnectedRef.current = true;
     } catch {
-      // Fallback: native HTML audio playback without Web Audio node attachment
+      // Fallback gracefully to direct HTMLAudioElement playback
     }
   };
 
   const buildPieceMetadata = (): PracticeText => {
-    if (mode === 'upload') {
-      const cleanLines = customLyricsText.trim() || customSongTitle;
-      return {
-        id: `karaoke-upload-${Date.now()}`,
-        title: customSongTitle.trim() || uploadedFileName || 'اجرای کارائوکه دلخواه',
-        category: 'singing',
-        sectionGroup: 'singing',
-        farsiCategory: 'کارائوکه با آهنگ دلخواه',
-        text: cleanLines,
-        author: 'اجرای کاربر',
-        difficulty: 'medium',
-        farsiDifficulty: 'اجرای کارائوکه',
-        suggestedTempo: 'هم‌خوانی با موسیقی',
-        radioEligible: customLyricsText.trim().length >= 25,
-        isCustom: true,
-      };
-    }
-
+    const cleanLyrics = parsedLines.map((l) => l.text).join('\n').trim();
     return {
-      id: activeTrack.id,
-      title: activeTrack.title,
-      category: activeTrack.styleGroup === 'epic' ? 'voiceover' : 'singing',
-      sectionGroup: activeTrack.styleGroup === 'epic' ? 'epic' : 'singing',
-      farsiCategory: activeTrack.farsiStyle,
-      text: activeTrack.lyrics.map((l) => l.text).join('\n'),
-      author: activeTrack.author,
+      id: `karaoke-upload-${Date.now()}`,
+      title: customSongTitle.trim() || uploadedFileName || 'اجرای کارائوکه با آهنگ کاربر',
+      category: 'singing',
+      sectionGroup: 'singing',
+      farsiCategory: 'کارائوکه با آهنگ دلخواه',
+      text: cleanLyrics || customSongTitle,
+      author: 'اجرای کاربر',
       difficulty: 'medium',
-      farsiDifficulty: activeTrack.difficultyLabel,
-      suggestedTempo: activeTrack.inspiredBy,
-      radioEligible: activeTrack.radioEligible,
+      farsiDifficulty: 'اجرای کارائوکه',
+      suggestedTempo: 'هم‌خوانی با فایل بارگذاری‌شده کاربر',
+      radioEligible: cleanLyrics.length >= 25 && responsibilityAccepted,
+      isCustom: true,
     };
   };
 
@@ -360,8 +320,6 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
       clearInterval(countdownTimerRef.current);
       countdownTimerRef.current = null;
     }
-    synthRef.current?.stop();
-
     if (uploadAudioRef.current && !uploadAudioRef.current.paused) {
       uploadAudioRef.current.pause();
     }
@@ -377,52 +335,42 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
     setIsRecording(false);
   };
 
-  const selectTrack = (track: KaraokeTrack) => {
-    if (isPlaying) return;
-    setActiveTrack(track);
-    setBpm(track.bpm);
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (isPlaying) stopAll();
+
+    const nextUrl = URL.createObjectURL(file);
+    setUploadedUrl(nextUrl);
+    setUploadedFileName(file.name);
+    const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
+    setCustomSongTitle(cleanName || 'آهنگ دلخواه من');
+    setUploadTime({ current: 0, duration: 0 });
     setCurrentLineIdx(0);
-    setBarProgress({
-      barIndex: 0,
-      beatInBar: 0,
-      beatsPerBar: track.meter === '4/4' ? 4 : 3,
-      totalBars: track.lyrics.reduce((s, l) => s + l.bars, 0) || 8,
-    });
+    setMicError(null);
   };
 
-  const stepTrack = (dir: 'prev' | 'next' | 'random') => {
-    if (isPlaying || filteredTracks.length === 0) return;
-    const idx = filteredTracks.findIndex((t) => t.id === activeTrack.id);
-    let nextIdx = 0;
-    if (dir === 'next') {
-      nextIdx = idx >= 0 ? (idx + 1) % filteredTracks.length : 0;
-    } else if (dir === 'prev') {
-      nextIdx = idx >= 0 ? (idx - 1 + filteredTracks.length) % filteredTracks.length : 0;
-    } else if (filteredTracks.length > 1) {
-      do {
-        nextIdx = Math.floor(Math.random() * filteredTracks.length);
-      } while (nextIdx === idx);
-    }
-    selectTrack(filteredTracks[nextIdx]);
-  };
-
-  const handleStyleFilter = (nextStyle: 'all' | KaraokeStyleGroup) => {
-    if (isPlaying) return;
-    setStyleFilter(nextStyle);
-    const nextList = KARAOKE_CATALOG.filter((t) => {
-      const matchesStyle = nextStyle === 'all' || t.styleGroup === nextStyle;
-      const q = searchQuery.trim();
-      const matchesSearch = !q || t.title.includes(q) || t.author.includes(q);
-      return matchesStyle && matchesSearch;
-    });
-    if (nextList.length > 0 && !nextList.some((t) => t.id === activeTrack.id)) {
-      selectTrack(nextList[0]);
+  const handleLrcUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      if (text.trim()) {
+        setCustomLyricsText(text);
+        setCurrentLineIdx(0);
+      }
+    } catch {
+      setMicError('خواندن فایل متن با خطا مواجه شد.');
     }
   };
 
   const handleStartKaraoke = async () => {
-    if (mode === 'upload' && !uploadedUrl) {
-      setMicError('ابتدا فایل آهنگ دلخواه خودتان (MP3 یا WAV) را انتخاب کنید.');
+    if (!uploadedUrl) {
+      setMicError('لطفاً ابتدا یک فایل صوتی (MP3, WAV, M4A, OGG) از دستگاه خود انتخاب کنید.');
+      return;
+    }
+    if (withMicRecording && !responsibilityAccepted) {
+      setMicError('لطفاً پیش از ضبط هم‌زمان، تاییدیه استفاده از هدفون و مسئولیت محتوا را فعال کنید.');
       return;
     }
 
@@ -431,7 +379,7 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
 
     if (withMicRecording) {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setMicError('مرورگر امکان ضبط هم‌زمان ندارد؛ موسیقی کارائوکه بدون ضبط پخش می‌شود.');
+        setMicError('مرورگر امکان ضبط هم‌زمان ندارد؛ فایل صوتی بدون ضبط پخش می‌شود.');
       } else {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -461,7 +409,7 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
             stopMicStreamOnly();
 
             if (peak < 8) {
-              setMicError('صدایی از میکروفون دریافت نشد. لطفاً میکروفون را بررسی کرده و هنگام پخش کارائوکه بخوانید.');
+              setMicError('صدایی از میکروفون دریافت نشد. لطفاً میکروفون را بررسی کرده و هنگام پخش بخوانید.');
               return;
             }
 
@@ -489,7 +437,6 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
 
     setIsPlaying(true);
     setCountdown(3);
-    setCurrentLineIdx(0);
 
     let count = 3;
     countdownTimerRef.current = setInterval(() => {
@@ -499,60 +446,23 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
         countdownTimerRef.current = null;
         setCountdown(null);
 
-        if (mode === 'library') {
-          synthRef.current?.destroy();
-          const band = new KaraokeBandSynth(activeTrack, {
-            bpm,
-            transpose,
-            guideMelodyEnabled,
-            musicVolume,
-            onStepUpdate: (info) => {
-              setBarProgress(info);
-              setCurrentLineIdx(computeActiveLyricLine(activeTrack, info.barIndex));
-            },
-          });
-          synthRef.current = band;
-          band.start();
-        } else if (uploadAudioRef.current) {
+        if (uploadAudioRef.current) {
           setupUploadVocalRemoverGraph();
           uploadAudioRef.current.currentTime = uploadTime.current || 0;
           uploadAudioRef.current.play().catch(() => {
-            setMicError('امکان پخش فایل صوتی انتخاب‌شده وجود نداشت؛ فرمت MP3 یا WAV استاندارد را امتحان کنید.');
+            setMicError('امکان پخش این فایل صوتی وجود نداشت؛ فرمت MP3 یا WAV استاندارد را امتحان کنید.');
           });
         }
       } else {
         setCountdown(count);
       }
-    }, 780);
+    }, 750);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (isPlaying) stopAll();
-
-    const nextUrl = URL.createObjectURL(file);
-    setUploadedUrl(nextUrl);
-    setUploadedFileName(file.name);
-    const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
-    setCustomSongTitle(cleanName || 'آهنگ دلخواه من');
-    setUploadTime({ current: 0, duration: 0 });
-    setCurrentLineIdx(0);
-    setMicError(null);
-  };
-
-  // Compute lyric array for active mode
-  const activeLines: string[] =
-    mode === 'library'
-      ? activeTrack.lyrics.map((l) => l.text)
-      : customLyricsText
-          .split('\n')
-          .map((l) => l.trim())
-          .filter(Boolean);
-
-  const safeLineIdx = Math.min(currentLineIdx, Math.max(0, activeLines.length - 1));
-  const currentLine = activeLines[safeLineIdx] ?? '';
-  const nextLine = activeLines[safeLineIdx + 1] ?? (activeLines.length > 1 ? activeLines[0] : '');
+  const safeLineIdx = Math.min(currentLineIdx, Math.max(0, parsedLines.length - 1));
+  const currentLine = parsedLines[safeLineIdx]?.text ?? '';
+  const nextLine =
+    parsedLines[safeLineIdx + 1]?.text ?? (parsedLines.length > 1 ? parsedLines[0]?.text : '');
 
   const formatSeconds = (sec: number) => {
     if (!Number.isFinite(sec) || sec <= 0) return '00:00';
@@ -563,409 +473,218 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
 
   return (
     <div id="karaoke-studio-workspace" className="space-y-6">
-      {/* Top Mode Selector Bar */}
-      <div className="bg-[#18161E] border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="text-right">
-          <div className="flex items-center gap-2 text-[#C884FF] text-xs font-bold">
+      {/* Top Privacy & Responsibility Banner */}
+      <div className="bg-[#18161E] border border-emerald-500/25 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="text-right space-y-1">
+          <div className="flex items-center gap-2 text-emerald-400 text-xs font-bold">
             <Music2 className="w-4 h-4" />
-            <span>استودیوی کارائوکه حرفه‌ای نوا</span>
+            <span>استودیوی کارائوکه با آهنگ دلخواه شما</span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
-            با ارکستر چندلایه (درام، بیس، آکورد و ملودی راهنما) هم‌خوانی کنید یا آهنگ دلخواه خودتان را آپلود کنید.
+          <p className="text-xs text-slate-300 leading-relaxed">
+            فایل صوتی خودتان را در مرورگر بارگذاری کنید، صدای خواننده را کاهش دهید و هم‌زمان با متن شعر روی آن بخوانید.
           </p>
         </div>
 
-        <div className="flex bg-[#0F0D13] p-1 rounded-full border border-white/10 w-fit shrink-0 text-xs font-bold gap-1">
-          <button
-            type="button"
-            disabled={isPlaying}
-            onClick={() => setMode('library')}
-            className={`px-4 py-2 rounded-full transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50 ${
-              mode === 'library' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>مخزن ۲۴ قطعه (۵ سبک)</span>
-          </button>
-          <button
-            type="button"
-            disabled={isPlaying}
-            onClick={() => setMode('upload')}
-            className={`px-4 py-2 rounded-full transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50 ${
-              mode === 'upload' ? 'bg-emerald-600 text-white' : 'text-emerald-300 hover:text-white'
-            }`}
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>آپلود آهنگ دلخواه من</span>
-          </button>
+        <div className="bg-[#0F0D13] border border-white/10 rounded-xl px-3.5 py-2.5 flex items-center gap-2 text-[11px] text-slate-300 shrink-0">
+          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>پردازش ۱۰۰٪ در مرورگر شما · مسئولیت قانونی فایل بر عهده کاربر است</span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* LEFT COLUMN: Catalog Browser OR Custom Upload Panel */}
-        <div className="lg:col-span-5 bg-[#18161E] border border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5 relative overflow-hidden">
+        {/* LEFT COLUMN: Audio & Lyrics Upload Controls */}
+        <div className="lg:col-span-5 bg-[#18161E] border border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-4 relative overflow-hidden">
           <SectionWatermark variant="radio" />
 
-          {mode === 'library' ? (
-            <div className="relative z-10 space-y-4 text-right">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-white">انتخاب از ۲۴ قطعه در ۵ سبک</h3>
-                <span className="text-[11px] text-[#C884FF] tabular-nums">
-                  {activeTrackIdx >= 0 ? `${activeTrackIdx + 1} از ${filteredTracks.length}` : `${filteredTracks.length} اثر`}
-                </span>
-              </div>
-
-              {/* Search Input */}
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="جستجو بر اساس نام قطعه، سبک یا شاعر..."
-                  className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl pr-9 pl-3 py-2 text-xs text-white placeholder-slate-500 outline-none"
-                />
-              </div>
-
-              {/* 5 Style Filter Tabs */}
-              <div className="flex flex-wrap gap-1.5">
-                {(['all', 'nostalgia', 'folk', 'traditional', 'modern', 'epic'] as const).map((style) => (
-                  <button
-                    key={style}
-                    type="button"
-                    disabled={isPlaying}
-                    onClick={() => handleStyleFilter(style)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer disabled:opacity-50 ${
-                      styleFilter === style
-                        ? 'bg-[#A238FF] text-white'
-                        : 'bg-[#0F0D13] border border-white/10 text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    {KARAOKE_STYLE_LABELS[style]}
-                  </button>
-                ))}
-              </div>
-
-              {/* Next / Prev / Shuffle Quick Switcher */}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={isPlaying || filteredTracks.length <= 1}
-                  onClick={() => stepTrack('prev')}
-                  className="flex-1 py-2 px-3 rounded-xl bg-[#0F0D13] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-slate-200 flex items-center justify-center gap-1 transition cursor-pointer disabled:opacity-40"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                  <span>قطعه قبلی</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isPlaying || filteredTracks.length <= 1}
-                  onClick={() => stepTrack('next')}
-                  className="flex-1 py-2 px-3 rounded-xl bg-[#A238FF]/20 hover:bg-[#A238FF]/30 border border-[#A238FF]/40 text-[11px] font-bold text-[#C884FF] flex items-center justify-center gap-1 transition cursor-pointer disabled:opacity-40"
-                >
-                  <span>آهنگ بعدی</span>
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={isPlaying || filteredTracks.length <= 1}
-                  onClick={() => stepTrack('random')}
-                  className="py-2 px-3 rounded-xl bg-[#0F0D13] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-slate-300 flex items-center justify-center transition cursor-pointer disabled:opacity-40"
-                  title="انتخاب تصادفی"
-                >
-                  <Shuffle className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* Scrollable Track List */}
-              <div className="max-h-[360px] overflow-y-auto space-y-2 pl-1 scrollbar-thin">
-                {filteredTracks.length === 0 ? (
-                  <p className="text-xs text-slate-400 text-center py-6">اثری با این جستجو یافت نشد.</p>
-                ) : (
-                  filteredTracks.map((track) => {
-                    const isSelected = activeTrack.id === track.id;
-                    return (
-                      <button
-                        key={track.id}
-                        type="button"
-                        disabled={isPlaying}
-                        onClick={() => selectTrack(track)}
-                        className={`w-full text-right p-3.5 rounded-xl border transition cursor-pointer disabled:cursor-not-allowed ${
-                          isSelected
-                            ? 'bg-[#A238FF]/15 border-[#A238FF]'
-                            : 'bg-[#0F0D13] border-white/10 hover:border-white/25'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-white">{track.title}</span>
-                          <span className="text-[10px] font-mono text-[#C884FF] shrink-0">
-                            {track.meter} · {track.bpm} BPM
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-400 mt-1 flex items-center justify-between gap-2">
-                          <span className="truncate">{track.inspiredBy}</span>
-                          <span className="text-[10px] text-slate-300 shrink-0">{track.farsiStyle}</span>
-                        </div>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
+          <div className="relative z-10 space-y-4 text-right">
+            <div className="border-b border-white/10 pb-3">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <FileAudio className="w-4 h-4 text-emerald-400" />
+                <span>۱. انتخاب فایل آهنگ و متن شعر</span>
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-1">
+                هیچ فایل آهنگی روی سرور سایت آپلود یا نگهداری نمی‌شود.
+              </p>
             </div>
-          ) : (
-            /* UPLOAD CUSTOM SONG MODE */
-            <div className="relative z-10 space-y-4 text-right">
-              <div className="border-b border-white/10 pb-3">
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <FileAudio className="w-4 h-4 text-emerald-400" />
-                  <span>بارگذاری آهنگ دلخواه شما (در مرورگر)</span>
-                </h3>
-                <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-                  آهنگ MP3 یا WAV خود را انتخاب کنید؛ فایل روی سرور ذخیره نمی‌شود و بلافاصله با کنترل حذف صدای خواننده و متن شعر آماده هم‌خوانی است.
-                </p>
+
+            {/* Audio File Picker */}
+            <label className="block border-2 border-dashed border-emerald-500/40 hover:border-emerald-400 bg-[#0F0D13] rounded-2xl p-5 text-center cursor-pointer transition">
+              <input type="file" accept="audio/*" onChange={handleFileUpload} className="hidden" />
+              <Upload className="w-7 h-7 text-emerald-400 mx-auto mb-2" />
+              <div className="text-xs font-bold text-white">
+                {uploadedFileName
+                  ? `آهنگ انتخاب‌شده: ${uploadedFileName}`
+                  : 'انتخاب فایل آهنگ از دستگاه (MP3, WAV, M4A, OGG)'}
               </div>
+              <span className="text-[11px] text-slate-400 mt-1 block">
+                پشتیبانی هم از فایل بیکلام و هم از آهنگ اصلی خواننده‌دار
+              </span>
+            </label>
 
-              <label className="block border-2 border-dashed border-emerald-500/40 hover:border-emerald-400 bg-[#0F0D13] rounded-2xl p-5 text-center cursor-pointer transition">
-                <input
-                  type="file"
-                  accept="audio/*"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
-                <Upload className="w-7 h-7 text-emerald-400 mx-auto mb-2" />
-                <div className="text-xs font-bold text-white">
-                  {uploadedFileName ? `فایل انتخاب‌شده: ${uploadedFileName}` : 'انتخاب فایل صوتی (MP3, WAV, M4A, OGG)'}
-                </div>
-                <span className="text-[11px] text-slate-400 mt-1 block">
-                  هم فایل بیکلام و هم آهنگ اصلی خواننده‌دار پشتیبانی می‌شود
-                </span>
-              </label>
+            {uploadedUrl && (
+              <audio
+                ref={uploadAudioRef}
+                src={uploadedUrl}
+                onLoadedMetadata={(e) => {
+                  const dur = e.currentTarget.duration;
+                  setUploadTime({ current: 0, duration: Number.isFinite(dur) ? dur : 0 });
+                }}
+                onTimeUpdate={(e) => {
+                  const cur = e.currentTarget.currentTime;
+                  const dur = e.currentTarget.duration || 0;
+                  setUploadTime({ current: cur, duration: dur });
 
-              {uploadedUrl && (
-                <audio
-                  ref={uploadAudioRef}
-                  src={uploadedUrl}
-                  onLoadedMetadata={(e) => {
-                    const dur = e.currentTarget.duration;
-                    setUploadTime({ current: 0, duration: Number.isFinite(dur) ? dur : 0 });
-                  }}
-                  onTimeUpdate={(e) => {
-                    const cur = e.currentTarget.currentTime;
-                    const dur = e.currentTarget.duration || 0;
-                    setUploadTime({ current: cur, duration: dur });
-                    if (dur > 0 && activeLines.length > 0) {
+                  if (parsedLines.length > 0) {
+                    if (hasLrcTimestamps) {
+                      let matched = 0;
+                      for (let i = 0; i < parsedLines.length; i++) {
+                        const ts = parsedLines[i].timeSec;
+                        if (ts !== null && cur >= ts) {
+                          matched = i;
+                        }
+                      }
+                      setCurrentLineIdx(matched);
+                    } else if (dur > 0) {
                       const autoIdx = Math.min(
-                        activeLines.length - 1,
-                        Math.floor((cur / dur) * activeLines.length)
+                        parsedLines.length - 1,
+                        Math.floor((cur / dur) * parsedLines.length)
                       );
                       setCurrentLineIdx(autoIdx);
                     }
-                  }}
-                  onEnded={() => {
-                    if (isPlaying) stopAll();
-                  }}
-                  className="hidden"
-                />
-              )}
+                  }
+                }}
+                onEnded={() => {
+                  if (isPlaying) stopAll();
+                }}
+                className="hidden"
+              />
+            )}
 
-              <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1">عنوان اثر / ترانه</label>
-                <input
-                  type="text"
-                  value={customSongTitle}
-                  onChange={(e) => setCustomSongTitle(e.target.value)}
-                  className="w-full bg-[#0F0D13] border border-white/15 focus:border-emerald-500 rounded-xl px-3.5 py-2 text-xs text-white outline-none"
-                />
-              </div>
-
-              {/* Vocal Remover Toggle */}
-              <div className="bg-[#0F0D13] border border-emerald-500/30 rounded-xl p-3.5 flex items-center justify-between gap-3">
-                <div className="text-right">
-                  <div className="text-xs font-bold text-white">کاهش صدای خواننده (حالت کارائوکه)</div>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    فیلتر استریو برای کم‌کردن صدای خواننده وسط میکس و حفظ بیس آهنگ
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setVocalRemoverEnabled((prev) => !prev)}
-                  className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold transition cursor-pointer shrink-0 ${
-                    vocalRemoverEnabled
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-[#18161E] border border-white/15 text-slate-400'
-                  }`}
-                >
-                  {vocalRemoverEnabled ? 'روشن' : 'خاموش'}
-                </button>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1">
-                  شعر یا متن برای نمایش هم‌زمان در پایین صحنه:
-                </label>
-                <textarea
-                  value={customLyricsText}
-                  onChange={(e) => setCustomLyricsText(e.target.value)}
-                  rows={5}
-                  placeholder="هر خط یا بیت را در یک سطر بنویسید..."
-                  className="w-full bg-[#0F0D13] border border-white/15 focus:border-emerald-500 rounded-xl p-3 text-xs leading-relaxed text-white placeholder-slate-500 outline-none resize-y"
-                />
-              </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-300 block mb-1">عنوان قطعه / آهنگ</label>
+              <input
+                type="text"
+                value={customSongTitle}
+                onChange={(e) => setCustomSongTitle(e.target.value)}
+                className="w-full bg-[#0F0D13] border border-white/15 focus:border-emerald-500 rounded-xl px-3.5 py-2 text-xs text-white outline-none"
+              />
             </div>
-          )}
+
+            {/* Vocal Remover Toggle */}
+            <div className="bg-[#0F0D13] border border-emerald-500/30 rounded-xl p-3.5 flex items-center justify-between gap-3">
+              <div className="text-right">
+                <div className="text-xs font-bold text-white">کاهش صدای خواننده (حالت کارائوکه)</div>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  فیلتر حذف نسبی صدای خواننده با حفظ بیس و ریتم آهنگ
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVocalRemoverEnabled((prev) => !prev)}
+                className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold transition cursor-pointer shrink-0 ${
+                  vocalRemoverEnabled
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-[#18161E] border border-white/15 text-slate-400'
+                }`}
+              >
+                {vocalRemoverEnabled ? 'روشن' : 'خاموش'}
+              </button>
+            </div>
+
+            {/* Lyrics Input + LRC Upload */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-slate-300">
+                  ۲. متن شعر یا فایل زمان‌بندی‌شده (.lrc / .txt):
+                </label>
+                <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0F0D13] hover:bg-white/5 border border-white/15 text-[11px] text-[#C884FF] font-semibold cursor-pointer transition">
+                  <FileText className="w-3 h-3" />
+                  <span>بارگذاری فایل LRC</span>
+                  <input type="file" accept=".lrc,.txt" onChange={handleLrcUpload} className="hidden" />
+                </label>
+              </div>
+              <textarea
+                value={customLyricsText}
+                onChange={(e) => setCustomLyricsText(e.target.value)}
+                rows={6}
+                placeholder="هر مصرع یا سطر را در یک خط بنویسید (فرمت [00:15.00] متن هم پشتیبانی می‌شود)..."
+                className="w-full bg-[#0F0D13] border border-white/15 focus:border-emerald-500 rounded-xl p-3 text-xs leading-relaxed text-white placeholder-slate-500 outline-none resize-y"
+              />
+              {hasLrcTimestamps && (
+                <p className="text-[11px] text-emerald-400">
+                  زمان‌بندی دقیق LRC شناسایی شد؛ خطوط شعر سر ثانیه دقیق روشن می‌شوند.
+                </p>
+              )}
+            </div>
+          </div>
         </div>
 
-        {/* RIGHT COLUMN: Studio Controls Top + Lyrics Teleprompter Bottom */}
-        <div className="lg:col-span-7 bg-[#18161E] border border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col justify-between min-h-[580px] relative overflow-hidden space-y-5">
+        {/* RIGHT COLUMN: Player Controls Top + Synced Lyrics Bottom */}
+        <div className="lg:col-span-7 bg-[#18161E] border border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col justify-between min-h-[560px] relative overflow-hidden space-y-5">
           <SectionWatermark variant="mic" />
 
-          {/* TOP: Active Track & Studio Mixer Controls */}
+          {/* TOP: Player & Mix Controls */}
           <div className="relative z-10 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
               <div className="text-right">
-                <h4 className="text-base font-extrabold text-white">
-                  {mode === 'library' ? activeTrack.title : customSongTitle}
-                </h4>
+                <h4 className="text-base font-extrabold text-white">{customSongTitle}</h4>
                 <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
-                  <span>{mode === 'library' ? activeTrack.author : uploadedFileName || 'فایل آماده نیست'}</span>
+                  <span>{uploadedFileName || 'هنوز فایلی انتخاب نشده است'}</span>
                   <span aria-hidden="true">·</span>
-                  <span className="text-[#C884FF]">
-                    {mode === 'library' ? activeTrack.difficultyLabel : 'آپلود اختصاصی'}
+                  <span className="text-emerald-400">
+                    {vocalRemoverEnabled ? 'حذف صدای خواننده فعال' : 'پخش عادی استریو'}
                   </span>
                 </div>
               </div>
 
-              {/* Beat Indicator */}
-              <div className="flex items-center gap-1.5 bg-[#0F0D13] border border-white/10 rounded-full px-3 py-1.5">
-                {Array.from({ length: barProgress.beatsPerBar }).map((_, dot) => {
-                  const activeBeat = isPlaying && countdown === null && barProgress.beatInBar === dot;
-                  return (
-                    <span
-                      key={dot}
-                      className={`w-2 h-2 rounded-full transition-transform ${
-                        activeBeat ? 'bg-[#A238FF] scale-125' : 'bg-white/15'
-                      }`}
-                    />
-                  );
-                })}
-                <span className="text-[11px] font-mono text-slate-300 mr-1 tabular-nums">
-                  {mode === 'library'
-                    ? isPlaying
-                      ? countdown
-                        ? `شروع ${countdown}...`
-                        : `میزان ${barProgress.barIndex + 1}`
-                      : `${activeTrack.meter}`
-                    : `${formatSeconds(uploadTime.current)} / ${formatSeconds(uploadTime.duration)}`}
-                </span>
+              <div className="bg-[#0F0D13] border border-white/10 rounded-full px-3.5 py-1.5 text-xs font-mono text-[#C884FF] tabular-nums">
+                {formatSeconds(uploadTime.current)} / {formatSeconds(uploadTime.duration)}
               </div>
             </div>
 
-            {/* Mixer / Band Parameter Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 bg-[#0F0D13] border border-white/10 rounded-xl p-3.5">
-              {mode === 'library' ? (
-                <>
-                  {/* Tempo */}
-                  <div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-300 mb-1">
-                      <span>سرعت ریتم</span>
-                      <span className="font-mono text-[#C884FF] tabular-nums">{bpm} BPM</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={56}
-                      max={124}
-                      value={bpm}
-                      onChange={(e) => setBpm(Number(e.target.value))}
-                      className="w-full accent-[#A238FF] cursor-pointer"
-                    />
-                  </div>
+            {/* Seek, Speed & Volume Controls */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#0F0D13] border border-white/10 rounded-xl p-3.5">
+              <div>
+                <div className="flex items-center justify-between text-[11px] text-slate-300 mb-1">
+                  <span>نوار زمان آهنگ</span>
+                  <span className="font-mono text-slate-400 tabular-nums">
+                    {formatSeconds(uploadTime.current)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(1, uploadTime.duration)}
+                  step={0.5}
+                  value={uploadTime.current}
+                  disabled={!uploadedUrl}
+                  onChange={(e) => {
+                    const t = Number(e.target.value);
+                    if (uploadAudioRef.current) {
+                      uploadAudioRef.current.currentTime = t;
+                    }
+                    setUploadTime((prev) => ({ ...prev, current: t }));
+                  }}
+                  className="w-full accent-emerald-500 cursor-pointer disabled:opacity-40"
+                />
+              </div>
 
-                  {/* Transpose Pitch */}
-                  <div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-300 mb-1">
-                      <span className="flex items-center gap-1">
-                        <Sliders className="w-3 h-3" />
-                        <span>کوک و گام صدا</span>
-                      </span>
-                      <span className="font-mono text-[#C884FF] tabular-nums">
-                        {transpose > 0 ? `+${transpose}` : transpose}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setTranspose((t) => Math.max(-4, t - 1))}
-                        className="p-1.5 rounded-lg bg-[#18161E] border border-white/10 hover:bg-white/10 text-slate-200 cursor-pointer"
-                        title="بم‌تر کردن گام"
-                      >
-                        <Minus className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTranspose(0)}
-                        className="text-[10px] text-slate-400 hover:text-white cursor-pointer"
-                      >
-                        کوک اصلی
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTranspose((t) => Math.min(4, t + 1))}
-                        className="p-1.5 rounded-lg bg-[#18161E] border border-white/10 hover:bg-white/10 text-slate-200 cursor-pointer"
-                        title="زیرتر کردن گام"
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
-                  {/* Playback Speed for Uploaded Track */}
-                  <div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-300 mb-1">
-                      <span>سرعت پخش آهنگ</span>
-                      <span className="font-mono text-emerald-400 tabular-nums">{playbackRate.toFixed(2)}x</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0.8}
-                      max={1.2}
-                      step={0.05}
-                      value={playbackRate}
-                      onChange={(e) => setPlaybackRate(Number(e.target.value))}
-                      className="w-full accent-emerald-500 cursor-pointer"
-                    />
-                  </div>
+              <div>
+                <div className="flex items-center justify-between text-[11px] text-slate-300 mb-1">
+                  <span>سرعت پخش</span>
+                  <span className="font-mono text-emerald-400 tabular-nums">{playbackRate.toFixed(2)}x</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.8}
+                  max={1.2}
+                  step={0.05}
+                  value={playbackRate}
+                  onChange={(e) => setPlaybackRate(Number(e.target.value))}
+                  className="w-full accent-emerald-500 cursor-pointer"
+                />
+              </div>
 
-                  {/* Audio Seek Bar */}
-                  <div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-300 mb-1">
-                      <span>موقعیت آهنگ</span>
-                      <span className="font-mono text-slate-400 tabular-nums">
-                        {formatSeconds(uploadTime.current)}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={Math.max(1, uploadTime.duration)}
-                      step={0.5}
-                      value={uploadTime.current}
-                      disabled={!uploadedUrl}
-                      onChange={(e) => {
-                        const t = Number(e.target.value);
-                        if (uploadAudioRef.current) {
-                          uploadAudioRef.current.currentTime = t;
-                        }
-                        setUploadTime((prev) => ({ ...prev, current: t }));
-                      }}
-                      className="w-full accent-emerald-500 cursor-pointer disabled:opacity-40"
-                    />
-                  </div>
-                </>
-              )}
-
-              {/* Music Volume */}
               <div>
                 <div className="flex items-center justify-between text-[11px] text-slate-300 mb-1">
                   <span className="flex items-center gap-1">
@@ -985,46 +704,67 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
               </div>
             </div>
 
-            {/* Guide Melody & Mic Toggles */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              {mode === 'library' && (
+            {/* Mic Recording Toggle & Responsibility Checkbox */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => setGuideMelodyEnabled((prev) => !prev)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 ${
-                    guideMelodyEnabled
-                      ? 'bg-[#A238FF]/15 border-[#A238FF]/50 text-[#C884FF]'
+                  disabled={isPlaying}
+                  onClick={() => setWithMicRecording((prev) => !prev)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50 ${
+                    withMicRecording
+                      ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
                       : 'bg-[#0F0D13] border-white/10 text-slate-400 hover:text-white'
                   }`}
                 >
-                  <Music2 className="w-3.5 h-3.5" />
-                  <span>ملودی راهنمای خواننده: {guideMelodyEnabled ? 'روشن' : 'خاموش'}</span>
+                  <Mic className="w-3.5 h-3.5" />
+                  <span>ضبط هم‌زمان صدا و دریافت امتیاز: {withMicRecording ? 'فعال' : 'فقط تمرین'}</span>
                 </button>
-              )}
+              </div>
 
-              <button
-                type="button"
-                disabled={isPlaying}
-                onClick={() => setWithMicRecording((prev) => !prev)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50 ${
-                  withMicRecording
-                    ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
-                    : 'bg-[#0F0D13] border-white/10 text-slate-400 hover:text-white'
-                }`}
-              >
-                <Mic className="w-3.5 h-3.5" />
-                <span>ضبط هم‌زمان و امتیاز (+۹۰ رادیو): {withMicRecording ? 'فعال' : 'فقط تمرین'}</span>
-              </button>
+              {withMicRecording && (
+                <label className="flex items-start gap-2.5 bg-[#0F0D13] border border-white/10 rounded-xl p-3 text-[11px] text-slate-300 leading-relaxed cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={responsibilityAccepted}
+                    onChange={(e) => setResponsibilityAccepted(e.target.checked)}
+                    className="mt-0.5 accent-emerald-500 cursor-pointer shrink-0"
+                  />
+                  <span>
+                    تایید می‌کنم با هدفون می‌خوانم تا موسیقی پس‌زمینه دارای کپی‌رایت وارد صدای ضبط‌شده نشود و مسئولیت حقوقی استفاده از فایل صوتی بارگذاری‌شده بر عهده من است.
+                  </span>
+                </label>
+              )}
             </div>
           </div>
 
-          {/* BOTTOM: Synchronized Karaoke Lyrics Screen */}
+          {/* BOTTOM: Synced Lyrics Teleprompter */}
           <div className="relative z-10 bg-[#0F0D13] border border-[#A238FF]/30 rounded-2xl p-5 sm:p-7 flex-1 flex flex-col justify-between space-y-4">
-            <div className="flex items-center justify-between text-[11px] text-slate-400 border-b border-white/10 pb-2.5">
-              <span>متن هم‌زمان شعر برای خواندن</span>
-              <span className="tabular-nums text-[#C884FF]">
-                سطر {safeLineIdx + 1} از {Math.max(1, activeLines.length)}
-              </span>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 border-b border-white/10 pb-2.5">
+              <span>متن شعر هم‌زمان (پایین پخش‌کننده)</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCurrentLineIdx((i) => Math.max(0, i - 1))}
+                  className="p-1 rounded-full bg-white/5 hover:bg-white/10 text-slate-300 cursor-pointer"
+                  title="سطر قبلی"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+                <span className="tabular-nums text-[#C884FF]">
+                  سطر {safeLineIdx + 1} از {Math.max(1, parsedLines.length)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCurrentLineIdx((i) => (parsedLines.length > 0 ? (i + 1) % parsedLines.length : 0))
+                  }
+                  className="p-1 rounded-full bg-white/5 hover:bg-white/10 text-slate-300 cursor-pointer"
+                  title="سطر بعدی"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
             {countdown !== null ? (
@@ -1037,11 +777,10 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
                 <span className="text-6xl font-black text-[#C884FF] font-mono tabular-nums block">
                   {countdown}
                 </span>
-                <span className="text-xs text-slate-300">نفس عمیق بکشید، موسیقی الان شروع می‌شود...</span>
+                <span className="text-xs text-slate-300">هدفون روی گوش، نفس عمیق... الان پخش می‌شود!</span>
               </motion.div>
             ) : (
               <div className="space-y-4 text-center py-2">
-                {/* Active Highlighted Verse */}
                 <motion.div
                   key={`${safeLineIdx}-${currentLine}`}
                   initial={{ opacity: 0.4, y: 6 }}
@@ -1053,18 +792,16 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
                   </p>
                 </motion.div>
 
-                {/* Next Line Preview */}
-                {nextLine && activeLines.length > 1 && (
+                {nextLine && parsedLines.length > 1 && (
                   <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
                     <span className="text-slate-500 ml-1.5">سطر بعدی:</span>
                     <span>{nextLine}</span>
                   </p>
                 )}
 
-                {/* Clickable Full Verses Strip */}
-                {activeLines.length > 0 && (
+                {parsedLines.length > 0 && (
                   <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2">
-                    {activeLines.map((line, i) => (
+                    {parsedLines.map((line, i) => (
                       <button
                         key={i}
                         type="button"
@@ -1074,7 +811,7 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
                             ? 'bg-[#A238FF] text-white font-bold'
                             : 'bg-white/5 text-slate-400 hover:text-white'
                         }`}
-                        title={line}
+                        title={line.text}
                       >
                         سطر {i + 1}
                       </button>
@@ -1084,16 +821,15 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
               </div>
             )}
 
-            {/* Playback & Recording CTA Row */}
             <div className="space-y-3 pt-2 border-t border-white/10">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-400">
                 <span className="flex items-center gap-1.5">
                   <Headphones className="w-3.5 h-3.5 text-[#C884FF] shrink-0" />
-                  <span>برای تفکیک دقیق صدا و موسیقی، خواندن با هدفون پیشنهاد می‌شود.</span>
+                  <span>با هدفون بخوانید تا فقط صدای زیبای شما ضبط شود.</span>
                 </span>
                 <span className="text-[#C884FF] font-semibold flex items-center gap-1 shrink-0">
                   <Radio className="w-3.5 h-3.5" />
-                  <span>امتیاز ۹۰+ = پخش در رادیو</span>
+                  <span>امتیاز ۹۰+ با شعر اصیل = رادیو نوا</span>
                 </span>
               </div>
 
@@ -1107,7 +843,7 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
               {recordedNotice && (
                 <div className="flex items-center gap-2 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-4 py-2.5">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>اجرای کارائوکه ضبط شد و در حال امتیازدهی توسط مربی هوشمند است...</span>
+                  <span>اجرای شما ضبط شد و در حال امتیازدهی توسط مربی هوشمند است...</span>
                 </div>
               )}
 
@@ -1116,13 +852,13 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
                   <button
                     type="button"
                     onClick={handleStartKaraoke}
-                    className="px-8 py-3.5 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition shadow-lg shadow-[#A238FF]/20 cursor-pointer"
+                    className="px-8 py-3.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition shadow-lg shadow-emerald-600/20 cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-white stroke-none" />
                     <span>
                       {withMicRecording
-                        ? 'شروع موسیقی کارائوکه و ضبط هم‌زمان'
-                        : 'شروع پخش موسیقی کارائوکه'}
+                        ? 'شروع پخش آهنگ و ضبط هم‌زمان'
+                        : 'شروع پخش آهنگ (تمرین)'}
                     </span>
                   </button>
                 ) : (
@@ -1132,7 +868,7 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
                     className="px-8 py-3.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer"
                   >
                     <Square className="w-4 h-4 fill-white stroke-none" />
-                    <span>{isRecording ? 'پایان اجرا و دریافت امتیاز' : 'توقف کارائوکه'}</span>
+                    <span>{isRecording ? 'پایان اجرا و دریافت امتیاز' : 'توقف پخش'}</span>
                   </button>
                 )}
 
@@ -1142,7 +878,7 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
                   className="px-4 py-3 rounded-full bg-[#18161E] hover:bg-white/5 border border-white/10 text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>شروع از سطر اول</span>
+                  <span>از سطر اول</span>
                 </button>
               </div>
             </div>

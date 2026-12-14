@@ -1,3 +1,5 @@
+import { TELEGRAM_CHANNEL_URL, TELEGRAM_SUPPORT_HANDLE } from '../config/community';
+
 export interface RadioCardPayload {
   id?: string;
   performerName: string;
@@ -69,6 +71,7 @@ export function buildShareMetadata(payload: RadioCardPayload) {
     `👤 اجرا: ${payload.performerName}`,
     `📜 قطعه: ${payload.title} (${payload.author})`,
     `⭐ امتیاز هوشمند صدا: ${payload.scoreOverall}%`,
+    `📢 کانال رسمی تلگرام نوا: ${TELEGRAM_CHANNEL_URL}`,
     `🎧 شنیدن آنلاین در رادیو نوا:`,
   ].join('\n');
 
@@ -213,9 +216,12 @@ export async function generateRadioGraphicCard(
 
   const { shareUrl, caption, telegramUrl } = buildShareMetadata(payload);
   ctx.direction = 'ltr';
+  ctx.fillStyle = '#C884FF';
+  ctx.font = '600 22px monospace';
+  ctx.fillText(`Telegram: ${TELEGRAM_SUPPORT_HANDLE} · t.me/+0MZoMlulyj8zZGM0`, centerX, 1265);
   ctx.fillStyle = '#94A3B8';
-  ctx.font = '500 22px monospace';
-  ctx.fillText(shareUrl.replace(/^https?:\/\//, ''), centerX, 1268);
+  ctx.font = '500 20px monospace';
+  ctx.fillText(shareUrl.replace(/^https?:\/\//, ''), centerX, 1296);
 
   const dataUrl = canvas.toDataURL('image/png');
   const blob = await new Promise<Blob>((resolve, reject) => {

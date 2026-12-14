@@ -122,7 +122,7 @@ export default function BrandShowcase({
                 className="border border-white/20 hover:border-white/40 text-white text-sm font-semibold px-6 py-3 rounded-full transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Music2 className="w-4 h-4 text-[#C884FF]" />
-                <span>کارائوکه بدون کپی‌رایت</span>
+                <span>کارائوکه با آهنگ دلخواه</span>
               </motion.button>
             </div>
 
@@ -310,7 +310,7 @@ export default function BrandShowcase({
           <div className="space-y-1">
             <div className="text-sm font-bold text-white">استودیوی کارائوکه</div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              موسیقی بیکلام اختصاصی بدون کپی‌رایت با نمایش هم‌زمان ابیات.
+              آپلود آهنگ دلخواه، کاهش صدای خواننده و نمایش هم‌زمان شعر یا فایل LRC.
             </p>
           </div>
         </motion.button>
