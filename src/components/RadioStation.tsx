@@ -302,14 +302,33 @@ export default function RadioStation() {
 
         {/* Tuner Display Card */}
         <div className="my-7 bg-[#0F0D13] border border-white/10 rounded-xl p-5 text-center space-y-4 relative overflow-hidden">
-          <div className="absolute inset-x-0 bottom-0 h-12 opacity-20 flex items-end justify-center gap-1.5 px-6 pointer-events-none">
+          <div className="absolute inset-x-0 bottom-0 h-12 opacity-25 flex items-end justify-center gap-1.5 px-6 pointer-events-none">
             {EQ_BAR_PATTERN.map((barHeight, i) => (
-              <div
+              <motion.div
                 key={i}
-                className="w-1 bg-[#A238FF] rounded-t transition-all duration-300"
-                style={{
-                  height: isPlaying ? `${barHeight}%` : '8px',
-                }}
+                animate={
+                  isPlaying
+                    ? {
+                        scaleY: [
+                          0.25,
+                          barHeight / 100,
+                          Math.max(0.25, (barHeight / 100) * 0.45),
+                          barHeight / 100,
+                        ],
+                      }
+                    : { scaleY: 0.18 }
+                }
+                transition={
+                  isPlaying
+                    ? {
+                        duration: 0.9 + (i % 4) * 0.2,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                        delay: i * 0.05,
+                      }
+                    : { duration: 0.25 }
+                }
+                className="w-1 h-full bg-[#A238FF] rounded-t origin-bottom"
               />
             ))}
           </div>

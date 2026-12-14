@@ -8,13 +8,32 @@ import VoiceCoachChat from './components/VoiceCoachChat';
 import WeeklyChallenge from './components/WeeklyChallenge';
 import VocalTherapyGym from './components/VocalTherapyGym';
 import RadioStation from './components/RadioStation';
-import BrandShowcase from './components/BrandShowcase';
+import BrandShowcase, { UserPracticeStats } from './components/BrandShowcase';
 import SponsorSpace from './components/SponsorSpace';
 import NavaLogo from './components/NavaLogo';
+import PWAInstallButton from './components/PWAInstallButton';
+import OfflineIndicator from './components/OfflineIndicator';
 import { PracticeText, AnalysisResult } from './types';
 import { CORNER_WEEP_EXERCISES } from './data';
 
 type StudioTab = 'practice' | 'coach' | 'challenge' | 'breath' | 'radio';
+
+const STATS_STORAGE_KEY = 'nava_user_stats';
+
+function loadUserStats(): UserPracticeStats {
+  try {
+    const raw = localStorage.getItem(STATS_STORAGE_KEY);
+    if (!raw) return { count: 0, bestScore: 0, lastScore: 0 };
+    const parsed = JSON.parse(raw) as Partial<UserPracticeStats>;
+    return {
+      count: typeof parsed.count === 'number' ? parsed.count : 0,
+      bestScore: typeof parsed.bestScore === 'number' ? parsed.bestScore : 0,
+      lastScore: typeof parsed.lastScore === 'number' ? parsed.lastScore : 0,
+    };
+  } catch {
+    return { count: 0, bestScore: 0, lastScore: 0 };
+  }
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<StudioTab>('practice');
@@ -22,6 +41,7 @@ export default function App() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [userStats, setUserStats] = useState<UserPracticeStats>(loadUserStats);
 
   const handleRecordingComplete = async (_audioBlob: Blob, base64Audio: string, mimeType: string) => {
     setIsAnalyzing(true);
@@ -55,6 +75,21 @@ export default function App() {
 
       const result = (await response.json()) as AnalysisResult;
       setAnalysis(result);
+      if (typeof result.score_overall === 'number') {
+        setUserStats((prev) => {
+          const next: UserPracticeStats = {
+            count: prev.count + 1,
+            bestScore: Math.max(prev.bestScore, result.score_overall),
+            lastScore: result.score_overall,
+          };
+          try {
+            localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // Ignore storage quota issues
+          }
+          return next;
+        });
+      }
     } catch (err: unknown) {
       console.error('Analysis transmission error', err);
       const message = err instanceof Error ? err.message : 'خطا در برقراری ارتباط با سرور هوش مصنوعی.';
@@ -138,8 +173,9 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: Single Primary Free CTA */}
-          <div className="flex items-center shrink-0">
+          {/* Zone 3: Primary Free CTA + In-App PWA Install */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={() => navigateToStudio('practice')}
@@ -158,71 +194,45 @@ export default function App() {
         <BrandShowcase
           onStartPractice={() => navigateToStudio('practice')}
           onNavigateTab={navigateToStudio}
+          stats={userStats}
         />
 
-        {/* RESPONSIVE TAB WORKSPACE SELECTOR (5 FREE MODULES) */}
+        {/* RESPONSIVE TAB WORKSPACE SELECTOR (5 FREE MODULES WITH SMOOTH SLIDING PILL) */}
         <div id="studio-workspace" className="scroll-mt-20 flex items-center justify-start md:justify-center border-b border-white/10 pb-4 overflow-x-auto scrollbar-thin">
           <div className="bg-[#18161E] border border-white/10 p-1.5 rounded-full flex items-center gap-1 text-xs font-semibold shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveTab('practice')}
-              className={`px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'practice'
-                  ? 'bg-[#A238FF] text-white'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <BookOpen className="w-4 h-4" />
-              <span>ضبط و سنجش</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('coach')}
-              className={`px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'coach'
-                  ? 'bg-[#A238FF] text-white'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <MessageSquare className="w-4 h-4" />
-              <span>مربی هوشمند</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('breath')}
-              className={`px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'breath'
-                  ? 'bg-[#A238FF] text-white'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Wind className="w-4 h-4 text-emerald-400" />
-              <span>تنفس بصری</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('radio')}
-              className={`px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'radio'
-                  ? 'bg-[#A238FF] text-white'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Radio className="w-4 h-4 text-rose-400" />
-              <span>رادیو نوا</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('challenge')}
-              className={`px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'challenge'
-                  ? 'bg-[#A238FF] text-white'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Trophy className="w-4 h-4 text-amber-400" />
-              <span>چالش هفتگی</span>
-            </button>
+            {(
+              [
+                { id: 'practice', label: 'ضبط و سنجش', icon: <BookOpen className="w-4 h-4" /> },
+                { id: 'coach', label: 'مربی هوشمند', icon: <MessageSquare className="w-4 h-4" /> },
+                { id: 'breath', label: 'تنفس بصری', icon: <Wind className="w-4 h-4 text-emerald-400" /> },
+                { id: 'radio', label: 'رادیو نوا', icon: <Radio className="w-4 h-4 text-rose-400" /> },
+                { id: 'challenge', label: 'چالش هفتگی', icon: <Trophy className="w-4 h-4 text-amber-400" /> },
+              ] as const
+            ).map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                    isActive ? 'text-white' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="studioActiveTab"
+                      transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-[#A238FF]"
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-1.5">
+                    {tab.icon}
+                    <span>{tab.label}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -388,6 +398,8 @@ export default function App() {
         <p>صداسازی هوشمند نوا · مربی رایگان بیان، گویندگی و آواز فارسی</p>
         <p>تمامی حقوق ادبی متون متعلق به ادبیات فارسی است.</p>
       </footer>
+
+      <OfflineIndicator />
     </div>
   );
 }
