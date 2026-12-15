@@ -1,14 +1,37 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, Square, Trash2, CheckCircle, Volume2, AlertCircle } from 'lucide-react';
+import {
+  Mic,
+  Square,
+  Trash2,
+  CheckCircle,
+  Volume2,
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  Shuffle,
+  X,
+} from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import SectionWatermark from './SectionWatermark';
+import { PracticeText } from '../types';
 
 interface VoiceRecorderProps {
-  onRecordingComplete: (audioBlob: Blob, base64Audio: string, mimeType: string) => void;
+  onRecordingComplete: (audioBlob: Blob, base64Audio: string, mimeType: string, durationSeconds: number) => void;
   onReset: () => void;
-  selectedTextTitle?: string;
+  selectedText?: PracticeText | null;
+  sectionLabel?: string;
+  onStepText?: (direction: 'prev' | 'next' | 'random') => void;
+  onClearText?: () => void;
 }
 
-export default function VoiceRecorder({ onRecordingComplete, onReset, selectedTextTitle }: VoiceRecorderProps) {
+export default function VoiceRecorder({
+  onRecordingComplete,
+  onReset,
+  selectedText,
+  sectionLabel = 'همه بخش‌ها',
+  onStepText,
+  onClearText,
+}: VoiceRecorderProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [permissionError, setPermissionError] = useState<string | null>(null);
   const [recordingDuration, setRecordingDuration] = useState(0);
@@ -25,6 +48,8 @@ export default function VoiceRecorder({ onRecordingComplete, onReset, selectedTe
   const animationFrameRef = useRef<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioURLRef = useRef<string | null>(null);
+  const recordingStartTimeRef = useRef<number>(0);
+  const peakLevelRef = useRef<number>(0);
 
   useEffect(() => {
     return () => {
@@ -90,6 +115,14 @@ export default function VoiceRecorder({ onRecordingComplete, onReset, selectedTe
 
         analyser.getByteFrequencyData(dataArray);
         ctx.clearRect(0, 0, width, height);
+
+        let frameMax = 0;
+        for (let i = 0; i < bufferLength; i++) {
+          if (dataArray[i] > frameMax) frameMax = dataArray[i];
+        }
+        if (frameMax > peakLevelRef.current) {
+          peakLevelRef.current = frameMax;
+        }
 
         const barWidth = (width / bufferLength) * 1.6;
         let x = 0;
@@ -167,6 +200,16 @@ export default function VoiceRecorder({ onRecordingComplete, onReset, selectedTe
       };
 
       mediaRecorder.onstop = () => {
+        const elapsedSeconds = Math.max(
+          1,
+          Math.round((Date.now() - recordingStartTimeRef.current) / 1000)
+        );
+        if (peakLevelRef.current < 8) {
+          setAudioURL(null);
+          setHasRecorded(false);
+          setPermissionError('صدایی از میکروفون دریافت نشد یا میکروفون روی سکوت (Mute) است. لطفاً با صدای رسا دوباره ضبط کنید.');
+          return;
+        }
         const audioBlob = new Blob(audioChunksRef.current, { type: actualMimeType });
         const url = URL.createObjectURL(audioBlob);
         audioURLRef.current = url;
@@ -178,11 +221,13 @@ export default function VoiceRecorder({ onRecordingComplete, onReset, selectedTe
         reader.onloadend = () => {
           const base64data = reader.result as string;
           const rawBase64 = base64data.split(',')[1] || '';
-          onRecordingComplete(audioBlob, rawBase64, actualMimeType);
+          onRecordingComplete(audioBlob, rawBase64, actualMimeType, elapsedSeconds);
         };
       };
 
       isRecordingRef.current = true;
+      peakLevelRef.current = 0;
+      recordingStartTimeRef.current = Date.now();
       mediaRecorder.start(100);
       setIsRecording(true);
       setRecordingDuration(0);
@@ -228,17 +273,69 @@ export default function VoiceRecorder({ onRecordingComplete, onReset, selectedTe
 
   return (
     <div id="voice-recorder-container" className="bg-[#18161E] border border-white/10 rounded-2xl p-6 relative overflow-hidden">
-      <div className="flex flex-col items-center justify-center space-y-6 text-center">
-        <div>
+      <SectionWatermark variant="mic" />
+      <div className="relative z-10 flex flex-col items-center justify-center space-y-5 text-center">
+        <div className="space-y-2 w-full flex flex-col items-center">
           <span className="text-xs font-medium text-[#C884FF]">
-            استودیوی ضبط صدا · کاملاً رایگان
+            استودیوی ضبط صدا · بخش فعال: {sectionLabel}
           </span>
-          <h3 className="text-lg font-bold text-white mt-2">
-            {selectedTextTitle ? `در حال تمرین: ${selectedTextTitle}` : 'تمرین گفتار یا آواز آزاد'}
+          <h3 className="text-lg font-bold text-white">
+            {selectedText ? `در حال تمرین: ${selectedText.title}` : 'تمرین گفتار یا آواز آزاد'}
           </h3>
-          <p className="text-xs text-slate-400 mt-1 max-w-sm">
-            دکمه ضبط زیر را بزنید، قطعه خود را بخوانید و پس از توقف، تحلیل هوشمند صدا را دریافت کنید.
-          </p>
+
+          {/* Instant Switcher Controls right inside Recorder */}
+          {onStepText && !isRecording && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => onStepText('prev')}
+                className="px-3 py-1 rounded-full bg-[#0F0D13] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-slate-200 flex items-center gap-1 transition cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+                <span>اثر قبلی</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onStepText('next')}
+                className="px-3.5 py-1 rounded-full bg-[#A238FF]/20 hover:bg-[#A238FF]/30 border border-[#A238FF]/40 text-[11px] font-bold text-[#C884FF] flex items-center gap-1 transition cursor-pointer"
+              >
+                <span>شعر / متن بعدی</span>
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onStepText('random')}
+                className="px-2.5 py-1 rounded-full bg-[#0F0D13] hover:bg-white/10 border border-white/10 text-[11px] font-medium text-slate-300 flex items-center gap-1 transition cursor-pointer"
+                title="انتخاب تصادفی شعر یا متن دیگر"
+              >
+                <Shuffle className="w-3 h-3" />
+                <span>تصادفی</span>
+              </button>
+
+              {selectedText && onClearText && (
+                <button
+                  type="button"
+                  onClick={onClearText}
+                  className="px-2.5 py-1 rounded-full bg-[#0F0D13] hover:bg-white/10 border border-white/10 text-[11px] font-medium text-slate-400 hover:text-white flex items-center gap-1 transition cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                  <span>آزاد</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {selectedText ? (
+            <div className="w-full max-w-lg bg-[#0F0D13]/90 border border-white/10 rounded-xl px-4 py-3 text-xs sm:text-sm leading-loose text-slate-200 whitespace-pre-line text-center mt-2">
+              {selectedText.text}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 mt-1 max-w-sm">
+              دکمه ضبط زیر را بزنید یا با دکمه «شعر / متن بعدی» یک قطعه برای تمرین انتخاب کنید.
+            </p>
+          )}
         </div>
 
         <div className="w-full max-w-md h-24 bg-[#0F0D13] rounded-xl border border-white/10 relative flex items-center justify-center overflow-hidden">

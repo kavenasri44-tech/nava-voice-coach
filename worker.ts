@@ -1,5 +1,57 @@
+import { signRadioToken, verifyRadioToken } from "./shared/radioToken.ts";
+import {
+  constantTimeEqualStrings,
+  hashAdminPassword,
+  signAdminSessionToken,
+  verifyAdminPasswordHash,
+  verifyAdminSessionToken,
+} from "./shared/adminToken.ts";
+import {
+  hashUserPassword,
+  normalizeUserEmail,
+  normalizeUserPhone,
+  parseLoginIdentifier,
+  signUserSessionToken,
+  verifyUserPasswordHash,
+  verifyUserSessionToken,
+} from "./shared/userToken.ts";
+
+interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results?: T[] }>;
+  run(): Promise<{ success: boolean }>;
+}
+
+interface D1Database {
+  prepare(query: string): D1PreparedStatement;
+}
+
+interface R2ObjectBody {
+  body: ReadableStream;
+  httpMetadata?: { contentType?: string };
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+interface R2Bucket {
+  put(
+    key: string,
+    value: ArrayBuffer | Uint8Array,
+    options?: { httpMetadata?: { contentType?: string } }
+  ): Promise<unknown>;
+  get(key: string): Promise<R2ObjectBody | null>;
+  delete?(key: string): Promise<void>;
+}
+
 interface Env {
   GEMINI_API_KEY?: string;
+  RADIO_ADMIN_PASSWORD?: string;
+  RADIO_ADMIN_SESSION_SECRET?: string;
+  USER_SESSION_SECRET?: string;
+  RADIO_DB?: D1Database;
+  RADIO_AUDIO?: R2Bucket;
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHANNEL_ID?: string;
   ASSETS: {
     fetch: (request: Request) => Promise<Response>;
   };
@@ -18,15 +70,252 @@ interface GeminiRestResponse {
   };
 }
 
+interface D1RadioTrackRow {
+  id: string;
+  performer_name: string;
+  title: string;
+  author: string;
+  farsi_category: string;
+  category?: string;
+  score_overall: number;
+  coach_feedback: string;
+  duration_seconds: number;
+  mime_type: string;
+  storage_type: string;
+  r2_key: string | null;
+  likes: number;
+  status?: string;
+  user_id?: string;
+  created_at: string;
+}
+
+interface D1UserRow {
+  id: string;
+  display_name: string;
+  email: string | null;
+  phone: string | null;
+  password_hash: string;
+  specialty: string;
+  favorite_instrument: string;
+  bio: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface D1UserHistoryRow {
+  id: string;
+  user_id: string;
+  date: string;
+  title: string;
+  category: string;
+  score_overall: number;
+  score_pitch: number;
+  score_pacing: number;
+  score_articulation: number;
+  score_emotion: number;
+  duration_seconds: number;
+  radio_qualified: number;
+  created_at: string;
+}
+
 const GEMINI_MODEL_CANDIDATES = [
-  "gemini-2.5-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-flash-lite-latest",
   "gemini-3.5-flash",
   "gemini-4-hydrogen",
 ];
 
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function ensureRadioSchema(db: D1Database) {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS radio_tracks (
+        id TEXT PRIMARY KEY,
+        performer_name TEXT NOT NULL,
+        title TEXT NOT NULL,
+        author TEXT NOT NULL,
+        farsi_category TEXT NOT NULL,
+        category TEXT DEFAULT '',
+        score_overall INTEGER NOT NULL,
+        coach_feedback TEXT NOT NULL,
+        duration_seconds INTEGER NOT NULL,
+        mime_type TEXT NOT NULL,
+        storage_type TEXT NOT NULL,
+        r2_key TEXT,
+        likes INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'approved',
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  // Safe schema upgrades for existing tables created before moderation / instrument columns
+  try {
+    await db.prepare(`ALTER TABLE radio_tracks ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'`).run();
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.prepare(`ALTER TABLE radio_tracks ADD COLUMN category TEXT DEFAULT ''`).run();
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.prepare(`ALTER TABLE radio_tracks ADD COLUMN user_id TEXT DEFAULT ''`).run();
+  } catch {
+    // Column already exists
+  }
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS radio_audio_chunks (
+        track_id TEXT NOT NULL,
+        chunk_index INTEGER NOT NULL,
+        chunk_data TEXT NOT NULL,
+        PRIMARY KEY (track_id, chunk_index)
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS admin_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        email TEXT,
+        phone TEXT,
+        password_hash TEXT NOT NULL,
+        specialty TEXT NOT NULL DEFAULT 'all',
+        favorite_instrument TEXT NOT NULL DEFAULT '',
+        bio TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS user_practice_history (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL,
+        score_overall INTEGER NOT NULL,
+        score_pitch INTEGER NOT NULL,
+        score_pacing INTEGER NOT NULL,
+        score_articulation INTEGER NOT NULL,
+        score_emotion INTEGER NOT NULL,
+        duration_seconds INTEGER NOT NULL,
+        radio_qualified INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+}
+
+function getEnvAdminPassword(env: Env): string {
+  return (env.RADIO_ADMIN_PASSWORD || "").trim();
+}
+
+function getAdminSessionSecret(env: Env): string {
+  return (env.RADIO_ADMIN_SESSION_SECRET || env.GEMINI_API_KEY || "").trim();
+}
+
+function getUserSessionSecret(env: Env): string {
+  return (env.USER_SESSION_SECRET || env.RADIO_ADMIN_SESSION_SECRET || env.GEMINI_API_KEY || "").trim();
+}
+
+function sanitizeSpecialty(raw: unknown): "all" | "singing" | "voiceover" | "instrument" {
+  return raw === "singing" || raw === "voiceover" || raw === "instrument" ? raw : "all";
+}
+
+function toPublicWorkerUser(row: D1UserRow) {
+  return {
+    id: row.id,
+    displayName: row.display_name,
+    email: row.email || null,
+    phone: row.phone || null,
+    specialty: sanitizeSpecialty(row.specialty),
+    favoriteInstrument: row.favorite_instrument || "",
+    bio: row.bio || "",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapWorkerHistoryRow(row: D1UserHistoryRow) {
+  return {
+    id: row.id,
+    date: row.date,
+    title: row.title,
+    category:
+      row.category === "singing" || row.category === "dialogue" || row.category === "instrument"
+        ? row.category
+        : "voiceover",
+    score_overall: row.score_overall,
+    score_pitch: row.score_pitch,
+    score_pacing: row.score_pacing,
+    score_articulation: row.score_articulation,
+    score_emotion: row.score_emotion,
+    durationSeconds: row.duration_seconds,
+    radioQualified: Boolean(row.radio_qualified),
+  };
+}
+
+function extractBearerToken(request: Request): string {
+  const authHeader = request.headers.get("Authorization") || "";
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : "";
+}
+
+async function isRequestAdmin(request: Request, env: Env): Promise<boolean> {
+  const secret = getAdminSessionSecret(env);
+  if (!secret) return false;
+  const token = extractBearerToken(request);
+  if (!token) return false;
+  return verifyAdminSessionToken(token, secret);
+}
+
+async function getRequestUserId(request: Request, env: Env): Promise<string | null> {
+  const secret = getUserSessionSecret(env);
+  if (!secret) return null;
+  const token = extractBearerToken(request);
+  if (!token) return null;
+  const verified = await verifyUserSessionToken(token, secret);
+  return verified?.userId || null;
+}
+
+async function getStoredAdminHash(db: D1Database): Promise<string | null> {
+  const row = await db
+    .prepare(`SELECT value FROM admin_settings WHERE key = 'admin_password_hash'`)
+    .first<{ value: string }>();
+  return row?.value || null;
+}
+
 async function callGeminiRest(
   apiKey: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  timeoutMs = 15000
 ): Promise<{ ok: true; text: string; model: string } | { ok: false; status: number; detail: string }> {
   let lastStatus = 500;
   let lastDetail = "Unknown upstream error";
@@ -44,7 +333,7 @@ async function callGeminiRest(
           "x-goog-api-key": apiKey.trim(),
         },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
 
       const data = (await res.json().catch(() => ({}))) as GeminiRestResponse;
@@ -55,7 +344,9 @@ async function callGeminiRest(
             ?.map((part) => part.text ?? "")
             .join("") ?? "";
         if (!text) {
-          return { ok: false, status: 502, detail: "پاسخ خالی از مدل دریافت شد." };
+          lastStatus = 502;
+          lastDetail = "پاسخ خالی از مدل دریافت شد.";
+          continue;
         }
         return { ok: true, text, model };
       }
@@ -63,14 +354,15 @@ async function callGeminiRest(
       lastStatus = res.status;
       lastDetail = data.error?.message || `HTTP ${res.status}`;
 
-      // Only try next model if this model ID was not found / unsupported
-      if (res.status !== 404) {
+      const shouldFallback =
+        res.status === 404 || res.status === 429 || res.status === 500 || res.status === 503;
+      if (!shouldFallback) {
         return { ok: false, status: res.status, detail: lastDetail };
       }
     } catch (err) {
       lastStatus = 504;
       lastDetail = err instanceof Error ? err.message : String(err);
-      return { ok: false, status: lastStatus, detail: lastDetail };
+      continue;
     }
   }
 
@@ -81,6 +373,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
+    // 1. Audio Analysis Endpoint
     if (url.pathname === "/api/analyze-audio" && request.method === "POST") {
       try {
         if (!env.GEMINI_API_KEY) {
@@ -92,12 +385,22 @@ export default {
 
         const body = (await request.json()) as {
           base64Audio?: string;
-          practiceText?: { title?: string; text?: string } | null;
+          practiceText?: {
+            title?: string;
+            text?: string;
+            author?: string;
+            category?: string;
+            farsiCategory?: string;
+            suggestedTempo?: string;
+            radioEligible?: boolean;
+            isCustom?: boolean;
+          } | null;
           category?: string;
           mimeType?: string;
+          durationSeconds?: number;
         };
 
-        const { base64Audio, practiceText, category, mimeType } = body;
+        const { base64Audio, practiceText, category, mimeType, durationSeconds = 0 } = body;
 
         if (!base64Audio) {
           return Response.json({ error: "محتوای صوتی دریافت نشد." }, { status: 400 });
@@ -108,86 +411,203 @@ export default {
             ? mimeType.split(";")[0]
             : "audio/webm";
 
-        const contextualBrief = practiceText
-          ? `کاربر قطعه ای صوتی ضبط کرده است که تمرین مجدد متن صوتی زیر است:\nعنوان: "${practiceText.title ?? ""}"\nخوانش/متن: "${practiceText.text ?? ""}"\nموضوع تمرین: "${category === "singing" ? "خوانندگی و آواز سنتی" : "دکلمه، گویندگی و فن بیان"}"`
-          : `کاربر گفتار یا آوازی آزادانه و دلبخواه ضبط کرده است که متن از پیش تعریفی ندارد. او را در مهارتهای طنین صوتی، تنفس دیافراگمی و کنترل صدا راهنمایی کنید.`;
+        const safeDuration = Number(durationSeconds) || 0;
+        const isInstrumentMode = category === "instrument" || practiceText?.category === "instrument";
+        const isTextRadioEligible = Boolean(practiceText?.radioEligible);
 
-        const instruction = `
-          به عنوان یک مربی ارشد و کارکشته صداپیشه، استاد رقبای دوبلاژ، استاد ردیف‌های صوتی آواز و آسیب‌شناس حنجره در ایران فعالیت می‌کنی.
-          بر مبنای فایل صوتی فرستاده شده، یک آنالیز بسیار تخصصی، دقیق، دلسوزانه و گام‌به‌گام به زبان فارسی سلیس ارائه بده.
-          
-          جزییات بررسی صوتی فرستاده شده:
+        let isSilentInput = base64Audio.length < 2200;
+        if (!isSilentInput && cleanMimeType === "audio/wav") {
+          try {
+            const rawBytes = base64ToUint8Array(base64Audio);
+            const isRiff =
+              rawBytes.length > 44 &&
+              rawBytes[0] === 0x52 &&
+              rawBytes[1] === 0x49 &&
+              rawBytes[2] === 0x46 &&
+              rawBytes[3] === 0x46;
+            const offset = isRiff ? 44 : 0;
+            const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
+            let peak = 0;
+            let sumSq = 0;
+            let samples = 0;
+            for (let i = offset; i + 1 < rawBytes.length; i += 2) {
+              const sample = Math.abs(view.getInt16(i, true));
+              if (sample > peak) peak = sample;
+              sumSq += sample * sample;
+              samples += 1;
+            }
+            const rms = samples > 0 ? Math.sqrt(sumSq / samples) : 0;
+            if (peak < 220 || rms < 45) {
+              isSilentInput = true;
+            }
+          } catch {
+            // Ignore malformed WAV parsing and fall through
+          }
+        }
+
+        if (isSilentInput) {
+          return Response.json({
+            score_overall: 15,
+            score_pitch: 12,
+            score_pacing: 12,
+            score_articulation: 12,
+            score_emotion: 12,
+            transcription: "",
+            feedback_farsi: isInstrumentMode
+              ? "در فایل صوتی ارسال‌شده صدای ساز یا سیگنال واضحی شنیده نشد. لطفاً میکروفون را نزدیک ساز قرار دهید و پس از اطمینان از فعال بودن ورودی صدا دوباره بنوازید."
+              : "در فایل صوتی ارسال‌شده صدایی شنیده نشد یا میکروفون در حالت سکوت بود. لطفاً مطمئن شوید میکروفون فعال است و با صدای رسا مجدداً ضبط کنید.",
+            text_match_ok: false,
+            literary_authentic: isTextRadioEligible,
+            strengths: [],
+            weaknesses: ["عدم دریافت سیگنال صوتی واضح از میکروفون"],
+            step_by_step_exercises: isInstrumentMode
+              ? [
+                  "بررسی فعال بودن میکروفون و قرار دادن آن در فاصله ۲۰ تا ۴۰ سانتی‌متری صفحه یا دهانه ساز.",
+                  "کوک کردن سیم‌ها یا بررسی نت مرجع با تیونر پیش از شروع ضبط.",
+                  "نواختن یک جمله کوتاه با مترونوم ملایم و تاکید واضح روی ضرب اول.",
+                ]
+              : [
+                  "بررسی فعال بودن میکروفون در تنظیمات مرورگر و سیستم.",
+                  "نزدیک‌تر کردن میکروفون (حدود ۱۵ سانتی‌متر) و خواندن با صدای رسا.",
+                  "انجام یک دم عمیق دیافراگمی پیش از فشردن دکمه ضبط.",
+                ],
+            radioEligible: isTextRadioEligible,
+          });
+        }
+
+        const instruction = isInstrumentMode
+          ? `
+          به عنوان یک استاد مجرب موسیقی، نوازنده ارشد و داور تخصصی سازهای ایرانی و کلاسیک (تار، سه‌تار، سنتور، پیانو، گیتار، ویولن، کمانچه، نی و سازهای کوبه‌ای) فعالیت می‌کنی.
+
+          شنیدن و تشخیص صادقانه فایل صوتی:
+          ابتدا به فایل صوتی گوش بده و در فیلد transcription یک توصیف کوتاه و دقیق فارسی از آنچه واقعاً می‌شنوی بنویس (نوع ساز یا رنگ صوتی مثلاً ساز زهی مضرابی، کلاویه‌ای، بادی یا کوبه‌ای، فواصل ملودیک، سرعت و ریتم اجرا).
+          نکته مهم: تمرین‌های هنرجویی، تک‌نوازی‌های خانگی، خط ملودی ساده یا نت‌های تک‌صدایی و سازهای آکوستیک یا دیجیتال همگی اجرای معتبر موسیقی محسوب می‌شوند؛ در این موارد حتماً text_match_ok را true بگذار، آنچه می‌شنوی را در transcription توصیف کن و با دقت و انصاف روی ۴ محور زیر نمره‌دهی کن.
+          فقط در صورتی که فایل صوتی کاملاً بی‌صدا، خش‌خش محض یا گفتار عادی بدون هیچ نت یا ضرب موسیقی بود، transcription را خالی ("") بگذار، text_match_ok را false ثبت کن و score_overall را بین ۱۰ تا ۲۰ قرار بده.
+
+          اطلاعات انتخابی هنرجو:
+          نوع ساز: "${practiceText?.farsiCategory ?? "نوازندگی آزاد"}"
+          عنوان قطعه یا دستگاه: "${practiceText?.title ?? "تکنوازی آزاد"}"
+          مشخصات/کوک مرجع: "${practiceText?.suggestedTempo ?? ""}"
+          توضیحات قطعه: "${practiceText?.text ?? ""}"
+
+          محورهای چهارگانه امتیازدهی نوازندگی (بین ۱۰ تا ۱۰۰):
+          ۱. کوک و دقت فواصل نُت‌ها (score_pitch): بررسی کوک بودن ساز، پرده‌گیری درست، عدم فالش شدن و ثبات گام/دستگاه.
+          ۲. ریتم، تمپو و کشش زمانی (score_pacing): ثبات مترونومیک، دقت دیرند نت‌ها و نظم ضرب‌ها.
+          ۳. تکنیک اجرایی و وضوح صدا (score_articulation): تمیزی مضراب/آرشه/انگشت‌گذاری/ضرب، شفافیت صدادهی و نبود گز یا لرزش مزاحم.
+          ۴. حس موسیقی، دینامیک و جمله‌بندی (score_emotion): فراز و فرود ملایم/قوی، تنوع رنگ صوتی و زیبایی جمله‌بندی موسیقی.
+
+          همچنین:
+          - text_match_ok: آیا در فایل صوتی نت موسیقی، ملودی، ریتم یا صدای ساز شنیده می‌شود (true) یا کاملاً سکوت/نویز/صحبت بدون ساز است (false).
+          - literary_authentic: آیا این اجرای موسیقی کیفیت قابل قبول برای بررسی و پخش رادیو نوا دارد (true) یا ناقص است (false).
+          - حداقل ۳ تمرین عملی و تخصصی به فارسی برای بهبود کوک، ریتم یا تکنیک این ساز ارائه بده.
+
+          تذکر: قالب خروجی دقیقاً منطبق بر مشخصات JSON درخواستی زیر باشد.
+        `
+          : (() => {
+              const contextualBrief = practiceText
+                ? `تمرین انتخاب‌شده توسط کاربر (${practiceText.isCustom ? "متن دلخواه ارسالی توسط کاربر" : "متن منتخب آرشیو"}):\nعنوان: "${practiceText.title ?? ""}"\nنویسنده/شاعر: "${practiceText.author ?? ""}"\nمتن مرجع: "${practiceText.text ?? ""}"\nموضوع تمرین: "${category === "singing" ? "خوانندگی و آواز سنتی" : "دکلمه، گویندگی و فن بیان"}"`
+                : `کاربر گفتار یا آوازی آزادانه و دلبخواه ضبط کرده است که متن از پیش تعریفی ندارد. او را در مهارتهای طنین صوتی، تنفس دیافراگمی و کنترل صدا راهنمایی کنید.`;
+
+              return `
+          به عنوان یک مربی ارشد صداپیشه، استاد دوبلاژ، استاد ردیف‌های صوتی آواز و آسیب‌شناس حنجره فعالیت می‌کنی.
+
+          قانون اول و حیاتی (ضد توهم صوتی):
+          ابتدا فقط و فقط به فایل صوتی پیوست‌شده گوش بده و دقیقاً همان کلماتی را که از دهان گوینده می‌شنوی در فیلد transcription بنویس.
+          هشدار اکید: هرگز متن مرجع پایین را بدون شنیدن واقعی آن در فایل صوتی در فیلد transcription کپی نکن! اگر در فایل صوتی فقط سکوت، نویز باد، خش‌خش یا کمتر از ۳ کلمه نامفهوم وجود داشت، حتماً transcription را خالی ("") بگذار، text_match_ok را false ثبت کن و score_overall را بین ۱۰ تا ۲۰ بده.
+
           ${contextualBrief}
 
-          محورهای چهارگانه امتیازدهی صوتی (بین ۱ تا ۱۰۰):
+          محورهای چهارگانه امتیازدهی صوتی (بین ۱۰ تا ۱۰۰):
           ۱. کنترل زیروبم صوتی و گام صوتی (Pitch): عدم نوسان ناهنجار گام صوتی، تطبیق با مخرج آواز یا دکلمه.
           ۲. ریتم صوتی کلام و تمپو (Pacing): بررسی لکنت، سرعت متناسب خوانندگی و دکلمه‌نویسی، مکث‌های نفس‌گیری دیافراگمی.
           ۳. وضوح کامل، وضوح واژه و تلفظ (Articulation): تلفظ فاقد سایش، ادای محکم کلمات بخصوص مخرج‌های ق، غ، ع و ش.
-          ۴. بیان عاطفی احساس و نفوذ طنین صوتی (Emotion): انتقال شور شعر یا رسمیت رسمی خبر دوبلاژ.
+          ۴. بیان عاطفی احساس و نفوذ طنین صوتی (Emotion): انتقال شور شعر یا لحن اثر ادبی.
 
-          همچنین، متن پیاده شده از روی فایل صوتی را در بخش transcription وارد کن. بسیار حیاتی است که حداقل ۳ گام یا تمرین صلیقه یافته و اختصاصی متناسب با عیب‌های این ضبط به او ارائه دهی تا گام به گام به صدای صیقل یافته و ایده آل نزدیک گردد.
+          همچنین:
+          - در فیلد text_match_ok بررسی کن آیا صدای ضبط‌شده واقعاً گفتار یا آواز اصیل مرتبط با متن/تمرین خواسته‌شده است (true) یا سکوت، نویز، صوت بدون کلام واضح یا صحبت نامربوط است (false).
+          - در فیلد literary_authentic بررسی کن آیا متن مرجع (به‌خصوص اگر متن دلخواه کاربر است) واقعاً شعر، نثر ادبی فاخر یا ترانه/آواز مناسب پخش عمومی رادیو نوا هست (true) یا متن آزمایشی، روزمره، تبلیغاتی، رکیک یا بی‌معناست (false).
+          - حداقل ۳ گام یا تمرین اختصاصی متناسب با ضعف‌های این ضبط ارائه بده.
 
           تذکر: قالب خروجی دقیقاً منطبق بر مشخصات JSON درخواستی زیر باشد.
         `;
+            })();
 
-        const result = await callGeminiRest(env.GEMINI_API_KEY, {
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  inlineData: {
-                    mimeType: cleanMimeType,
-                    data: base64Audio,
+        const result = await callGeminiRest(
+          env.GEMINI_API_KEY,
+          {
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType: cleanMimeType,
+                      data: base64Audio,
+                    },
+                  },
+                  { text: instruction },
+                ],
+              },
+            ],
+            generationConfig: {
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: "OBJECT",
+                properties: {
+                  score_overall: { type: "INTEGER", description: "میانگین وزنی کیفیت نهایی صدا بین 10 تا 100" },
+                  score_pitch: { type: "INTEGER", description: "امتیاز پایداری گام صوتی یا کوک ساز بین 10 تا 100" },
+                  score_pacing: { type: "INTEGER", description: "امتیاز ریتم، تمپو و مکث‌ها بین 10 تا 100" },
+                  score_articulation: { type: "INTEGER", description: "امتیاز شفافیت تلفظ یا تکنیک نوازندگی بین 10 تا 100" },
+                  score_emotion: { type: "INTEGER", description: "امتیاز احساس، طنین یا دینامیک اجرا بین 10 تا 100" },
+                  transcription: {
+                    type: "STRING",
+                    description: isInstrumentMode
+                      ? "توصیف کوتاه و صادقانه فارسی از صدا، نت‌ها یا نوع ساز شنیده‌شده در فایل صوتی"
+                      : "متن دقیق پیاده شده از گفتار یا آواز",
+                  },
+                  feedback_farsi: { type: "STRING", description: "خلاصه ارزیابی و راهنمایی‌های مربی به زبان فارسی شیرین و صمیمی" },
+                  text_match_ok: {
+                    type: "BOOLEAN",
+                    description: isInstrumentMode
+                      ? "true اگر در صوت نت موسیقی، ملودی، ریتم یا صدای ساز شنیده می‌شود؛ فقط برای سکوت یا صحبت نامربوط false"
+                      : "آیا اجرا واقعی و معتبر است و سکوت یا نویز یا صدای نامربوط نیست؟",
+                  },
+                  literary_authentic: { type: "BOOLEAN", description: "آیا اثر برای پخش رادیویی معتبر و ارزشمند است؟" },
+                  strengths: {
+                    type: "ARRAY",
+                    items: { type: "STRING" },
+                    description: "لیست نقاط قوی و موفقیت اجرا",
+                  },
+                  weaknesses: {
+                    type: "ARRAY",
+                    items: { type: "STRING" },
+                    description: "لیست ایرادها یا فرصت‌های بهبود",
+                  },
+                  step_by_step_exercises: {
+                    type: "ARRAY",
+                    items: { type: "STRING" },
+                    description: "۳ گام تمرینی مشخص و کاربردی برای بهبود سریع پیش از تلاش بعدی",
                   },
                 },
-                { text: instruction },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: "OBJECT",
-              properties: {
-                score_overall: { type: "INTEGER", description: "میانگین وزنی کیفیت نهایی صدا بین 10 تا 100" },
-                score_pitch: { type: "INTEGER", description: "امتیاز پایداری گام صوتی بین 10 تا 100" },
-                score_pacing: { type: "INTEGER", description: "امتیاز ریتم، سرعت و مکث‌ها بین 10 تا 100" },
-                score_articulation: { type: "INTEGER", description: "امتیاز شفافیت و تلفظ کامل کلمات بین 10 تا 100" },
-                score_emotion: { type: "INTEGER", description: "امتیاز نفوذ، احساس و طنین صوتی بین 10 تا 100" },
-                transcription: { type: "STRING", description: "متن دقیق پیاده شده فارسی استخراج شده از صوت کاربر" },
-                feedback_farsi: { type: "STRING", description: "خلاصه ارزیابی و راهنمایی‌های مربی به زبان فارسی شیرین و صمیمی" },
-                strengths: {
-                  type: "ARRAY",
-                  items: { type: "STRING" },
-                  description: "لیست نقاط بسیار قوی و موفقیت صوتی کاربر در این ضبط",
-                },
-                weaknesses: {
-                  type: "ARRAY",
-                  items: { type: "STRING" },
-                  description: "لیست ایرادها، تنش‌های عضلانی یا ضعف‌های صامت خوانی",
-                },
-                step_by_step_exercises: {
-                  type: "ARRAY",
-                  items: { type: "STRING" },
-                  description: "۳ گام تمرینی یا ورز صوتی مشخص و کاربردی برای بهسازی سریع صدا پیش از تلاش بعدی",
-                },
+                required: [
+                  "score_overall",
+                  "score_pitch",
+                  "score_pacing",
+                  "score_articulation",
+                  "score_emotion",
+                  "transcription",
+                  "feedback_farsi",
+                  "text_match_ok",
+                  "literary_authentic",
+                  "strengths",
+                  "weaknesses",
+                  "step_by_step_exercises",
+                ],
               },
-              required: [
-                "score_overall",
-                "score_pitch",
-                "score_pacing",
-                "score_articulation",
-                "score_emotion",
-                "transcription",
-                "feedback_farsi",
-                "strengths",
-                "weaknesses",
-                "step_by_step_exercises",
-              ],
             },
           },
-        });
+          22000
+        );
 
         if (result.ok === false) {
           console.error("Worker analyze-audio Gemini error:", result.status, result.detail);
@@ -200,8 +620,42 @@ export default {
           );
         }
 
-        const jsonOutput = JSON.parse(result.text);
-        return Response.json(jsonOutput);
+        const jsonOutput = JSON.parse(result.text) as Record<string, unknown>;
+        const minDescLen = isInstrumentMode ? 2 : 3;
+        if (jsonOutput.text_match_ok === false || String(jsonOutput.transcription ?? "").trim().length < minDescLen) {
+          jsonOutput.text_match_ok = false;
+          jsonOutput.score_overall = Math.min(Number(jsonOutput.score_overall) || 18, 25);
+        }
+        const isCustomLiteraryValid = !practiceText?.isCustom || jsonOutput.literary_authentic !== false;
+        const qualifiesForRadio =
+          isTextRadioEligible &&
+          isCustomLiteraryValid &&
+          safeDuration >= 8 &&
+          Number(jsonOutput.score_overall) >= 90 &&
+          jsonOutput.text_match_ok !== false;
+
+        let radioEligibilityToken: string | undefined;
+        if (qualifiesForRadio && practiceText) {
+          radioEligibilityToken = await signRadioToken(
+            {
+              title: String(practiceText.title ?? ""),
+              author: String(practiceText.author ?? (isInstrumentMode ? "تک‌نوازی ساز" : "ادبیات فارسی")),
+              farsiCategory: String(practiceText.farsiCategory ?? "دکلمه و آواز"),
+              category: String(category ?? practiceText.category ?? ""),
+              scoreOverall: Number(jsonOutput.score_overall),
+              coachFeedback: String(jsonOutput.feedback_farsi ?? ""),
+              durationSeconds: safeDuration,
+              exp: Date.now() + 1000 * 60 * 30,
+            },
+            env.GEMINI_API_KEY
+          );
+        }
+
+        return Response.json({
+          ...jsonOutput,
+          radioEligible: isTextRadioEligible,
+          ...(radioEligibilityToken ? { radioEligibilityToken } : {}),
+        });
       } catch (err) {
         console.error("Worker analyze-audio failed:", err);
         return Response.json(
@@ -211,6 +665,926 @@ export default {
       }
     }
 
+    // 2. Public Radio Broadcast Queue: List Approved Tracks Only
+    if (url.pathname === "/api/radio/tracks" && request.method === "GET") {
+      try {
+        if (!env.RADIO_DB) {
+          return Response.json({ configured: false, tracks: [] });
+        }
+
+        await ensureRadioSchema(env.RADIO_DB);
+        const { results = [] } = await env.RADIO_DB.prepare(
+          `SELECT id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback, duration_seconds, likes, status, created_at
+           FROM radio_tracks
+           WHERE status = 'approved'
+           ORDER BY created_at DESC
+           LIMIT 30`
+        ).all<D1RadioTrackRow>();
+
+        return Response.json({
+          configured: true,
+          tracks: results.map((row) => ({
+            id: row.id,
+            performerName: row.performer_name,
+            title: row.title,
+            author: row.author,
+            farsiCategory: row.farsi_category,
+            category: row.category || "",
+            scoreOverall: row.score_overall,
+            coachFeedback: row.coach_feedback,
+            durationSeconds: row.duration_seconds,
+            likes: row.likes,
+            status: "approved",
+            audioUrl: `/api/radio/audio/${row.id}`,
+            createdAt: row.created_at,
+          })),
+        });
+      } catch (err) {
+        console.error("Radio tracks query failed:", err);
+        return Response.json({ error: "خطا در دریافت فهرست پخش رادیو نوا." }, { status: 500 });
+      }
+    }
+
+    // 3. Public Radio Broadcast Queue: Submit Qualified Performance (+90) -> Pending Admin Moderation
+    if (url.pathname === "/api/radio/submit" && request.method === "POST") {
+      try {
+        if (!env.RADIO_DB) {
+          return Response.json(
+            { error: "پایگاه‌داده رادیو نوا (RADIO_DB) هنوز در تنظیمات کلادفلر متصل نشده است." },
+            { status: 503 }
+          );
+        }
+        if (!env.GEMINI_API_KEY) {
+          return Response.json({ error: "کلید امنیتی سرور تعریف نشده است." }, { status: 500 });
+        }
+
+        const body = (await request.json()) as {
+          performerName?: string;
+          base64Audio?: string;
+          mimeType?: string;
+          radioEligibilityToken?: string;
+        };
+
+        const cleanName = typeof body.performerName === "string" ? body.performerName.trim() : "";
+        if (cleanName.length < 2 || cleanName.length > 60) {
+          return Response.json(
+            { error: "لطفاً نام هنری یا نام و شهر خود را (۲ تا ۶۰ حرف) وارد کنید." },
+            { status: 400 }
+          );
+        }
+        if (!body.base64Audio || typeof body.base64Audio !== "string") {
+          return Response.json({ error: "فایل صوتی برای ارسال به رادیو یافت نشد." }, { status: 400 });
+        }
+        if (body.base64Audio.length > 3_500_000) {
+          return Response.json(
+            { error: "حجم فایل صوتی برای پخش رادیویی بیش از حد مجاز است." },
+            { status: 413 }
+          );
+        }
+
+        const verified = await verifyRadioToken(
+          body.radioEligibilityToken ?? "",
+          env.GEMINI_API_KEY
+        );
+        if (!verified) {
+          return Response.json(
+            { error: "مجوز ارسال به رادیو معتبر نیست یا منقضی شده است. لطفاً دوباره ضبط و ارزیابی بگیرید." },
+            { status: 403 }
+          );
+        }
+
+        await ensureRadioSchema(env.RADIO_DB);
+
+        const cleanMimeType =
+          typeof body.mimeType === "string" && body.mimeType.startsWith("audio/")
+            ? body.mimeType.split(";")[0]
+            : "audio/webm";
+        const id = crypto.randomUUID();
+        const createdAt = new Date().toISOString();
+
+        let storageType = "d1";
+        let r2Key: string | null = null;
+
+        if (env.RADIO_AUDIO) {
+          storageType = "r2";
+          const ext = cleanMimeType.includes("mp4")
+            ? "m4a"
+            : cleanMimeType.includes("ogg")
+              ? "ogg"
+              : cleanMimeType.includes("wav")
+                ? "wav"
+                : "webm";
+          r2Key = `radio/${id}.${ext}`;
+          const bytes = base64ToUint8Array(body.base64Audio);
+          await env.RADIO_AUDIO.put(r2Key, bytes, {
+            httpMetadata: { contentType: cleanMimeType },
+          });
+        } else {
+          const CHUNK_SIZE = 450_000;
+          const totalChunks = Math.ceil(body.base64Audio.length / CHUNK_SIZE);
+          for (let i = 0; i < totalChunks; i++) {
+            const chunk = body.base64Audio.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+            await env.RADIO_DB.prepare(
+              `INSERT INTO radio_audio_chunks (track_id, chunk_index, chunk_data) VALUES (?, ?, ?)`
+            )
+              .bind(id, i, chunk)
+              .run();
+          }
+        }
+
+        const requestUserId = (await getRequestUserId(request, env)) || "";
+
+        await env.RADIO_DB.prepare(
+          `INSERT INTO radio_tracks (
+            id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback,
+            duration_seconds, mime_type, storage_type, r2_key, likes, status, user_id, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'pending', ?, ?)`
+        )
+          .bind(
+            id,
+            cleanName,
+            verified.title,
+            verified.author,
+            verified.farsiCategory,
+            verified.category ?? "",
+            verified.scoreOverall,
+            verified.coachFeedback,
+            verified.durationSeconds,
+            cleanMimeType,
+            storageType,
+            r2Key,
+            requestUserId,
+            createdAt
+          )
+          .run();
+
+        return Response.json(
+          {
+            track: {
+              id,
+              performerName: cleanName,
+              title: verified.title,
+              author: verified.author,
+              farsiCategory: verified.farsiCategory,
+              category: verified.category ?? "",
+              scoreOverall: verified.scoreOverall,
+              coachFeedback: verified.coachFeedback,
+              durationSeconds: verified.durationSeconds,
+              likes: 0,
+              status: "pending",
+              audioUrl: `/api/radio/audio/${id}`,
+              createdAt,
+            },
+          },
+          { status: 201 }
+        );
+      } catch (err) {
+        console.error("Worker radio submit failed:", err);
+        return Response.json({ error: "خطا در ثبت اثر در صف تایید رادیو نوا." }, { status: 500 });
+      }
+    }
+
+    // 4. Radio Audio Stream (Approved public, or Admin Bearer for pending tracks)
+    if (url.pathname.startsWith("/api/radio/audio/") && request.method === "GET") {
+      try {
+        if (!env.RADIO_DB) {
+          return Response.json({ error: "رادیو آماده نیست." }, { status: 404 });
+        }
+        const id = decodeURIComponent(url.pathname.replace("/api/radio/audio/", "")).trim();
+        if (!id) {
+          return Response.json({ error: "شناسه صوت نامعتبر است." }, { status: 400 });
+        }
+
+        await ensureRadioSchema(env.RADIO_DB);
+        const row = await env.RADIO_DB.prepare(
+          `SELECT mime_type, storage_type, r2_key, status FROM radio_tracks WHERE id = ?`
+        )
+          .bind(id)
+          .first<{ mime_type: string; storage_type: string; r2_key: string | null; status?: string }>();
+
+        if (!row) {
+          return Response.json({ error: "فایل صوتی یافت نشد." }, { status: 404 });
+        }
+
+        const isApproved = (row.status ?? "approved") === "approved";
+        if (!isApproved && !(await isRequestAdmin(request, env))) {
+          return Response.json(
+            { error: "این اثر هنوز در صف بررسی و تایید مدیر قرار دارد." },
+            { status: 403 }
+          );
+        }
+
+        const cacheControl = isApproved ? "public, max-age=31536000" : "private, no-store";
+
+        if (row.storage_type === "r2" && row.r2_key && env.RADIO_AUDIO) {
+          const obj = await env.RADIO_AUDIO.get(row.r2_key);
+          if (!obj) {
+            return Response.json({ error: "فایل صوتی در حافظه یافت نشد." }, { status: 404 });
+          }
+          return new Response(obj.body, {
+            headers: {
+              "Content-Type": row.mime_type || "audio/webm",
+              "Accept-Ranges": "bytes",
+              "Cache-Control": cacheControl,
+            },
+          });
+        }
+
+        const { results = [] } = await env.RADIO_DB.prepare(
+          `SELECT chunk_data FROM radio_audio_chunks WHERE track_id = ? ORDER BY chunk_index ASC`
+        )
+          .bind(id)
+          .all<{ chunk_data: string }>();
+
+        if (results.length === 0) {
+          return Response.json({ error: "فایل صوتی یافت نشد." }, { status: 404 });
+        }
+
+        const fullBase64 = results.map((c) => c.chunk_data).join("");
+        const bytes = base64ToUint8Array(fullBase64);
+        return new Response(bytes, {
+          headers: {
+            "Content-Type": row.mime_type || "audio/webm",
+            "Accept-Ranges": "bytes",
+            "Cache-Control": cacheControl,
+          },
+        });
+      } catch (err) {
+        console.error("Worker radio audio fetch failed:", err);
+        return Response.json({ error: "خطا در پخش صوت." }, { status: 500 });
+      }
+    }
+
+    // 5. Public Radio Broadcast Queue: Like Approved Track
+    if (url.pathname.startsWith("/api/radio/like/") && request.method === "POST") {
+      try {
+        if (!env.RADIO_DB) {
+          return Response.json({ error: "رادیو آماده نیست." }, { status: 503 });
+        }
+        const id = decodeURIComponent(url.pathname.replace("/api/radio/like/", "")).trim();
+        if (!id) {
+          return Response.json({ error: "شناسه اثر نامعتبر است." }, { status: 400 });
+        }
+
+        await ensureRadioSchema(env.RADIO_DB);
+        await env.RADIO_DB.prepare(
+          `UPDATE radio_tracks SET likes = likes + 1 WHERE id = ? AND status = 'approved'`
+        )
+          .bind(id)
+          .run();
+        const updated = await env.RADIO_DB.prepare(
+          `SELECT likes FROM radio_tracks WHERE id = ? AND status = 'approved'`
+        )
+          .bind(id)
+          .first<{ likes: number }>();
+
+        if (!updated) {
+          return Response.json({ error: "اثر یافت نشد." }, { status: 404 });
+        }
+        return Response.json({ likes: updated.likes });
+      } catch (err) {
+        console.error("Worker radio like failed:", err);
+        return Response.json({ error: "خطا در ثبت پسند." }, { status: 500 });
+      }
+    }
+
+    // 6. Admin Moderation Auth & Queue Endpoints
+    if (url.pathname === "/api/radio/admin/status" && request.method === "GET") {
+      try {
+        const envPwd = getEnvAdminPassword(env);
+        let storedHash: string | null = null;
+        if (env.RADIO_DB) {
+          await ensureRadioSchema(env.RADIO_DB);
+          storedHash = await getStoredAdminHash(env.RADIO_DB);
+        }
+        const authenticated = await isRequestAdmin(request, env);
+        return Response.json({
+          needsBootstrap: !envPwd && !storedHash,
+          usingEnvOverride: Boolean(envPwd),
+          authenticated,
+        });
+      } catch (err) {
+        console.error("Worker admin status failed:", err);
+        return Response.json({ error: "خطا در بررسی وضعیت مدیریت." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/radio/admin/bootstrap" && request.method === "POST") {
+      try {
+        if (!env.RADIO_DB) {
+          return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+        }
+        const secret = getAdminSessionSecret(env);
+        if (!secret) {
+          return Response.json({ error: "کلید امنیتی سرور تعریف نشده است." }, { status: 500 });
+        }
+
+        await ensureRadioSchema(env.RADIO_DB);
+        const envPwd = getEnvAdminPassword(env);
+        const existingHash = await getStoredAdminHash(env.RADIO_DB);
+        if (envPwd || existingHash) {
+          return Response.json(
+            { error: "رمز مدیریت قبلاً تنظیم شده است. لطفاً با رمز مدیر وارد شوید." },
+            { status: 409 }
+          );
+        }
+
+        const body = (await request.json()) as { password?: string };
+        const password = typeof body.password === "string" ? body.password.trim() : "";
+        if (password.length < 8 || password.length > 100) {
+          return Response.json(
+            { error: "رمز عبور مدیریت باید بین ۸ تا ۱۰۰ کاراکتر باشد." },
+            { status: 400 }
+          );
+        }
+
+        const passwordHash = await hashAdminPassword(password);
+        await env.RADIO_DB.prepare(
+          `INSERT INTO admin_settings (key, value, updated_at) VALUES ('admin_password_hash', ?, ?)`
+        )
+          .bind(passwordHash, new Date().toISOString())
+          .run();
+
+        const token = await signAdminSessionToken(secret);
+        return Response.json({ token }, { status: 201 });
+      } catch (err) {
+        console.error("Worker admin bootstrap failed:", err);
+        return Response.json({ error: "خطا در تنظیم رمز عبور مدیر." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/radio/admin/login" && request.method === "POST") {
+      try {
+        const secret = getAdminSessionSecret(env);
+        if (!secret) {
+          return Response.json({ error: "کلید امنیتی سرور تعریف نشده است." }, { status: 500 });
+        }
+        const body = (await request.json()) as { password?: string };
+        const password = typeof body.password === "string" ? body.password.trim() : "";
+        if (!password) {
+          return Response.json({ error: "لطفاً رمز عبور مدیر را وارد کنید." }, { status: 400 });
+        }
+
+        const envPwd = getEnvAdminPassword(env);
+        let isValid = false;
+        if (envPwd) {
+          isValid = constantTimeEqualStrings(password, envPwd);
+        } else if (env.RADIO_DB) {
+          await ensureRadioSchema(env.RADIO_DB);
+          const storedHash = await getStoredAdminHash(env.RADIO_DB);
+          if (!storedHash) {
+            return Response.json({ error: "ابتدا رمز مدیریت اولیه را تعریف کنید." }, { status: 400 });
+          }
+          isValid = await verifyAdminPasswordHash(password, storedHash);
+        }
+
+        if (!isValid) {
+          return Response.json({ error: "رمز عبور مدیریت نادرست است." }, { status: 401 });
+        }
+
+        const token = await signAdminSessionToken(secret);
+        return Response.json({ token });
+      } catch (err) {
+        console.error("Worker admin login failed:", err);
+        return Response.json({ error: "خطا در ورود مدیر." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/radio/admin/tracks" && request.method === "GET") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ tracks: [] });
+      }
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const { results = [] } = await env.RADIO_DB.prepare(
+          `SELECT id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback, duration_seconds, likes, status, created_at
+           FROM radio_tracks
+           ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC
+           LIMIT 80`
+        ).all<D1RadioTrackRow>();
+
+        return Response.json({
+          tracks: results.map((row) => ({
+            id: row.id,
+            performerName: row.performer_name,
+            title: row.title,
+            author: row.author,
+            farsiCategory: row.farsi_category,
+            category: row.category || "",
+            scoreOverall: row.score_overall,
+            coachFeedback: row.coach_feedback,
+            durationSeconds: row.duration_seconds,
+            likes: row.likes,
+            status: row.status === "pending" ? "pending" : "approved",
+            audioUrl: `/api/radio/audio/${row.id}`,
+            createdAt: row.created_at,
+          })),
+        });
+      } catch (err) {
+        console.error("Worker admin tracks failed:", err);
+        return Response.json({ error: "خطا در دریافت لیست مدیریت رادیو." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname.startsWith("/api/radio/admin/tracks/") && url.pathname.endsWith("/approve") && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "رادیو آماده نیست." }, { status: 503 });
+      }
+      try {
+        const id = decodeURIComponent(
+          url.pathname.replace("/api/radio/admin/tracks/", "").replace("/approve", "")
+        ).trim();
+        await ensureRadioSchema(env.RADIO_DB);
+        const row = await env.RADIO_DB.prepare(
+          `SELECT id, performer_name, title, author, farsi_category, score_overall, mime_type, storage_type, r2_key, status
+           FROM radio_tracks WHERE id = ?`
+        )
+          .bind(id)
+          .first<D1RadioTrackRow>();
+
+        if (!row) {
+          return Response.json({ error: "اثر مورد نظر یافت نشد." }, { status: 404 });
+        }
+
+        await env.RADIO_DB.prepare(`UPDATE radio_tracks SET status = 'approved' WHERE id = ?`)
+          .bind(id)
+          .run();
+
+        // Trigger optional Telegram Channel auto-post only once upon Admin approval
+        if (row.status === "pending" && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID) {
+          try {
+            let audioBytes: Uint8Array | null = null;
+            if (row.storage_type === "r2" && row.r2_key && env.RADIO_AUDIO) {
+              const obj = await env.RADIO_AUDIO.get(row.r2_key);
+              if (obj) {
+                audioBytes = new Uint8Array(await obj.arrayBuffer());
+              }
+            } else {
+              const { results = [] } = await env.RADIO_DB.prepare(
+                `SELECT chunk_data FROM radio_audio_chunks WHERE track_id = ? ORDER BY chunk_index ASC`
+              )
+                .bind(id)
+                .all<{ chunk_data: string }>();
+              if (results.length > 0) {
+                audioBytes = base64ToUint8Array(results.map((c) => c.chunk_data).join(""));
+              }
+            }
+
+            if (audioBytes) {
+              const caption = [
+                `🎙️ اثر تاییدشده در رادیو نوا (+۹۰)`,
+                `👤 هنرمند: ${row.performer_name}`,
+                `📜 اثر: ${row.title} (${row.author})`,
+                `⭐ امتیاز ارزیابی هوشمند: ${row.score_overall}%`,
+                `🎧 شنیدن آنلاین: ${url.origin}/?station=${id}`,
+              ].join("\n");
+              const ext = row.mime_type.includes("mp4")
+                ? "m4a"
+                : row.mime_type.includes("ogg")
+                  ? "ogg"
+                  : row.mime_type.includes("wav")
+                    ? "wav"
+                    : "webm";
+              const form = new FormData();
+              form.append("chat_id", env.TELEGRAM_CHANNEL_ID);
+              form.append("caption", caption);
+              const audioBlob = new Blob([audioBytes.buffer as ArrayBuffer], { type: row.mime_type });
+              form.append("audio", audioBlob, `nava-${id}.${ext}`);
+              form.append("title", row.title);
+              form.append("performer", row.performer_name);
+              await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendAudio`, {
+                method: "POST",
+                body: form,
+                signal: AbortSignal.timeout(8000),
+              });
+            }
+          } catch {
+            // Non-blocking
+          }
+        }
+
+        return Response.json({ ok: true, id, status: "approved" });
+      } catch (err) {
+        console.error("Worker admin approve failed:", err);
+        return Response.json({ error: "خطا در تایید و انتشار اثر." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname.startsWith("/api/radio/admin/tracks/") && request.method === "DELETE") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "رادیو آماده نیست." }, { status: 503 });
+      }
+      try {
+        const id = decodeURIComponent(url.pathname.replace("/api/radio/admin/tracks/", "")).trim();
+        await ensureRadioSchema(env.RADIO_DB);
+        const row = await env.RADIO_DB.prepare(
+          `SELECT id, storage_type, r2_key FROM radio_tracks WHERE id = ?`
+        )
+          .bind(id)
+          .first<{ id: string; storage_type: string; r2_key: string | null }>();
+
+        if (!row) {
+          return Response.json({ error: "اثر مورد نظر یافت نشد." }, { status: 404 });
+        }
+
+        if (row.storage_type === "r2" && row.r2_key && env.RADIO_AUDIO && env.RADIO_AUDIO.delete) {
+          try {
+            await env.RADIO_AUDIO.delete(row.r2_key);
+          } catch {
+            // Ignore R2 delete errors
+          }
+        }
+        await env.RADIO_DB.prepare(`DELETE FROM radio_audio_chunks WHERE track_id = ?`).bind(id).run();
+        await env.RADIO_DB.prepare(`DELETE FROM radio_tracks WHERE id = ?`).bind(id).run();
+        return Response.json({ ok: true, id });
+      } catch (err) {
+        console.error("Worker admin delete failed:", err);
+        return Response.json({ error: "خطا در حذف اثر." }, { status: 500 });
+      }
+    }
+
+    // 6b. User Registration, Login, Profile & Synced Practice History (D1)
+    if (url.pathname === "/api/auth/register" && request.method === "POST") {
+      try {
+        if (!env.RADIO_DB) {
+          return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+        }
+        const secret = getUserSessionSecret(env);
+        if (!secret) {
+          return Response.json({ error: "کلید امنیتی سرور تعریف نشده است." }, { status: 500 });
+        }
+
+        const body = (await request.json()) as Record<string, unknown>;
+        const displayName = typeof body.displayName === "string" ? body.displayName.trim().slice(0, 60) : "";
+        const password = typeof body.password === "string" ? body.password : "";
+        const rawIdentifier = typeof body.identifier === "string" ? body.identifier.trim() : "";
+
+        let email = normalizeUserEmail(body.email);
+        let phone = normalizeUserPhone(body.phone);
+        if (rawIdentifier && !email && !phone) {
+          const parsed = parseLoginIdentifier(rawIdentifier);
+          if (parsed?.kind === "email") email = parsed.value;
+          if (parsed?.kind === "phone") phone = parsed.value;
+        }
+
+        if (displayName.length < 2) {
+          return Response.json({ error: "نام یا نام هنری باید حداقل ۲ کاراکتر باشد." }, { status: 400 });
+        }
+        if (!email && !phone) {
+          return Response.json({ error: "لطفاً یک ایمیل معتبر یا شماره تلفن همراه وارد کنید." }, { status: 400 });
+        }
+        if (password.length < 8 || password.length > 128) {
+          return Response.json({ error: "رمز عبور باید بین ۸ تا ۱۲۸ کاراکتر باشد." }, { status: 400 });
+        }
+
+        await ensureRadioSchema(env.RADIO_DB);
+        if (email) {
+          const dupEmail = await env.RADIO_DB.prepare(`SELECT id FROM users WHERE email = ?`)
+            .bind(email)
+            .first<{ id: string }>();
+          if (dupEmail) {
+            return Response.json({ error: "این ایمیل قبلاً ثبت شده است. لطفاً وارد شوید." }, { status: 409 });
+          }
+        }
+        if (phone) {
+          const dupPhone = await env.RADIO_DB.prepare(`SELECT id FROM users WHERE phone = ?`)
+            .bind(phone)
+            .first<{ id: string }>();
+          if (dupPhone) {
+            return Response.json({ error: "این شماره تماس قبلاً ثبت شده است. لطفاً وارد شوید." }, { status: 409 });
+          }
+        }
+
+        const id = crypto.randomUUID();
+        const now = new Date().toISOString();
+        const passwordHash = await hashUserPassword(password);
+        const specialty = sanitizeSpecialty(body.specialty);
+        const favoriteInstrument =
+          typeof body.favoriteInstrument === "string" ? body.favoriteInstrument.trim().slice(0, 60) : "";
+
+        await env.RADIO_DB.prepare(
+          `INSERT INTO users (
+            id, display_name, email, phone, password_hash, specialty, favorite_instrument, bio, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?)`
+        )
+          .bind(id, displayName, email, phone, passwordHash, specialty, favoriteInstrument, now, now)
+          .run();
+
+        const token = await signUserSessionToken(id, secret);
+        return Response.json(
+          {
+            token,
+            user: {
+              id,
+              displayName,
+              email,
+              phone,
+              specialty,
+              favoriteInstrument,
+              bio: "",
+              createdAt: now,
+              updatedAt: now,
+            },
+            history: [],
+            radioTracks: [],
+          },
+          { status: 201 }
+        );
+      } catch (err) {
+        console.error("Worker user registration failed:", err);
+        return Response.json({ error: "خطا در ایجاد حساب کاربری." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/auth/login" && request.method === "POST") {
+      try {
+        if (!env.RADIO_DB) {
+          return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+        }
+        const secret = getUserSessionSecret(env);
+        if (!secret) {
+          return Response.json({ error: "کلید امنیتی سرور تعریف نشده است." }, { status: 500 });
+        }
+
+        const body = (await request.json()) as Record<string, unknown>;
+        const parsedId = parseLoginIdentifier(body.identifier);
+        const password = typeof body.password === "string" ? body.password : "";
+        if (!parsedId || !password) {
+          return Response.json({ error: "لطفاً ایمیل یا شماره تماس و رمز عبور را وارد کنید." }, { status: 400 });
+        }
+
+        await ensureRadioSchema(env.RADIO_DB);
+        const row =
+          parsedId.kind === "email"
+            ? await env.RADIO_DB.prepare(`SELECT * FROM users WHERE email = ?`).bind(parsedId.value).first<D1UserRow>()
+            : await env.RADIO_DB.prepare(`SELECT * FROM users WHERE phone = ?`).bind(parsedId.value).first<D1UserRow>();
+
+        if (!row || !(await verifyUserPasswordHash(password, row.password_hash))) {
+          return Response.json({ error: "ایمیل/شماره تماس یا رمز عبور نادرست است." }, { status: 401 });
+        }
+
+        const token = await signUserSessionToken(row.id, secret);
+        const { results: histRows = [] } = await env.RADIO_DB.prepare(
+          `SELECT * FROM user_practice_history WHERE user_id = ? ORDER BY created_at DESC LIMIT 30`
+        )
+          .bind(row.id)
+          .all<D1UserHistoryRow>();
+
+        const { results: trackRows = [] } = await env.RADIO_DB.prepare(
+          `SELECT id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback, duration_seconds, likes, status, created_at
+           FROM radio_tracks WHERE user_id = ? ORDER BY created_at DESC LIMIT 30`
+        )
+          .bind(row.id)
+          .all<D1RadioTrackRow>();
+
+        return Response.json({
+          token,
+          user: toPublicWorkerUser(row),
+          history: histRows.map(mapWorkerHistoryRow),
+          radioTracks: trackRows.map((t) => ({
+            id: t.id,
+            performerName: t.performer_name,
+            title: t.title,
+            author: t.author,
+            farsiCategory: t.farsi_category,
+            category: t.category || "",
+            scoreOverall: t.score_overall,
+            coachFeedback: t.coach_feedback,
+            durationSeconds: t.duration_seconds,
+            likes: t.likes,
+            status: t.status === "pending" ? "pending" : "approved",
+            audioUrl: `/api/radio/audio/${t.id}`,
+            createdAt: t.created_at,
+          })),
+        });
+      } catch (err) {
+        console.error("Worker user login failed:", err);
+        return Response.json({ error: "خطا در ورود به حساب کاربری." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/auth/me" && request.method === "GET") {
+      const userId = await getRequestUserId(request, env);
+      if (!userId) {
+        return Response.json({ error: "نشست کاربری معتبر نیست." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      }
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const row = await env.RADIO_DB.prepare(`SELECT * FROM users WHERE id = ?`).bind(userId).first<D1UserRow>();
+        if (!row) {
+          return Response.json({ error: "حساب کاربری یافت نشد." }, { status: 401 });
+        }
+        const { results: histRows = [] } = await env.RADIO_DB.prepare(
+          `SELECT * FROM user_practice_history WHERE user_id = ? ORDER BY created_at DESC LIMIT 30`
+        )
+          .bind(userId)
+          .all<D1UserHistoryRow>();
+
+        const { results: trackRows = [] } = await env.RADIO_DB.prepare(
+          `SELECT id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback, duration_seconds, likes, status, created_at
+           FROM radio_tracks WHERE user_id = ? ORDER BY created_at DESC LIMIT 30`
+        )
+          .bind(userId)
+          .all<D1RadioTrackRow>();
+
+        return Response.json({
+          user: toPublicWorkerUser(row),
+          history: histRows.map(mapWorkerHistoryRow),
+          radioTracks: trackRows.map((t) => ({
+            id: t.id,
+            performerName: t.performer_name,
+            title: t.title,
+            author: t.author,
+            farsiCategory: t.farsi_category,
+            category: t.category || "",
+            scoreOverall: t.score_overall,
+            coachFeedback: t.coach_feedback,
+            durationSeconds: t.duration_seconds,
+            likes: t.likes,
+            status: t.status === "pending" ? "pending" : "approved",
+            audioUrl: `/api/radio/audio/${t.id}`,
+            createdAt: t.created_at,
+          })),
+        });
+      } catch (err) {
+        console.error("Worker user me failed:", err);
+        return Response.json({ error: "خطا در دریافت پروفایل کاربر." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/auth/profile" && request.method === "PUT") {
+      const userId = await getRequestUserId(request, env);
+      if (!userId) {
+        return Response.json({ error: "لطفاً ابتدا وارد حساب کاربری شوید." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      }
+      try {
+        const body = (await request.json()) as Record<string, unknown>;
+        const displayName = typeof body.displayName === "string" ? body.displayName.trim().slice(0, 60) : "";
+        if (displayName.length < 2) {
+          return Response.json({ error: "نام هنری باید حداقل ۲ کاراکتر باشد." }, { status: 400 });
+        }
+
+        const rawEmail = typeof body.email === "string" ? body.email.trim() : "";
+        const rawPhone = typeof body.phone === "string" ? body.phone.trim() : "";
+        const email = rawEmail ? normalizeUserEmail(rawEmail) : null;
+        const phone = rawPhone ? normalizeUserPhone(rawPhone) : null;
+
+        if (rawEmail && !email) {
+          return Response.json({ error: "فرمت ایمیل واردشده معتبر نیست." }, { status: 400 });
+        }
+        if (rawPhone && !phone) {
+          return Response.json({ error: "فرمت شماره تماس معتبر نیست." }, { status: 400 });
+        }
+        if (!email && !phone) {
+          return Response.json({ error: "حداقل ایمیل یا شماره تماس باید در پروفایل ثبت باشد." }, { status: 400 });
+        }
+
+        await ensureRadioSchema(env.RADIO_DB);
+        const existing = await env.RADIO_DB.prepare(`SELECT * FROM users WHERE id = ?`).bind(userId).first<D1UserRow>();
+        if (!existing) {
+          return Response.json({ error: "حساب کاربری یافت نشد." }, { status: 404 });
+        }
+
+        if (email) {
+          const dup = await env.RADIO_DB.prepare(`SELECT id FROM users WHERE email = ? AND id != ?`)
+            .bind(email, userId)
+            .first<{ id: string }>();
+          if (dup) {
+            return Response.json({ error: "این ایمیل برای حساب دیگری ثبت شده است." }, { status: 409 });
+          }
+        }
+        if (phone) {
+          const dup = await env.RADIO_DB.prepare(`SELECT id FROM users WHERE phone = ? AND id != ?`)
+            .bind(phone, userId)
+            .first<{ id: string }>();
+          if (dup) {
+            return Response.json({ error: "این شماره تماس برای حساب دیگری ثبت شده است." }, { status: 409 });
+          }
+        }
+
+        const specialty = sanitizeSpecialty(body.specialty);
+        const favoriteInstrument =
+          typeof body.favoriteInstrument === "string" ? body.favoriteInstrument.trim().slice(0, 60) : "";
+        const bio = typeof body.bio === "string" ? body.bio.trim().slice(0, 280) : "";
+        const updatedAt = new Date().toISOString();
+
+        await env.RADIO_DB.prepare(
+          `UPDATE users SET display_name = ?, email = ?, phone = ?, specialty = ?, favorite_instrument = ?, bio = ?, updated_at = ? WHERE id = ?`
+        )
+          .bind(displayName, email, phone, specialty, favoriteInstrument, bio, updatedAt, userId)
+          .run();
+
+        return Response.json({
+          user: {
+            id: userId,
+            displayName,
+            email,
+            phone,
+            specialty,
+            favoriteInstrument,
+            bio,
+            createdAt: existing.created_at,
+            updatedAt,
+          },
+        });
+      } catch (err) {
+        console.error("Worker profile update failed:", err);
+        return Response.json({ error: "خطا در به‌روزرسانی پروفایل." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/auth/history" && request.method === "POST") {
+      const userId = await getRequestUserId(request, env);
+      if (!userId) {
+        return Response.json({ error: "لطفاً ابتدا وارد حساب کاربری شوید." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      }
+      try {
+        const b = (await request.json()) as Record<string, unknown>;
+        const rawId = typeof b.id === "string" && b.id.trim() ? b.id.trim().slice(0, 60) : `hist-${Date.now()}`;
+        const rowId = `${userId}:${rawId}`;
+        const date = typeof b.date === "string" ? b.date.slice(0, 40) : new Date().toLocaleDateString("fa-IR");
+        const title = typeof b.title === "string" ? b.title.trim().slice(0, 120) : "تمرین نوا";
+        const category =
+          b.category === "singing" || b.category === "dialogue" || b.category === "instrument"
+            ? b.category
+            : "voiceover";
+        const scoreOverall = Math.max(0, Math.min(100, Number(b.score_overall) || 0));
+        const scorePitch = Math.max(0, Math.min(100, Number(b.score_pitch) || 0));
+        const scorePacing = Math.max(0, Math.min(100, Number(b.score_pacing) || 0));
+        const scoreArticulation = Math.max(0, Math.min(100, Number(b.score_articulation) || 0));
+        const scoreEmotion = Math.max(0, Math.min(100, Number(b.score_emotion) || 0));
+        const durationSeconds = Math.max(0, Math.round(Number(b.durationSeconds) || 0));
+        const radioQualified = b.radioQualified ? 1 : 0;
+        const createdAt = new Date().toISOString();
+
+        await ensureRadioSchema(env.RADIO_DB);
+        await env.RADIO_DB.prepare(
+          `INSERT OR REPLACE INTO user_practice_history (
+            id, user_id, date, title, category, score_overall, score_pitch, score_pacing,
+            score_articulation, score_emotion, duration_seconds, radio_qualified, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+          .bind(
+            rowId,
+            userId,
+            date,
+            title,
+            category,
+            scoreOverall,
+            scorePitch,
+            scorePacing,
+            scoreArticulation,
+            scoreEmotion,
+            durationSeconds,
+            radioQualified,
+            createdAt
+          )
+          .run();
+
+        return Response.json({ ok: true }, { status: 201 });
+      } catch (err) {
+        console.error("Worker history save failed:", err);
+        return Response.json({ error: "خطا در ذخیره تاریخچه تمرین." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/auth/history" && request.method === "DELETE") {
+      const userId = await getRequestUserId(request, env);
+      if (!userId) {
+        return Response.json({ error: "نشست کاربری معتبر نیست." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      }
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        await env.RADIO_DB.prepare(`DELETE FROM user_practice_history WHERE user_id = ?`).bind(userId).run();
+        return Response.json({ ok: true });
+      } catch (err) {
+        console.error("Worker history delete failed:", err);
+        return Response.json({ error: "خطا در پاک‌سازی تاریخچه حساب." }, { status: 500 });
+      }
+    }
+
+    // 7. AI Coaching Multi-turn Chat
     if (url.pathname === "/api/chat" && request.method === "POST") {
       try {
         if (!env.GEMINI_API_KEY) {
@@ -235,6 +1609,9 @@ export default {
         } else if (coachId === "coach-2") {
           systemInstruction =
             "تو 'سیمین آوا' مجری خوش‌الحان رادیو و مربی باسابقه فن بیان، آکسان‌گذاری صوتی، دکلمه و گویندگی هستی. لحنت بسیار ملایم، شمرده، فصیح، هنری و سرشار از صمیمیت کلامی است. بر خوانش درست صامت‌ها، تنفس مابین جملات ادبی و نفوذ لحن عاطفی تمرکز داری. همواره به زبان دلسوزانه و هنرمندانه فارسی پاسخ بده.";
+        } else if (coachId === "coach-4") {
+          systemInstruction =
+            "تو 'استاد نواساز' مدرس مجرب سازهای ایرانی و کلاسیک (تار، سه‌تار، سنتور، پیانو، گیتار، ویولن، کمانچه، نی، دف و تمبک) و تئوری موسیقی هستی. لحنت گرم، صبورانه، دقیق و ساختاریافته است. درباره کوک سازها، ریتم‌خوانی، تمرین با مترونوم، تکنیک مضراب یا آرشه و انگشت‌گذاری، گام‌ها و دستگاه‌های موسیقی ایرانی راهنمایی علمی و عملی می‌دهی. همواره به زبان فارسی شیوا پاسخ بده.";
         } else {
           systemInstruction =
             "تو 'دکتر صداساز' مربی علمی صداسازی، بهداشت صوتی و پزشک تارهای صوتی رها از گرفتگی هستی. لحنت مستند علمی، شفادهنده، تشویق‌کننده، شکیبا و بسیار عملیاتی و رسا است. تمرین‌های فیزیکی صوت (همچون Lip Trill، تمرین هومینگ آوایی، مهار لرزش چانه، سرفه سبک) معرفی می‌کنی. پاسخ‌ها همواره کاربردی و فارسی باشد.";

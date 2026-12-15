@@ -1,0 +1,374 @@
+import React, { useState, useEffect } from 'react';
+import {
+  User,
+  Mail,
+  Phone,
+  Music2,
+  Save,
+  LogOut,
+  Radio,
+  CheckCircle2,
+  Clock,
+  RefreshCw,
+  Loader2,
+  Award,
+} from 'lucide-react';
+import { AnalysisHistoryEntry, RadioBroadcastTrack, UserProfile, UserSpecialty } from '../types';
+import SectionWatermark from './SectionWatermark';
+import ProgressReport from './ProgressReport';
+
+interface UserProfilePanelProps {
+  user: UserProfile;
+  token: string;
+  history: AnalysisHistoryEntry[];
+  radioTracks: RadioBroadcastTrack[];
+  onProfileUpdated: (updated: UserProfile) => void;
+  onRefreshAccount: () => Promise<void>;
+  onClearHistory: () => void;
+  onLogout: () => void;
+  onOpenRadio: () => void;
+}
+
+const SPECIALTY_LABELS: Record<UserSpecialty, string> = {
+  all: 'آواز، بیان و ساز',
+  singing: 'خوانندگی و آواز',
+  voiceover: 'گویندگی و دکلمه',
+  instrument: 'نوازندگی ساز و موسیقی',
+};
+
+export default function UserProfilePanel({
+  user,
+  token,
+  history,
+  radioTracks,
+  onProfileUpdated,
+  onRefreshAccount,
+  onClearHistory,
+  onLogout,
+  onOpenRadio,
+}: UserProfilePanelProps) {
+  const [displayName, setDisplayName] = useState(user.displayName);
+  const [email, setEmail] = useState(user.email || '');
+  const [phone, setPhone] = useState(user.phone || '');
+  const [specialty, setSpecialty] = useState<UserSpecialty>(user.specialty);
+  const [favoriteInstrument, setFavoriteInstrument] = useState(user.favoriteInstrument || '');
+  const [bio, setBio] = useState(user.bio || '');
+  const [isSaving, setIsSaving] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDisplayName(user.displayName);
+    setEmail(user.email || '');
+    setPhone(user.phone || '');
+    setSpecialty(user.specialty);
+    setFavoriteInstrument(user.favoriteInstrument || '');
+    setBio(user.bio || '');
+  }, [user]);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSaving) return;
+    setIsSaving(true);
+    setSaveError(null);
+    setSaveMessage(null);
+
+    try {
+      const res = await fetch('/api/auth/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          displayName: displayName.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          specialty,
+          favoriteInstrument: favoriteInstrument.trim(),
+          bio: bio.trim(),
+        }),
+      });
+      const data = (await res.json()) as { user?: UserProfile; error?: string };
+      if (!res.ok || !data.user) {
+        throw new Error(data.error || 'خطا در ذخیره تغییرات پروفایل.');
+      }
+      onProfileUpdated(data.user);
+      setSaveMessage('اطلاعات پروفایل شما با موفقیت ذخیره شد.');
+    } catch (err: unknown) {
+      setSaveError(err instanceof Error ? err.message : 'خطا در به‌روزرسانی پروفایل.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await onRefreshAccount();
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const bestScore = history.length > 0 ? Math.max(...history.map((h) => h.score_overall)) : 0;
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-[#18161E] border border-white/10 rounded-2xl p-6 sm:p-8 relative overflow-hidden space-y-6">
+        <SectionWatermark variant="coach" />
+
+        {/* Profile Banner */}
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
+          <div className="flex items-center gap-4 text-right">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#A238FF] to-[#5B1FA8] text-white text-xl font-black flex items-center justify-center shrink-0">
+              {user.displayName.trim().slice(0, 1) || 'ن'}
+            </div>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-extrabold text-white">{user.displayName}</h2>
+                <span className="text-[11px] font-semibold text-[#C884FF] bg-[#A238FF]/15 border border-[#A238FF]/30 px-2.5 py-0.5 rounded-full">
+                  {SPECIALTY_LABELS[user.specialty]}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                {user.email && (
+                  <span dir="ltr" className="inline-flex items-center gap-1 font-mono">
+                    <Mail className="w-3.5 h-3.5 text-[#C884FF]" />
+                    {user.email}
+                  </span>
+                )}
+                {user.phone && (
+                  <span dir="ltr" className="inline-flex items-center gap-1 font-mono">
+                    <Phone className="w-3.5 h-3.5 text-emerald-400" />
+                    {user.phone}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="px-4 py-2 rounded-full bg-[#0F0D13] hover:bg-white/5 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>همگام‌سازی</span>
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="px-4 py-2 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-bold text-rose-300 flex items-center gap-1.5 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>خروج از حساب</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Summary KPI Strip */}
+        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-3 text-right">
+          <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4">
+            <span className="text-[11px] text-slate-400 block">تمرین‌های ثبت‌شده در حساب</span>
+            <span className="text-xl font-black text-white tabular-nums mt-1 block">{history.length}</span>
+          </div>
+          <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4">
+            <span className="text-[11px] text-slate-400 block">بهترین امتیاز ارزیابی</span>
+            <span className="text-xl font-black text-emerald-400 tabular-nums mt-1 block">
+              {bestScore > 0 ? `${bestScore}%` : '—'}
+            </span>
+          </div>
+          <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4">
+            <span className="text-[11px] text-slate-400 block">آثار ارسالی به رادیو نوا</span>
+            <span className="text-xl font-black text-[#C884FF] tabular-nums mt-1 block">{radioTracks.length}</span>
+          </div>
+        </div>
+
+        {/* Edit Profile Form + Submitted Radio Tracks */}
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <form onSubmit={handleSaveProfile} className="lg:col-span-7 bg-[#0F0D13] border border-white/10 rounded-2xl p-5 space-y-4 text-right">
+            <div className="flex items-center gap-2 text-sm font-bold text-white">
+              <User className="w-4 h-4 text-[#C884FF]" />
+              <span>ویرایش مشخصات پروفایل هنرمند</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-semibold text-slate-400 block mb-1">نام یا نام هنری *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={60}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-semibold text-slate-400 block mb-1">حوزه تخصصی</label>
+                <select
+                  value={specialty}
+                  onChange={(e) => setSpecialty(e.target.value as UserSpecialty)}
+                  className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                >
+                  <option value="all">همه بخش‌ها (آواز، بیان و ساز)</option>
+                  <option value="singing">خوانندگی و آواز</option>
+                  <option value="voiceover">گویندگی، دکلمه و فن بیان</option>
+                  <option value="instrument">نوازندگی ساز و موسیقی</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-semibold text-slate-400 block mb-1">ایمیل</label>
+                <input
+                  type="email"
+                  dir="ltr"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3 py-2 text-xs text-white outline-none text-left"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-semibold text-slate-400 block mb-1">شماره تماس</label>
+                <input
+                  type="tel"
+                  dir="ltr"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="09123456789"
+                  className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3 py-2 text-xs text-white outline-none text-left font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-semibold text-slate-400 block mb-1">ساز یا سبک موردعلاقه</label>
+              <div className="relative">
+                <Music2 className="w-4 h-4 text-slate-500 absolute right-3 top-2.5" />
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={favoriteInstrument}
+                  onChange={(e) => setFavoriteInstrument(e.target.value)}
+                  placeholder="مثلاً: تار و سه‌تار، آواز دشتی، پیانو کلاسیک"
+                  className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-semibold text-slate-400 block mb-1">معرفی کوتاه هنری (اختیاری)</label>
+              <textarea
+                rows={3}
+                maxLength={280}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                placeholder="درباره سابقه، ساز یا هدف تمرین‌های خود بنویسید..."
+                className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3 py-2 text-xs text-white outline-none resize-none"
+              />
+            </div>
+
+            {saveError && (
+              <div className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-3 py-2">
+                {saveError}
+              </div>
+            )}
+            {saveMessage && (
+              <div className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-3 py-2 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{saveMessage}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="px-6 py-2.5 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] disabled:opacity-60 text-white text-xs font-bold transition flex items-center gap-2 cursor-pointer"
+            >
+              {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              <span>ذخیره تغییرات پروفایل</span>
+            </button>
+          </form>
+
+          {/* Submitted Radio Tracks */}
+          <div className="lg:col-span-5 bg-[#0F0D13] border border-white/10 rounded-2xl p-5 space-y-4 text-right flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Radio className="w-4 h-4 text-[#C884FF]" />
+                  <span>وضعیت آثار ارسالی به رادیو نوا</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={onOpenRadio}
+                  className="text-[11px] font-bold text-[#C884FF] hover:text-white transition cursor-pointer"
+                >
+                  باز کردن رادیو ←
+                </button>
+              </div>
+
+              {radioTracks.length === 0 ? (
+                <div className="bg-[#18161E] border border-white/10 rounded-xl p-4 text-xs text-slate-400 leading-relaxed space-y-1">
+                  <p>هنوز اثری از این حساب کاربری برای رادیو نوا ارسال نکرده‌اید.</p>
+                  <p className="text-[11px] text-slate-500">
+                    پس از کسب امتیاز ۹۰ به بالا در تمرین‌های صدا یا ساز، اثر خود را به رادیو بفرستید تا وضعیت تایید آن اینجا نمایش داده شود.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5 max-h-[300px] overflow-y-auto pl-1">
+                  {radioTracks.map((track) => {
+                    const isApproved = (track.status ?? 'approved') === 'approved';
+                    return (
+                      <div
+                        key={track.id}
+                        className="bg-[#18161E] border border-white/10 rounded-xl p-3 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-white truncate">{track.title}</span>
+                          <span className="text-[11px] font-bold text-emerald-400 tabular-nums shrink-0 flex items-center gap-1">
+                            <Award className="w-3 h-3" />
+                            {track.scoreOverall}%
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-slate-400">{track.farsiCategory}</span>
+                          {isApproved ? (
+                            <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+                              <CheckCircle2 className="w-3 h-3" />
+                              منتشر شده روی آنتن
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-amber-400 font-semibold">
+                              <Clock className="w-3 h-3" />
+                              در انتظار تایید ادمین
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="text-[11px] text-slate-500 border-t border-white/10 pt-3">
+              نام هنری پروفایل شما هنگام ارسال آثار +۹۰ به رادیو به‌صورت خودکار پیشنهاد می‌شود.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <ProgressReport history={history} onClearHistory={onClearHistory} />
+    </div>
+  );
+}

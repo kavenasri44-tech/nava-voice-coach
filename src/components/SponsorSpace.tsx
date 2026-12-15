@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
-import { Megaphone, Share2, Check, Mic2, Sparkles } from 'lucide-react';
+import { Megaphone, Share2, Check, Mic2, Sparkles, Send } from 'lucide-react';
+import {
+  TELEGRAM_CHANNEL_URL,
+  TELEGRAM_SUPPORT_HANDLE,
+  TELEGRAM_SUPPORT_URL,
+} from '../config/community';
 
 export default function SponsorSpace() {
   const [linkCopied, setLinkCopied] = useState(false);
@@ -44,35 +49,67 @@ export default function SponsorSpace() {
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-semibold text-[#C884FF]">حامی استودیوی رایگان نوا</span>
-                <span className="text-[11px] text-slate-500 font-mono">SPONSORED SLOT</span>
+                <span className="text-[11px] font-semibold text-[#C884FF]">جایگاه تبلیغات و اسپانسر نوا</span>
+                <span className="text-[11px] text-slate-500 font-mono">SPONSORED BANNER</span>
               </div>
               <h3 className="text-sm font-bold text-white">
-                جایگاه ویژه معرفی تجهیزات صدا، میکروفون و آموزشگاه‌های موسیقی و گویندگی
+                برای تبلیغات تجهیزات استودیویی، سازها و آموزشگاه‌های موسیقی و بیان با آیدی تلگرام{' '}
+                <a
+                  href={TELEGRAM_SUPPORT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  dir="ltr"
+                  className="font-mono text-[#C884FF] hover:underline"
+                >
+                  {TELEGRAM_SUPPORT_HANDLE}
+                </a>{' '}
+                تماس بگیرید
               </h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                تمام امکانات «نوا» برای رشد جامعه گویندگان و خوانندگان به‌صورت ۱۰۰٪ رایگان ارائه می‌شود و از طریق اسپانسرهای حوزه صدا و شبکه تبلیغات پشتیبانی می‌گردد.
+                تمام امکانات استودیوی نوا رایگان است و هزینه‌های آن از طریق این جایگاه تبلیغاتی و حامیان حوزه موسیقی و صدا تامین می‌شود.
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowSponsorInfo((prev) => !prev)}
-            className="px-5 py-2.5 rounded-full border border-white/15 hover:border-[#A238FF] bg-[#0F0D13] text-xs font-bold text-white transition whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-center"
-          >
-            {showSponsorInfo ? 'بستن جزئیات' : 'سفارش تبلیغ و اسپانسر'}
-          </button>
+          <div className="flex flex-wrap sm:flex-col items-stretch gap-2 shrink-0 self-start sm:self-center">
+            <a
+              href={TELEGRAM_SUPPORT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-5 py-2.5 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>رزرو تبلیغ ({TELEGRAM_SUPPORT_HANDLE})</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => setShowSponsorInfo((prev) => !prev)}
+              className="px-4 py-1.5 rounded-full border border-white/15 hover:border-[#A238FF] bg-[#0F0D13] text-[11px] font-semibold text-slate-300 transition whitespace-nowrap cursor-pointer"
+            >
+              {showSponsorInfo ? 'بستن مشخصات فنی' : 'مشخصات جایگاه بنر'}
+            </button>
+          </div>
         </div>
 
         {showSponsorInfo && (
           <div className="bg-[#0F0D13] border border-[#A238FF]/30 rounded-xl p-4 text-xs text-slate-300 leading-relaxed space-y-2 text-right">
             <div className="flex items-center gap-1.5 text-[#C884FF] font-bold">
               <Mic2 className="w-4 h-4" />
-              <span>آماده اتصال به یکتانت، گوگل ادسنس یا اسپانسر مستقیم:</span>
+              <span>آماده اتصال به شبکه تبلیغات یا بنر اسپانسر مستقیم:</span>
             </div>
             <p className="text-slate-400">
-              این کادر با شناسه <span className="font-mono text-white">nava-ad-slot-banner</span> برای قرارگیری اسکریپت بنر همسان (یکتانت / مدیااد / AdSense) یا بنر اسپانسرهای فروشگاه تجهیزات استودیویی طراحی شده است.
+              جایگاه‌های <span className="font-mono text-white">nava-ad-slot-leaderboard</span> و{' '}
+              <span className="font-mono text-white">nava-ad-slot-banner</span> برای درج اسکریپت تبلیغاتی (مثل یکتانت، گوگل ادسنس) یا بنر گرافیکی مستقیم آماده هستند. برای هماهنگی در تلگرام به{' '}
+              <a
+                href={TELEGRAM_SUPPORT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                dir="ltr"
+                className="font-mono text-[#C884FF] hover:underline"
+              >
+                {TELEGRAM_SUPPORT_HANDLE}
+              </a>{' '}
+              پیام دهید.
             </p>
           </div>
         )}
@@ -85,29 +122,52 @@ export default function SponsorSpace() {
             <Sparkles className="w-4 h-4" />
             <span>همه‌چیز رایگان برای همه</span>
           </div>
-          <h3 className="text-sm font-bold text-white">معرفی نوا به دوستان و همکاران</h3>
+          <h3 className="text-sm font-bold text-white">جامعه تلگرام و معرفی نوا به دوستان</h3>
           <p className="text-xs text-slate-300 leading-relaxed">
-            اگر تمرین با نوا برایتان مفید بود، لینک استودیو را با دوستان علاقه‌مند به آواز، پادکست و گویندگی به اشتراک بگذارید.
+            آثار برتر (+۹۰) در رادیو و کانال تلگرام معرفی می‌شوند. به جمع اعضای «نوا» بپیوندید.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleInviteFriends}
-          className="w-full py-2.5 px-4 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold transition flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
-        >
-          {linkCopied ? (
-            <>
-              <Check className="w-4 h-4" />
-              <span>لینک دعوت کپی شد</span>
-            </>
-          ) : (
-            <>
-              <Share2 className="w-4 h-4" />
-              <span>اشتراک‌گذاری لینک سایت</span>
-            </>
-          )}
-        </button>
+        <div className="space-y-2">
+          <a
+            href={TELEGRAM_CHANNEL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-2.5 px-4 rounded-full bg-[#229ED9] hover:bg-[#1D8EC4] text-white text-xs font-bold transition flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>عضویت در کانال رسمی تلگرام نوا</span>
+          </a>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleInviteFriends}
+              className="py-2 px-3 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-[11px] font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              {linkCopied ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>کپی شد</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>اشتراک سایت</span>
+                </>
+              )}
+            </button>
+
+            <a
+              href={TELEGRAM_SUPPORT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2 px-3 rounded-full bg-[#0F0D13] hover:bg-white/5 border border-white/15 text-slate-200 text-[11px] font-semibold transition flex items-center justify-center gap-1 whitespace-nowrap"
+            >
+              <span dir="ltr" className="font-mono text-[#C884FF]">{TELEGRAM_SUPPORT_HANDLE}</span>
+            </a>
+          </div>
+        </div>
       </div>
     </section>
   );
