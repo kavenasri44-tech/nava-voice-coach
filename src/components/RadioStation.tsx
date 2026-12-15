@@ -22,6 +22,8 @@ import {
   LogOut,
   Loader2,
   Volume2,
+  Youtube,
+  Rss,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { RadioBroadcastTrack } from '../types';
@@ -32,6 +34,8 @@ import {
   TELEGRAM_CHANNEL_URL,
   TELEGRAM_SUPPORT_HANDLE,
   TELEGRAM_SUPPORT_URL,
+  YOUTUBE_CHANNEL_URL,
+  PODCAST_RSS_PATH,
 } from '../config/community';
 
 interface CuratedReferenceTrack {
@@ -156,6 +160,7 @@ export default function RadioStation() {
   const [adminTracks, setAdminTracks] = useState<RadioBroadcastTrack[]>([]);
   const [adminBusyTrackId, setAdminBusyTrackId] = useState<string | null>(null);
   const [adminPreview, setAdminPreview] = useState<{ id: string; url: string } | null>(null);
+  const [rssCopied, setRssCopied] = useState(false);
 
   const realAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -778,6 +783,15 @@ export default function RadioStation() {
                   <span>کانال رسمی تلگرام نوا</span>
                 </a>
                 <a
+                  href={YOUTUBE_CHANNEL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-[11px] font-bold transition"
+                >
+                  <Youtube className="w-3.5 h-3.5" />
+                  <span>پادکست یوتیوب نوا</span>
+                </a>
+                <a
                   href={TELEGRAM_SUPPORT_URL}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -1228,6 +1242,47 @@ export default function RadioStation() {
               )
             ) : (
               <div className="space-y-4">
+                <div className="bg-[#18161E] border border-white/10 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-1 text-right">
+                    <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <Rss className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>فید خودکار پادکست یوتیوب (RSS)</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      این لینک را یک‌بار در بخش YouTube Studio &gt; New podcast &gt; Submit RSS feed ثبت کنید:
+                    </p>
+                    <div dir="ltr" className="text-[11px] font-mono text-[#C884FF] truncate">
+                      {typeof window !== 'undefined' ? `${window.location.origin}${PODCAST_RSS_PATH}` : PODCAST_RSS_PATH}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fullUrl =
+                          typeof window !== 'undefined'
+                            ? `${window.location.origin}${PODCAST_RSS_PATH}`
+                            : PODCAST_RSS_PATH;
+                        navigator.clipboard?.writeText(fullUrl).catch(() => {});
+                        setRssCopied(true);
+                        setTimeout(() => setRssCopied(false), 2500);
+                      }}
+                      className="px-3.5 py-2 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      {rssCopied ? <Check className="w-3.5 h-3.5" /> : <Rss className="w-3.5 h-3.5" />}
+                      <span>{rssCopied ? 'لینک RSS کپی شد' : 'کپی لینک RSS'}</span>
+                    </button>
+                    <a
+                      href={PODCAST_RSS_PATH}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-2 rounded-full bg-[#0F0D13] border border-white/15 text-[11px] font-semibold text-slate-300 hover:text-white whitespace-nowrap"
+                    >
+                      مشاهده XML
+                    </a>
+                  </div>
+                </div>
+
                 {(() => {
                   const pendingList = adminTracks.filter((t) => t.status === 'pending');
                   const liveList = adminTracks.filter((t) => t.status !== 'pending');

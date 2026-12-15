@@ -15,6 +15,10 @@ import {
   verifyUserPasswordHash,
   verifyUserSessionToken,
 } from "./shared/userToken.ts";
+import {
+  buildPodcastRssXml,
+  DEFAULT_PODCAST_OWNER_EMAIL,
+} from "./shared/podcastRss.ts";
 
 interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
@@ -48,6 +52,7 @@ interface Env {
   RADIO_ADMIN_PASSWORD?: string;
   RADIO_ADMIN_SESSION_SECRET?: string;
   USER_SESSION_SECRET?: string;
+  PODCAST_OWNER_EMAIL?: string;
   RADIO_DB?: D1Database;
   RADIO_AUDIO?: R2Bucket;
   TELEGRAM_BOT_TOKEN?: string;
@@ -83,6 +88,7 @@ interface D1RadioTrackRow {
   mime_type: string;
   storage_type: string;
   r2_key: string | null;
+  byte_size?: number;
   likes: number;
   status?: string;
   user_id?: string;
@@ -170,6 +176,11 @@ async function ensureRadioSchema(db: D1Database) {
   }
   try {
     await db.prepare(`ALTER TABLE radio_tracks ADD COLUMN user_id TEXT DEFAULT ''`).run();
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.prepare(`ALTER TABLE radio_tracks ADD COLUMN byte_size INTEGER DEFAULT 0`).run();
   } catch {
     // Column already exists
   }
@@ -761,22 +772,26 @@ export default {
             : "audio/webm";
         const id = crypto.randomUUID();
         const createdAt = new Date().toISOString();
+        const audioBytes = base64ToUint8Array(body.base64Audio);
+        const byteSize = audioBytes.byteLength;
 
         let storageType = "d1";
         let r2Key: string | null = null;
 
         if (env.RADIO_AUDIO) {
           storageType = "r2";
-          const ext = cleanMimeType.includes("mp4")
-            ? "m4a"
-            : cleanMimeType.includes("ogg")
-              ? "ogg"
-              : cleanMimeType.includes("wav")
-                ? "wav"
-                : "webm";
+          const ext =
+            cleanMimeType.includes("mpeg") || cleanMimeType.includes("mp3")
+              ? "mp3"
+              : cleanMimeType.includes("mp4")
+                ? "m4a"
+                : cleanMimeType.includes("ogg")
+                  ? "ogg"
+                  : cleanMimeType.includes("wav")
+                    ? "wav"
+                    : "webm";
           r2Key = `radio/${id}.${ext}`;
-          const bytes = base64ToUint8Array(body.base64Audio);
-          await env.RADIO_AUDIO.put(r2Key, bytes, {
+          await env.RADIO_AUDIO.put(r2Key, audioBytes, {
             httpMetadata: { contentType: cleanMimeType },
           });
         } else {
@@ -797,8 +812,8 @@ export default {
         await env.RADIO_DB.prepare(
           `INSERT INTO radio_tracks (
             id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback,
-            duration_seconds, mime_type, storage_type, r2_key, likes, status, user_id, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'pending', ?, ?)`
+            duration_seconds, mime_type, storage_type, r2_key, byte_size, likes, status, user_id, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'pending', ?, ?)`
         )
           .bind(
             id,
@@ -813,6 +828,7 @@ export default {
             cleanMimeType,
             storageType,
             r2Key,
+            byteSize,
             requestUserId,
             createdAt
           )
@@ -844,13 +860,62 @@ export default {
       }
     }
 
+    // 3b. YouTube Podcast RSS 2.0 Feed (Approved + RSS-compatible formats only)
+    if (url.pathname === "/api/radio/rss.xml" && request.method === "GET") {
+      try {
+        let rows: D1RadioTrackRow[] = [];
+        if (env.RADIO_DB) {
+          await ensureRadioSchema(env.RADIO_DB);
+          const { results = [] } = await env.RADIO_DB.prepare(
+            `SELECT id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback,
+                    duration_seconds, mime_type, byte_size, created_at
+             FROM radio_tracks
+             WHERE status = 'approved'
+             ORDER BY created_at DESC
+             LIMIT 50`
+          ).all<D1RadioTrackRow>();
+          rows = results;
+        }
+
+        const xml = buildPodcastRssXml({
+          origin: url.origin,
+          ownerEmail: env.PODCAST_OWNER_EMAIL || DEFAULT_PODCAST_OWNER_EMAIL,
+          tracks: rows.map((row) => ({
+            id: row.id,
+            performerName: row.performer_name,
+            title: row.title,
+            author: row.author,
+            farsiCategory: row.farsi_category,
+            category: row.category || "",
+            scoreOverall: row.score_overall,
+            coachFeedback: row.coach_feedback,
+            durationSeconds: row.duration_seconds,
+            mimeType: row.mime_type,
+            byteSize: row.byte_size || 0,
+            createdAt: row.created_at,
+          })),
+        });
+
+        return new Response(xml, {
+          headers: {
+            "Content-Type": "application/rss+xml; charset=utf-8",
+            "Cache-Control": "public, max-age=300",
+          },
+        });
+      } catch (err) {
+        console.error("Worker podcast RSS failed:", err);
+        return new Response("Failed to generate podcast RSS feed.", { status: 500 });
+      }
+    }
+
     // 4. Radio Audio Stream (Approved public, or Admin Bearer for pending tracks)
     if (url.pathname.startsWith("/api/radio/audio/") && request.method === "GET") {
       try {
         if (!env.RADIO_DB) {
           return Response.json({ error: "رادیو آماده نیست." }, { status: 404 });
         }
-        const id = decodeURIComponent(url.pathname.replace("/api/radio/audio/", "")).trim();
+        const rawId = decodeURIComponent(url.pathname.replace("/api/radio/audio/", "")).trim();
+        const id = rawId.replace(/\.(wav|mp3|m4a|ogg|webm|flac)$/i, "");
         if (!id) {
           return Response.json({ error: "شناسه صوت نامعتبر است." }, { status: 400 });
         }

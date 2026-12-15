@@ -28,6 +28,7 @@ import {
   TELEGRAM_CHANNEL_URL,
   TELEGRAM_SUPPORT_HANDLE,
   TELEGRAM_SUPPORT_URL,
+  YOUTUBE_CHANNEL_URL,
 } from './config/community';
 import { PracticeText, AnalysisResult, AnalysisHistoryEntry, UserProfile, RadioBroadcastTrack } from './types';
 import { CORNER_WEEP_EXERCISES } from './data';
@@ -36,6 +37,15 @@ type StudioTab = 'practice' | 'instrument' | 'karaoke' | 'coach' | 'challenge' |
 
 const STATS_STORAGE_KEY = 'nava_user_stats';
 const HISTORY_STORAGE_KEY = 'nava_analysis_history';
+const GUEST_TRIAL_USED_KEY = 'nava_guest_trial_used';
+
+function loadGuestTrialUsed(): boolean {
+  try {
+    return localStorage.getItem(GUEST_TRIAL_USED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 function loadAnalysisHistory(): AnalysisHistoryEntry[] {
   try {
@@ -89,6 +99,18 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [userRadioTracks, setUserRadioTracks] = useState<RadioBroadcastTrack[]>([]);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [guestTrialUsed, setGuestTrialUsed] = useState<boolean>(loadGuestTrialUsed);
+
+  const isAuthenticated = Boolean(currentUser && authToken);
+
+  const markGuestTrialUsed = () => {
+    setGuestTrialUsed(true);
+    try {
+      localStorage.setItem(GUEST_TRIAL_USED_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const handleRecordingComplete = async (
     _audioBlob: Blob,
@@ -134,6 +156,9 @@ export default function App() {
       }
 
       const result = (await response.json()) as AnalysisResult;
+      if (!isAuthenticated) {
+        markGuestTrialUsed();
+      }
       setAnalysis(result);
       if (typeof result.score_overall === 'number') {
         const entry: AnalysisHistoryEntry = {
@@ -518,6 +543,9 @@ export default function App() {
                     sectionLabel={getSectionFilterLabel(practiceSectionFilter)}
                     onStepText={handleStepPracticeText}
                     onClearText={() => setSelectedText(null)}
+                    isAuthenticated={isAuthenticated}
+                    guestTrialUsed={guestTrialUsed}
+                    onRequireAuth={() => setIsAuthModalOpen(true)}
                   />
 
                   <AnimatePresence mode="wait">
@@ -603,6 +631,9 @@ export default function App() {
                   setPreferredCoachId('coach-4');
                   navigateToStudio('coach');
                 }}
+                isAuthenticated={isAuthenticated}
+                guestTrialUsed={guestTrialUsed}
+                onRequireAuth={() => setIsAuthModalOpen(true)}
               />
 
               <AnimatePresence mode="wait">
@@ -675,6 +706,9 @@ export default function App() {
                   navigateToStudio('practice');
                   handleRecordingComplete(blob, base64, mimeType, duration, piece);
                 }}
+                isAuthenticated={isAuthenticated}
+                guestTrialUsed={guestTrialUsed}
+                onRequireAuth={() => setIsAuthModalOpen(true)}
               />
             </motion.div>
           ) : activeTab === 'coach' ? (
@@ -763,6 +797,15 @@ export default function App() {
             className="text-[#7AD3FF] hover:text-white transition font-semibold"
           >
             کانال تلگرام نوا
+          </a>
+          <span aria-hidden="true" className="text-slate-600">·</span>
+          <a
+            href={YOUTUBE_CHANNEL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-rose-400 hover:text-white transition font-semibold"
+          >
+            کانال یوتیوب نوا
           </a>
           <span aria-hidden="true" className="text-slate-600">·</span>
           <a

@@ -16,10 +16,13 @@ import {
   FileAudio,
   FileText,
   ShieldCheck,
+  UserPlus,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { PracticeText } from '../types';
 import SectionWatermark from './SectionWatermark';
+
+const GUEST_TRIAL_MAX_SECONDS = 30;
 
 interface KaraokeStudioProps {
   selectedText: PracticeText | null;
@@ -30,6 +33,9 @@ interface KaraokeStudioProps {
     durationSeconds: number,
     piece: PracticeText
   ) => void;
+  isAuthenticated?: boolean;
+  guestTrialUsed?: boolean;
+  onRequireAuth?: () => void;
 }
 
 interface ParsedLyricLine {
@@ -75,7 +81,15 @@ function parseLyricsWithOptionalLrc(raw: string): ParsedLyricLine[] {
   return parsed;
 }
 
-export default function KaraokeStudio({ selectedText, onRecordingComplete }: KaraokeStudioProps) {
+export default function KaraokeStudio({
+  selectedText,
+  onRecordingComplete,
+  isAuthenticated = false,
+  guestTrialUsed = false,
+  onRequireAuth,
+}: KaraokeStudioProps) {
+  const isGuestTrialMode = !isAuthenticated && !guestTrialUsed;
+  const canRecord = isAuthenticated || !guestTrialUsed;
   const [uploadedFileName, setUploadedFileName] = useState<string>('');
   const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
   const [customSongTitle, setCustomSongTitle] = useState<string>('آهنگ کارائوکه من');
@@ -99,8 +113,10 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
   });
   const [micError, setMicError] = useState<string | null>(null);
   const [recordedNotice, setRecordedNotice] = useState<boolean>(false);
+  const [recDuration, setRecDuration] = useState<number>(0);
 
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Mic Recorder Refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -156,6 +172,7 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
   useEffect(() => {
     return () => {
       if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
+      if (recTimerRef.current) clearInterval(recTimerRef.current);
       stopMicMonitor();
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         try {
@@ -320,6 +337,10 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
       clearInterval(countdownTimerRef.current);
       countdownTimerRef.current = null;
     }
+    if (recTimerRef.current) {
+      clearInterval(recTimerRef.current);
+      recTimerRef.current = null;
+    }
     if (uploadAudioRef.current && !uploadAudioRef.current.paused) {
       uploadAudioRef.current.pause();
     }
@@ -365,6 +386,10 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
   };
 
   const handleStartKaraoke = async () => {
+    if (withMicRecording && !canRecord) {
+      onRequireAuth?.();
+      return;
+    }
     if (!uploadedUrl) {
       setMicError('لطفاً ابتدا یک فایل صوتی (MP3, WAV, M4A, OGG) از دستگاه خود انتخاب کنید.');
       return;
@@ -427,8 +452,21 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
           };
 
           recStartRef.current = Date.now();
+          setRecDuration(0);
           mr.start(150);
           setIsRecording(true);
+          const enforceGuestLimit = isGuestTrialMode;
+          if (recTimerRef.current) clearInterval(recTimerRef.current);
+          recTimerRef.current = setInterval(() => {
+            const elapsedMs = Date.now() - recStartRef.current;
+            const elapsedSec = Math.floor(elapsedMs / 1000);
+            setRecDuration(
+              enforceGuestLimit ? Math.min(GUEST_TRIAL_MAX_SECONDS, elapsedSec) : elapsedSec
+            );
+            if (enforceGuestLimit && elapsedMs >= GUEST_TRIAL_MAX_SECONDS * 1000) {
+              stopAll();
+            }
+          }, 250);
         } catch {
           setMicError('اجازه میکروفون داده نشد؛ موسیقی بدون ضبط صوت پخش می‌شود.');
         }
@@ -847,20 +885,46 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                {!isPlaying ? (
+              {withMicRecording && !canRecord && !isPlaying && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-2.5">
+                  <span>فرصت تست ۳۰ ثانیه‌ای مهمان انجام شد. برای ضبط‌های بعدی کارائوکه رایگان ثبت‌نام کنید (یا حالت «فقط تمرین» را انتخاب کنید).</span>
                   <button
                     type="button"
-                    onClick={handleStartKaraoke}
-                    className="px-8 py-3.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition shadow-lg shadow-emerald-600/20 cursor-pointer"
+                    onClick={() => onRequireAuth?.()}
+                    className="px-3.5 py-1.5 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <Play className="w-4 h-4 fill-white stroke-none" />
-                    <span>
-                      {withMicRecording
-                        ? 'شروع پخش آهنگ و ضبط هم‌زمان'
-                        : 'شروع پخش آهنگ (تمرین)'}
-                    </span>
+                    ورود / ثبت‌نام
                   </button>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                {!isPlaying ? (
+                  withMicRecording && !canRecord ? (
+                    <button
+                      type="button"
+                      onClick={() => onRequireAuth?.()}
+                      className="px-8 py-3.5 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition shadow-lg cursor-pointer"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>ثبت‌نام یا ورود رایگان برای ضبط کارائوکه</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleStartKaraoke}
+                      className="px-8 py-3.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition shadow-lg shadow-emerald-600/20 cursor-pointer"
+                    >
+                      <Play className="w-4 h-4 fill-white stroke-none" />
+                      <span>
+                        {withMicRecording
+                          ? isGuestTrialMode
+                            ? 'شروع تست رایگان (حداکثر ۳۰ ثانیه)'
+                            : 'شروع پخش آهنگ و ضبط هم‌زمان'
+                          : 'شروع پخش آهنگ (تمرین)'}
+                      </span>
+                    </button>
+                  )
                 ) : (
                   <button
                     type="button"
@@ -868,7 +932,13 @@ export default function KaraokeStudio({ selectedText, onRecordingComplete }: Kar
                     className="px-8 py-3.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer"
                   >
                     <Square className="w-4 h-4 fill-white stroke-none" />
-                    <span>{isRecording ? 'پایان اجرا و دریافت امتیاز' : 'توقف پخش'}</span>
+                    <span>
+                      {isRecording
+                        ? isGuestTrialMode
+                          ? `پایان اجرا (${formatSeconds(recDuration)} / 00:30)`
+                          : 'پایان اجرا و دریافت امتیاز'
+                        : 'توقف پخش'}
+                    </span>
                   </button>
                 )}
 

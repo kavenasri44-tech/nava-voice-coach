@@ -23,6 +23,10 @@ import {
   verifyUserPasswordHash,
   verifyUserSessionToken,
 } from './shared/userToken.ts';
+import {
+  buildPodcastRssXml,
+  DEFAULT_PODCAST_OWNER_EMAIL,
+} from './shared/podcastRss.ts';
 
 dotenv.config();
 
@@ -38,6 +42,7 @@ interface StoredRadioTrack {
   durationSeconds: number;
   mimeType: string;
   fileName: string;
+  byteSize?: number;
   likes: number;
   status?: 'pending' | 'approved';
   userId?: string;
@@ -536,11 +541,20 @@ async function startServer() {
         ? mimeType.split(';')[0]
         : 'audio/webm';
       const id = crypto.randomUUID();
-      const ext = cleanMimeType.includes('mp4') ? 'm4a' : cleanMimeType.includes('ogg') ? 'ogg' : cleanMimeType.includes('wav') ? 'wav' : 'webm';
+      const ext = cleanMimeType.includes('mpeg') || cleanMimeType.includes('mp3')
+        ? 'mp3'
+        : cleanMimeType.includes('mp4')
+          ? 'm4a'
+          : cleanMimeType.includes('ogg')
+            ? 'ogg'
+            : cleanMimeType.includes('wav')
+              ? 'wav'
+              : 'webm';
       const fileName = `${id}.${ext}`;
+      const audioBuffer = Buffer.from(base64Audio, 'base64');
 
       await ensureLocalRadioStore();
-      await fs.writeFile(path.join(AUDIO_DIR, fileName), Buffer.from(base64Audio, 'base64'));
+      await fs.writeFile(path.join(AUDIO_DIR, fileName), audioBuffer);
 
       const requestUserId = await getRequestUserId(req);
 
@@ -556,6 +570,7 @@ async function startServer() {
         durationSeconds: verified.durationSeconds,
         mimeType: cleanMimeType,
         fileName,
+        byteSize: audioBuffer.length,
         likes: 0,
         status: 'pending',
         ...(requestUserId ? { userId: requestUserId } : {}),
@@ -589,10 +604,66 @@ async function startServer() {
     }
   });
 
-  app.get('/api/radio/audio/:id', async (req, res) => {
+  app.get('/api/radio/rss.xml', async (req, res) => {
     try {
       const tracks = await readLocalTracks();
-      const track = tracks.find((t) => t.id === req.params.id);
+      const approved = tracks
+        .filter((t) => (t.status ?? 'approved') === 'approved')
+        .slice()
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 50);
+
+      const enriched = await Promise.all(
+        approved.map(async (t) => {
+          let byteSize = t.byteSize || 0;
+          if (!byteSize && t.fileName) {
+            try {
+              const st = await fs.stat(path.join(AUDIO_DIR, t.fileName));
+              byteSize = st.size;
+            } catch {
+              // Keep estimated fallback
+            }
+          }
+          return {
+            id: t.id,
+            performerName: t.performerName,
+            title: t.title,
+            author: t.author,
+            farsiCategory: t.farsiCategory,
+            category: t.category,
+            scoreOverall: t.scoreOverall,
+            coachFeedback: t.coachFeedback,
+            durationSeconds: t.durationSeconds,
+            mimeType: t.mimeType,
+            byteSize,
+            createdAt: t.createdAt,
+          };
+        })
+      );
+
+      const host = req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`;
+      const rawProto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+      const origin = `${rawProto}://${host}`;
+      const xml = buildPodcastRssXml({
+        origin,
+        ownerEmail: process.env.PODCAST_OWNER_EMAIL || DEFAULT_PODCAST_OWNER_EMAIL,
+        tracks: enriched,
+      });
+
+      res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.send(xml);
+    } catch (err) {
+      console.error('Failed to build podcast RSS feed:', err);
+      res.status(500).type('text/plain').send('Failed to generate podcast RSS feed.');
+    }
+  });
+
+  app.get('/api/radio/audio/:id', async (req, res) => {
+    try {
+      const cleanId = req.params.id.replace(/\.(wav|mp3|m4a|ogg|webm|flac)$/i, '');
+      const tracks = await readLocalTracks();
+      const track = tracks.find((t) => t.id === cleanId);
       if (!track) {
         return res.status(404).json({ error: 'فایل صوتی یافت نشد.' });
       }

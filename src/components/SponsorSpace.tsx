@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Megaphone, Share2, Check, Mic2, Sparkles, Send } from 'lucide-react';
+import { Megaphone, Share2, Check, Mic2, Sparkles, Send, Youtube } from 'lucide-react';
 import {
   TELEGRAM_CHANNEL_URL,
   TELEGRAM_SUPPORT_HANDLE,
   TELEGRAM_SUPPORT_URL,
+  YOUTUBE_CHANNEL_URL,
 } from '../config/community';
 
 export default function SponsorSpace() {
@@ -129,15 +130,27 @@ export default function SponsorSpace() {
         </div>
 
         <div className="space-y-2">
-          <a
-            href={TELEGRAM_CHANNEL_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full py-2.5 px-4 rounded-full bg-[#229ED9] hover:bg-[#1D8EC4] text-white text-xs font-bold transition flex items-center justify-center gap-2 whitespace-nowrap"
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span>عضویت در کانال رسمی تلگرام نوا</span>
-          </a>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <a
+              href={TELEGRAM_CHANNEL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2.5 px-3 rounded-full bg-[#229ED9] hover:bg-[#1D8EC4] text-white text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>کانال تلگرام نوا</span>
+            </a>
+
+            <a
+              href={YOUTUBE_CHANNEL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2.5 px-3 rounded-full bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <Youtube className="w-4 h-4" />
+              <span>پادکست یوتیوب</span>
+            </a>
+          </div>
 
           <div className="grid grid-cols-2 gap-2">
             <button

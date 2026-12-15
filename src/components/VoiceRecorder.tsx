@@ -10,10 +10,13 @@ import {
   ChevronRight,
   Shuffle,
   X,
+  UserPlus,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import SectionWatermark from './SectionWatermark';
 import { PracticeText } from '../types';
+
+const GUEST_TRIAL_MAX_SECONDS = 30;
 
 interface VoiceRecorderProps {
   onRecordingComplete: (audioBlob: Blob, base64Audio: string, mimeType: string, durationSeconds: number) => void;
@@ -22,6 +25,9 @@ interface VoiceRecorderProps {
   sectionLabel?: string;
   onStepText?: (direction: 'prev' | 'next' | 'random') => void;
   onClearText?: () => void;
+  isAuthenticated?: boolean;
+  guestTrialUsed?: boolean;
+  onRequireAuth?: () => void;
 }
 
 export default function VoiceRecorder({
@@ -31,7 +37,12 @@ export default function VoiceRecorder({
   sectionLabel = 'همه بخش‌ها',
   onStepText,
   onClearText,
+  isAuthenticated = false,
+  guestTrialUsed = false,
+  onRequireAuth,
 }: VoiceRecorderProps) {
+  const isGuestTrialMode = !isAuthenticated && !guestTrialUsed;
+  const canRecord = isAuthenticated || !guestTrialUsed;
   const [isRecording, setIsRecording] = useState(false);
   const [permissionError, setPermissionError] = useState<string | null>(null);
   const [recordingDuration, setRecordingDuration] = useState(0);
@@ -156,6 +167,10 @@ export default function VoiceRecorder({
   };
 
   const startRecording = async () => {
+    if (!canRecord) {
+      onRequireAuth?.();
+      return;
+    }
     setPermissionError(null);
     audioChunksRef.current = [];
 
@@ -233,9 +248,17 @@ export default function VoiceRecorder({
       setRecordingDuration(0);
 
       startVisualizer(stream);
+      const enforceGuestLimit = isGuestTrialMode;
       timerIntervalRef.current = setInterval(() => {
-        setRecordingDuration((prev) => prev + 1);
-      }, 1000);
+        const elapsedMs = Date.now() - recordingStartTimeRef.current;
+        const elapsedSec = Math.floor(elapsedMs / 1000);
+        setRecordingDuration(
+          enforceGuestLimit ? Math.min(GUEST_TRIAL_MAX_SECONDS, elapsedSec) : elapsedSec
+        );
+        if (enforceGuestLimit && elapsedMs >= GUEST_TRIAL_MAX_SECONDS * 1000) {
+          stopRecording();
+        }
+      }, 250);
     } catch (err) {
       console.error('Microphone access denied', err);
       setPermissionError(
@@ -245,9 +268,15 @@ export default function VoiceRecorder({
   };
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
+    if (mediaRecorderRef.current && isRecordingRef.current) {
       isRecordingRef.current = false;
-      mediaRecorderRef.current.stop();
+      try {
+        if (mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.stop();
+        }
+      } catch {
+        // Ignore already-stopped recorder
+      }
       setIsRecording(false);
       cleanupAudio();
     }
@@ -346,33 +375,54 @@ export default function VoiceRecorder({
               <Volume2 className="w-6 h-6 text-[#C884FF]" />
               <span className="text-xs">فایل صوتی آماده بازبینی و تحلیل است</span>
             </div>
+          ) : !canRecord ? (
+            <div className="flex flex-col items-center justify-center text-slate-300 text-xs space-y-1 px-4">
+              <span className="text-amber-300 font-bold text-sm">فرصت تست ۳۰ ثانیه‌ای مهمان انجام شد</span>
+              <span className="text-slate-400">برای ضبط‌های بعدی، ذخیره پیشرفت و حضور در رادیو نوا رایگان وارد شوید</span>
+            </div>
           ) : (
-            <div className="flex flex-col items-center justify-center text-slate-400 text-xs space-y-1">
-              <span className="text-[#C884FF] font-semibold text-sm">میکروفون آماده است</span>
+            <div className="flex flex-col items-center justify-center text-slate-400 text-xs space-y-1 px-4">
+              <span className="text-[#C884FF] font-semibold text-sm">
+                {isGuestTrialMode ? '۱ فرصت تست رایگان مهمان (حداکثر ۳۰ ثانیه)' : 'میکروفون آماده است'}
+              </span>
               <span>برای شروع روی دکمه ضبط کلیک کنید</span>
             </div>
           )}
 
           {(isRecording || hasRecorded) && (
             <div className="absolute top-2 left-2 bg-[#18161E] border border-white/10 text-xs font-mono tabular-nums px-2 py-0.5 rounded text-white font-bold">
-              {formatTime(recordingDuration)}
+              {isGuestTrialMode && isRecording
+                ? `${formatTime(recordingDuration)} / 00:30`
+                : formatTime(recordingDuration)}
             </div>
           )}
         </div>
 
         <div className="flex items-center gap-4">
           {!isRecording && !hasRecorded ? (
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={startRecording}
-              className="bg-[#A238FF] hover:bg-[#8E24F0] text-white p-5 rounded-full shadow-lg focus:outline-none flex items-center justify-center transition-colors cursor-pointer"
-              id="start-rec-btn"
-              aria-label="شروع ضبط صدا"
-            >
-              <Mic className="w-6 h-6 text-white" />
-            </motion.button>
+            canRecord ? (
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={startRecording}
+                className="bg-[#A238FF] hover:bg-[#8E24F0] text-white p-5 rounded-full shadow-lg focus:outline-none flex items-center justify-center transition-colors cursor-pointer"
+                id="start-rec-btn"
+                aria-label="شروع ضبط صدا"
+              >
+                <Mic className="w-6 h-6 text-white" />
+              </motion.button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onRequireAuth?.()}
+                id="start-rec-btn"
+                className="bg-[#A238FF] hover:bg-[#8E24F0] text-white px-6 py-3.5 rounded-full shadow-lg flex items-center gap-2 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>ثبت‌نام یا ورود رایگان برای ادامه ضبط</span>
+              </button>
+            )
           ) : isRecording ? (
             <motion.button
               type="button"
@@ -389,14 +439,25 @@ export default function VoiceRecorder({
             </motion.button>
           ) : (
             <div className="flex flex-wrap items-center justify-center gap-3" id="rec-complete-options">
-              <button
-                type="button"
-                onClick={discardRecording}
-                className="bg-[#292533] hover:bg-[#3A3547] text-slate-200 px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4 text-rose-400" />
-                <span>ضبط مجدد</span>
-              </button>
+              {canRecord ? (
+                <button
+                  type="button"
+                  onClick={discardRecording}
+                  className="bg-[#292533] hover:bg-[#3A3547] text-slate-200 px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4 text-rose-400" />
+                  <span>ضبط مجدد</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onRequireAuth?.()}
+                  className="bg-[#A238FF] hover:bg-[#8E24F0] text-white px-5 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>ثبت‌نام برای ضبط بعدی</span>
+                </button>
+              )}
 
               <div className="text-emerald-400 border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5">
                 <CheckCircle className="w-4 h-4" />

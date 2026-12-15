@@ -18,6 +18,7 @@ import {
 import { motion } from 'motion/react';
 import RadioCardModal from './RadioCardModal';
 import { RadioCardPayload } from '../utils/radioCardGenerator';
+import { preparePodcastCompatibleAudio } from '../utils/audioExport';
 
 interface RecordingPayload {
   base64Audio: string;
@@ -111,6 +112,11 @@ export default function AnalysisDashboard({
     setRadioSubmitError(null);
 
     try {
+      const preparedAudio = await preparePodcastCompatibleAudio(
+        recording.base64Audio,
+        recording.mimeType,
+        recording.durationSeconds
+      );
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (userToken) {
         headers.Authorization = `Bearer ${userToken}`;
@@ -120,8 +126,8 @@ export default function AnalysisDashboard({
         headers,
         body: JSON.stringify({
           performerName: trimmed,
-          base64Audio: recording.base64Audio,
-          mimeType: recording.mimeType,
+          base64Audio: preparedAudio.base64Audio,
+          mimeType: preparedAudio.mimeType,
           radioEligibilityToken: analysis.radioEligibilityToken,
         }),
       });
