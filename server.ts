@@ -26,7 +26,13 @@ import {
 import {
   buildPodcastRssXml,
   DEFAULT_PODCAST_OWNER_EMAIL,
+  normalizeRssAudioMime,
 } from './shared/podcastRss.ts';
+import {
+  DEFAULT_SITE_CONFIG,
+  sanitizeSiteConfig,
+  SiteConfig,
+} from './shared/siteConfig.ts';
 
 dotenv.config();
 
@@ -84,6 +90,7 @@ const TRACKS_FILE = path.join(DATA_DIR, 'radio-tracks.json');
 const ADMIN_AUTH_FILE = path.join(DATA_DIR, 'radio-admin.json');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const USER_HISTORY_FILE = path.join(DATA_DIR, 'user-history.json');
+const SITE_CONFIG_FILE = path.join(DATA_DIR, 'site-config.json');
 const EPHEMERAL_ADMIN_SECRET = crypto.randomBytes(32).toString('hex');
 const EPHEMERAL_USER_SECRET = crypto.randomBytes(32).toString('hex');
 
@@ -144,6 +151,22 @@ async function readLocalUserHistory(): Promise<StoredUserHistoryItem[]> {
 async function writeLocalUserHistory(items: StoredUserHistoryItem[]) {
   await ensureLocalRadioStore();
   await fs.writeFile(USER_HISTORY_FILE, JSON.stringify(items, null, 2), 'utf8');
+}
+
+async function readLocalSiteConfig(): Promise<SiteConfig> {
+  await ensureLocalRadioStore();
+  try {
+    const raw = await fs.readFile(SITE_CONFIG_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return sanitizeSiteConfig(parsed, DEFAULT_SITE_CONFIG);
+  } catch {
+    return { ...DEFAULT_SITE_CONFIG };
+  }
+}
+
+async function writeLocalSiteConfig(cfg: SiteConfig) {
+  await ensureLocalRadioStore();
+  await fs.writeFile(SITE_CONFIG_FILE, JSON.stringify(cfg, null, 2), 'utf8');
 }
 
 function toPublicUser(user: StoredUser) {
@@ -1115,6 +1138,156 @@ async function startServer() {
       res.json({ ok: true });
     } catch {
       res.status(500).json({ error: 'خطا در پاک‌سازی تاریخچه حساب.' });
+    }
+  });
+
+  // Endpoints: Public & Admin Site Configuration + Comprehensive Admin Overview
+  app.get('/api/site-config', async (_req, res) => {
+    try {
+      const config = await readLocalSiteConfig();
+      res.json({ config });
+    } catch {
+      res.json({ config: { ...DEFAULT_SITE_CONFIG } });
+    }
+  });
+
+  app.put('/api/admin/site-config', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
+    }
+    try {
+      const current = await readLocalSiteConfig();
+      const updated = sanitizeSiteConfig(
+        {
+          ...(req.body && typeof req.body === 'object' ? req.body : {}),
+          updatedAt: new Date().toISOString(),
+        },
+        current
+      );
+      await writeLocalSiteConfig(updated);
+      res.json({ config: updated });
+    } catch (err) {
+      console.error('Admin site-config update failed:', err);
+      res.status(500).json({ error: 'خطا در ذخیره تنظیمات سایت و تبلیغات.' });
+    }
+  });
+
+  app.get('/api/admin/overview', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
+    }
+    try {
+      const [users, tracks, history, siteConfig] = await Promise.all([
+        readLocalUsers(),
+        readLocalTracks(),
+        readLocalUserHistory(),
+        readLocalSiteConfig(),
+      ]);
+
+      const pendingTracks = tracks.filter((t) => (t.status ?? 'approved') === 'pending').length;
+      const approvedList = tracks.filter((t) => (t.status ?? 'approved') === 'approved');
+      const approvedTracks = approvedList.length;
+      const totalLikes = tracks.reduce((sum, t) => sum + (Number(t.likes) || 0), 0);
+      const rssCompatibleCount = approvedList.filter((t) => Boolean(normalizeRssAudioMime(t.mimeType))).length;
+      const avgScoreOverall =
+        tracks.length > 0
+          ? Math.round(tracks.reduce((sum, t) => sum + (Number(t.scoreOverall) || 0), 0) / tracks.length)
+          : history.length > 0
+            ? Math.round(history.reduce((sum, h) => sum + (Number(h.score_overall) || 0), 0) / history.length)
+            : 0;
+
+      const userPracticeMap = new Map<string, { count: number; bestScore: number }>();
+      for (const h of history) {
+        const cur = userPracticeMap.get(h.userId) || { count: 0, bestScore: 0 };
+        cur.count += 1;
+        if (h.score_overall > cur.bestScore) cur.bestScore = h.score_overall;
+        userPracticeMap.set(h.userId, cur);
+      }
+
+      const userTrackCountMap = new Map<string, number>();
+      for (const t of tracks) {
+        if (t.userId) {
+          userTrackCountMap.set(t.userId, (userTrackCountMap.get(t.userId) || 0) + 1);
+        }
+      }
+
+      const orderedUsers = users
+        .slice()
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .map((u) => {
+          const histStats = userPracticeMap.get(u.id) || { count: 0, bestScore: 0 };
+          return {
+            ...toPublicUser(u),
+            practiceCount: histStats.count,
+            bestScore: histStats.bestScore,
+            trackCount: userTrackCountMap.get(u.id) || 0,
+          };
+        });
+
+      const orderedTracks = tracks
+        .slice()
+        .sort((a, b) => {
+          const sa = (a.status ?? 'approved') === 'pending' ? 0 : 1;
+          const sb = (b.status ?? 'approved') === 'pending' ? 0 : 1;
+          if (sa !== sb) return sa - sb;
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        })
+        .map((t) => ({
+          id: t.id,
+          performerName: t.performerName,
+          title: t.title,
+          author: t.author,
+          farsiCategory: t.farsiCategory,
+          category: t.category,
+          scoreOverall: t.scoreOverall,
+          coachFeedback: t.coachFeedback,
+          durationSeconds: t.durationSeconds,
+          mimeType: t.mimeType,
+          byteSize: t.byteSize || 0,
+          likes: t.likes,
+          status: t.status ?? 'approved',
+          audioUrl: `/api/radio/audio/${t.id}`,
+          createdAt: t.createdAt,
+        }));
+
+      res.json({
+        stats: {
+          totalUsers: users.length,
+          totalAnalyses: history.length,
+          totalTracks: tracks.length,
+          pendingTracks,
+          approvedTracks,
+          totalLikes,
+          avgScoreOverall,
+          rssCompatibleCount,
+        },
+        users: orderedUsers,
+        tracks: orderedTracks,
+        siteConfig,
+      });
+    } catch (err) {
+      console.error('Admin overview failed:', err);
+      res.status(500).json({ error: 'خطا در دریافت گزارش کلی پنل مدیریت.' });
+    }
+  });
+
+  app.delete('/api/admin/users/:id', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
+    }
+    try {
+      const targetId = String(req.params.id || '').trim();
+      const users = await readLocalUsers();
+      if (!users.some((u) => u.id === targetId)) {
+        return res.status(404).json({ error: 'کاربر مورد نظر یافت نشد.' });
+      }
+      await writeLocalUsers(users.filter((u) => u.id !== targetId));
+      const allHistory = await readLocalUserHistory();
+      await writeLocalUserHistory(allHistory.filter((h) => h.userId !== targetId));
+      res.json({ ok: true, id: targetId });
+    } catch (err) {
+      console.error('Admin delete user failed:', err);
+      res.status(500).json({ error: 'خطا در حذف حساب کاربری.' });
     }
   });
 

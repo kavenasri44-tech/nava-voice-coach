@@ -18,7 +18,13 @@ import {
 import {
   buildPodcastRssXml,
   DEFAULT_PODCAST_OWNER_EMAIL,
+  normalizeRssAudioMime,
 } from "./shared/podcastRss.ts";
+import {
+  DEFAULT_SITE_CONFIG,
+  sanitizeSiteConfig,
+  SiteConfig,
+} from "./shared/siteConfig.ts";
 
 interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
@@ -321,6 +327,19 @@ async function getStoredAdminHash(db: D1Database): Promise<string | null> {
     .prepare(`SELECT value FROM admin_settings WHERE key = 'admin_password_hash'`)
     .first<{ value: string }>();
   return row?.value || null;
+}
+
+async function readWorkerSiteConfig(db?: D1Database): Promise<SiteConfig> {
+  if (!db) return { ...DEFAULT_SITE_CONFIG };
+  try {
+    const row = await db
+      .prepare(`SELECT value FROM admin_settings WHERE key = 'site_config'`)
+      .first<{ value: string }>();
+    if (!row?.value) return { ...DEFAULT_SITE_CONFIG };
+    return sanitizeSiteConfig(JSON.parse(row.value), DEFAULT_SITE_CONFIG);
+  } catch {
+    return { ...DEFAULT_SITE_CONFIG };
+  }
 }
 
 async function callGeminiRest(
@@ -1646,6 +1665,215 @@ export default {
       } catch (err) {
         console.error("Worker history delete failed:", err);
         return Response.json({ error: "خطا در پاک‌سازی تاریخچه حساب." }, { status: 500 });
+      }
+    }
+
+    // 6c. Public & Admin Site Configuration + Admin Overview Dashboard (D1)
+    if (url.pathname === "/api/site-config" && request.method === "GET") {
+      try {
+        if (env.RADIO_DB) {
+          await ensureRadioSchema(env.RADIO_DB);
+        }
+        const config = await readWorkerSiteConfig(env.RADIO_DB);
+        return Response.json({ config });
+      } catch {
+        return Response.json({ config: { ...DEFAULT_SITE_CONFIG } });
+      }
+    }
+
+    if (url.pathname === "/api/admin/site-config" && request.method === "PUT") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      }
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const current = await readWorkerSiteConfig(env.RADIO_DB);
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const now = new Date().toISOString();
+        const updated = sanitizeSiteConfig({ ...body, updatedAt: now }, current);
+        await env.RADIO_DB.prepare(
+          `INSERT OR REPLACE INTO admin_settings (key, value, updated_at) VALUES ('site_config', ?, ?)`
+        )
+          .bind(JSON.stringify(updated), now)
+          .run();
+        return Response.json({ config: updated });
+      } catch (err) {
+        console.error("Worker admin site-config failed:", err);
+        return Response.json({ error: "خطا در ذخیره تنظیمات سایت و تبلیغات." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/admin/overview" && request.method === "GET") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({
+          stats: {
+            totalUsers: 0,
+            totalAnalyses: 0,
+            totalTracks: 0,
+            pendingTracks: 0,
+            approvedTracks: 0,
+            totalLikes: 0,
+            avgScoreOverall: 0,
+            rssCompatibleCount: 0,
+          },
+          users: [],
+          tracks: [],
+          siteConfig: { ...DEFAULT_SITE_CONFIG },
+        });
+      }
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+
+        const [usersRes, tracksRes, histStatsRes, siteConfig] = await Promise.all([
+          env.RADIO_DB.prepare(
+            `SELECT id, display_name, email, phone, specialty, favorite_instrument, bio, created_at, updated_at
+             FROM users
+             ORDER BY created_at DESC
+             LIMIT 200`
+          ).all<Omit<D1UserRow, "password_hash">>(),
+          env.RADIO_DB.prepare(
+            `SELECT id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback,
+                    duration_seconds, mime_type, byte_size, likes, status, user_id, created_at
+             FROM radio_tracks
+             ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC
+             LIMIT 100`
+          ).all<D1RadioTrackRow>(),
+          env.RADIO_DB.prepare(
+            `SELECT user_id, COUNT(*) AS cnt, MAX(score_overall) AS best_score, AVG(score_overall) AS avg_score
+             FROM user_practice_history
+             GROUP BY user_id`
+          ).all<{ user_id: string; cnt: number; best_score: number; avg_score: number }>(),
+          readWorkerSiteConfig(env.RADIO_DB),
+        ]);
+
+        const usersRows = usersRes.results || [];
+        const tracksRows = tracksRes.results || [];
+        const histStatsRows = histStatsRes.results || [];
+
+        const userHistMap = new Map<string, { count: number; bestScore: number }>();
+        let totalAnalyses = 0;
+        for (const hs of histStatsRows) {
+          const count = Number(hs.cnt) || 0;
+          totalAnalyses += count;
+          userHistMap.set(hs.user_id, {
+            count,
+            bestScore: Number(hs.best_score) || 0,
+          });
+        }
+
+        const userTrackCountMap = new Map<string, number>();
+        let pendingTracks = 0;
+        let approvedTracks = 0;
+        let totalLikes = 0;
+        let rssCompatibleCount = 0;
+        let trackScoreSum = 0;
+
+        for (const t of tracksRows) {
+          if (t.user_id) {
+            userTrackCountMap.set(t.user_id, (userTrackCountMap.get(t.user_id) || 0) + 1);
+          }
+          const isApproved = (t.status ?? "approved") === "approved";
+          if (isApproved) {
+            approvedTracks += 1;
+            if (normalizeRssAudioMime(t.mime_type)) rssCompatibleCount += 1;
+          } else {
+            pendingTracks += 1;
+          }
+          totalLikes += Number(t.likes) || 0;
+          trackScoreSum += Number(t.score_overall) || 0;
+        }
+
+        const avgScoreOverall =
+          tracksRows.length > 0 ? Math.round(trackScoreSum / tracksRows.length) : 0;
+
+        const users = usersRows.map((u) => {
+          const hs = userHistMap.get(u.id) || { count: 0, bestScore: 0 };
+          return {
+            id: u.id,
+            displayName: u.display_name,
+            email: u.email || null,
+            phone: u.phone || null,
+            specialty: sanitizeSpecialty(u.specialty),
+            favoriteInstrument: u.favorite_instrument || "",
+            bio: u.bio || "",
+            createdAt: u.created_at,
+            updatedAt: u.updated_at,
+            practiceCount: hs.count,
+            bestScore: hs.bestScore,
+            trackCount: userTrackCountMap.get(u.id) || 0,
+          };
+        });
+
+        const tracks = tracksRows.map((t) => ({
+          id: t.id,
+          performerName: t.performer_name,
+          title: t.title,
+          author: t.author,
+          farsiCategory: t.farsi_category,
+          category: t.category || "",
+          scoreOverall: t.score_overall,
+          coachFeedback: t.coach_feedback,
+          durationSeconds: t.duration_seconds,
+          mimeType: t.mime_type,
+          byteSize: t.byte_size || 0,
+          likes: t.likes,
+          status: t.status === "pending" ? "pending" : "approved",
+          audioUrl: `/api/radio/audio/${t.id}`,
+          createdAt: t.created_at,
+        }));
+
+        return Response.json({
+          stats: {
+            totalUsers: users.length,
+            totalAnalyses,
+            totalTracks: tracks.length,
+            pendingTracks,
+            approvedTracks,
+            totalLikes,
+            avgScoreOverall,
+            rssCompatibleCount,
+          },
+          users,
+          tracks,
+          siteConfig,
+        });
+      } catch (err) {
+        console.error("Worker admin overview failed:", err);
+        return Response.json({ error: "خطا در دریافت گزارش کلی پنل مدیریت." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname.startsWith("/api/admin/users/") && request.method === "DELETE") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      }
+      try {
+        const targetId = decodeURIComponent(url.pathname.replace("/api/admin/users/", "")).trim();
+        if (!targetId) {
+          return Response.json({ error: "شناسه کاربر نامعتبر است." }, { status: 400 });
+        }
+        await ensureRadioSchema(env.RADIO_DB);
+        const existing = await env.RADIO_DB.prepare(`SELECT id FROM users WHERE id = ?`)
+          .bind(targetId)
+          .first<{ id: string }>();
+        if (!existing) {
+          return Response.json({ error: "کاربر مورد نظر یافت نشد." }, { status: 404 });
+        }
+        await env.RADIO_DB.prepare(`DELETE FROM user_practice_history WHERE user_id = ?`).bind(targetId).run();
+        await env.RADIO_DB.prepare(`DELETE FROM users WHERE id = ?`).bind(targetId).run();
+        return Response.json({ ok: true, id: targetId });
+      } catch (err) {
+        console.error("Worker admin user delete failed:", err);
+        return Response.json({ error: "خطا در حذف حساب کاربری." }, { status: 500 });
       }
     }
 

@@ -66,7 +66,9 @@ function formatItunesDuration(secondsRaw: number): string {
 
 export function buildPodcastRssXml(options: PodcastRssBuildOptions): string {
   const cleanOrigin = options.origin.replace(/\/+$/, '');
-  const ownerEmail = (options.ownerEmail || DEFAULT_PODCAST_OWNER_EMAIL).trim() || DEFAULT_PODCAST_OWNER_EMAIL;
+  const candidateEmail = String(options.ownerEmail || '').trim();
+  const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(candidateEmail);
+  const ownerEmail = isValidEmail ? candidateEmail : DEFAULT_PODCAST_OWNER_EMAIL;
   const feedUrl = `${cleanOrigin}/api/radio/rss.xml`;
   const coverUrl = `${cleanOrigin}/podcast-cover.jpg`;
   const radioPageUrl = `${cleanOrigin}/?station=radio-1`;

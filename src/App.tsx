@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download, SlidersHorizontal, User } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download, SlidersHorizontal, User, ShieldCheck, Megaphone } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import VoiceRecorder from './components/VoiceRecorder';
 import AnalysisDashboard from './components/AnalysisDashboard';
@@ -19,6 +19,7 @@ import SponsorSpace from './components/SponsorSpace';
 import AdBannerSlot from './components/AdBannerSlot';
 import AuthModal, { AuthSuccessPayload } from './components/AuthModal';
 import UserProfilePanel from './components/UserProfilePanel';
+import AdminDashboard from './components/AdminDashboard';
 import NavaLogo from './components/NavaLogo';
 import PWAInstallButton from './components/PWAInstallButton';
 import OfflineIndicator from './components/OfflineIndicator';
@@ -32,8 +33,9 @@ import {
 } from './config/community';
 import { PracticeText, AnalysisResult, AnalysisHistoryEntry, UserProfile, RadioBroadcastTrack } from './types';
 import { CORNER_WEEP_EXERCISES } from './data';
+import { DEFAULT_SITE_CONFIG, sanitizeSafeUrl, SiteConfig } from '../shared/siteConfig';
 
-type StudioTab = 'practice' | 'instrument' | 'karaoke' | 'coach' | 'challenge' | 'breath' | 'radio' | 'profile';
+type StudioTab = 'practice' | 'instrument' | 'karaoke' | 'coach' | 'challenge' | 'breath' | 'radio' | 'profile' | 'admin';
 
 const STATS_STORAGE_KEY = 'nava_user_stats';
 const HISTORY_STORAGE_KEY = 'nava_analysis_history';
@@ -77,6 +79,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<StudioTab>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('admin') === '1' || window.location.hash === '#admin') return 'admin';
       if (params.get('station')) return 'radio';
     }
     return 'practice';
@@ -100,6 +103,18 @@ export default function App() {
   const [userRadioTracks, setUserRadioTracks] = useState<RadioBroadcastTrack[]>([]);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [guestTrialUsed, setGuestTrialUsed] = useState<boolean>(loadGuestTrialUsed);
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
+
+  useEffect(() => {
+    fetch('/api/site-config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { config?: SiteConfig } | null) => {
+        if (data?.config) {
+          setSiteConfig(data.config);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const isAuthenticated = Boolean(currentUser && authToken);
 
@@ -441,15 +456,29 @@ export default function App() {
 
       {/* MAIN LAYOUT WRAPPER */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 space-y-8">
-        {/* FOCUSED DEEZER-INSPIRED HERO & QUICK ENTRY */}
-        <BrandShowcase
-          onStartPractice={() => navigateToStudio('practice')}
-          onNavigateTab={navigateToStudio}
-          stats={userStats}
-        />
+        {activeTab === 'admin' ? (
+          <AdminDashboard
+            onBackToStudio={() => setActiveTab('practice')}
+            onSiteConfigUpdated={setSiteConfig}
+          />
+        ) : (
+          <>
+            {siteConfig.announcementEnabled && siteConfig.announcementText && (
+              <div className="bg-[#18161E] border border-[#A238FF]/40 rounded-xl px-4 py-3 flex items-center gap-2.5 text-xs text-slate-200">
+                <Megaphone className="w-4 h-4 text-[#C884FF] shrink-0" />
+                <span className="leading-relaxed">{siteConfig.announcementText}</span>
+              </div>
+            )}
 
-        {/* RESPONSIVE TAB WORKSPACE SELECTOR */}
-        <div id="studio-workspace" className="scroll-mt-20 flex items-center justify-start md:justify-center border-b border-white/10 pb-4 overflow-x-auto scrollbar-thin">
+            {/* FOCUSED DEEZER-INSPIRED HERO & QUICK ENTRY */}
+            <BrandShowcase
+              onStartPractice={() => navigateToStudio('practice')}
+              onNavigateTab={navigateToStudio}
+              stats={userStats}
+            />
+
+            {/* RESPONSIVE TAB WORKSPACE SELECTOR */}
+            <div id="studio-workspace" className="scroll-mt-20 flex items-center justify-start md:justify-center border-b border-white/10 pb-4 overflow-x-auto scrollbar-thin">
           <div className="bg-[#18161E] border border-white/10 p-1.5 rounded-full flex items-center gap-1 text-xs font-semibold shrink-0">
             {(
               [
@@ -780,10 +809,12 @@ export default function App() {
         </AnimatePresence>
 
         {/* PRIMARY HORIZONTAL AD BANNER SLOT */}
-        <AdBannerSlot slotId="nava-ad-slot-leaderboard" variant="leaderboard" />
+        <AdBannerSlot slotId="nava-ad-slot-leaderboard" variant="leaderboard" siteConfig={siteConfig} />
 
         {/* NON-INTRUSIVE AD / SPONSOR & SHARE GROWTH SECTION */}
-        <SponsorSpace />
+        <SponsorSpace siteConfig={siteConfig} />
+          </>
+        )}
       </main>
 
       {/* QUIET FOOTER */}
@@ -800,7 +831,7 @@ export default function App() {
           </a>
           <span aria-hidden="true" className="text-slate-600">·</span>
           <a
-            href={YOUTUBE_CHANNEL_URL}
+            href={sanitizeSafeUrl(siteConfig.youtubeChannelUrl, YOUTUBE_CHANNEL_URL) || YOUTUBE_CHANNEL_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="text-rose-400 hover:text-white transition font-semibold"
@@ -809,13 +840,13 @@ export default function App() {
           </a>
           <span aria-hidden="true" className="text-slate-600">·</span>
           <a
-            href={TELEGRAM_SUPPORT_URL}
+            href={sanitizeSafeUrl(siteConfig.adContactUrl, TELEGRAM_SUPPORT_URL) || TELEGRAM_SUPPORT_URL}
             target="_blank"
             rel="noopener noreferrer"
             dir="ltr"
             className="font-mono text-[#C884FF] hover:text-white transition"
           >
-            {TELEGRAM_SUPPORT_HANDLE}
+            {siteConfig.adContactHandle || TELEGRAM_SUPPORT_HANDLE}
           </a>
           <span aria-hidden="true" className="text-slate-600">·</span>
           <button
@@ -825,6 +856,20 @@ export default function App() {
           >
             <Download className="w-3.5 h-3.5" />
             <span>دانلود لوگو</span>
+          </button>
+          <span aria-hidden="true" className="text-slate-600">·</span>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('admin');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className={`inline-flex items-center gap-1.5 transition font-semibold cursor-pointer ${
+              activeTab === 'admin' ? 'text-white' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-[#C884FF]" />
+            <span>پنل مدیریت</span>
           </button>
         </div>
       </footer>

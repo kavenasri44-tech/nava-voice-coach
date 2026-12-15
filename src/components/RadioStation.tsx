@@ -24,12 +24,22 @@ import {
   Volume2,
   Youtube,
   Rss,
+  Video,
+  Smartphone,
+  MonitorPlay,
+  Download,
+  X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { RadioBroadcastTrack } from '../types';
 import SectionWatermark from './SectionWatermark';
 import RadioCardModal from './RadioCardModal';
 import { buildShareMetadata, RadioCardPayload } from '../utils/radioCardGenerator';
+import {
+  generateWaveformVideo,
+  GeneratedWaveformVideo,
+  WaveformVideoFormat,
+} from '../utils/waveformVideoGenerator';
 import {
   TELEGRAM_CHANNEL_URL,
   TELEGRAM_SUPPORT_HANDLE,
@@ -161,12 +171,25 @@ export default function RadioStation() {
   const [adminBusyTrackId, setAdminBusyTrackId] = useState<string | null>(null);
   const [adminPreview, setAdminPreview] = useState<{ id: string; url: string } | null>(null);
   const [rssCopied, setRssCopied] = useState(false);
+  const [generatingVideo, setGeneratingVideo] = useState<{
+    trackId: string;
+    format: WaveformVideoFormat;
+    progress: number;
+    title: string;
+  } | null>(null);
+  const [generatedVideo, setGeneratedVideo] = useState<{
+    trackId: string;
+    title: string;
+    data: GeneratedWaveformVideo;
+  } | null>(null);
 
   const realAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const activeNodesRef = useRef<{ stop: () => void; disconnect: () => void }[]>([]);
   const tuneTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const adminPreviewUrlRef = useRef<string | null>(null);
+  const videoAbortRef = useRef<AbortController | null>(null);
+  const generatedVideoUrlRef = useRef<string | null>(null);
 
   const fetchBroadcastQueue = async () => {
     setIsLoadingTracks(true);
@@ -209,6 +232,12 @@ export default function RadioStation() {
     return () => {
       if (adminPreviewUrlRef.current) {
         URL.revokeObjectURL(adminPreviewUrlRef.current);
+      }
+      if (videoAbortRef.current) {
+        videoAbortRef.current.abort();
+      }
+      if (generatedVideoUrlRef.current) {
+        URL.revokeObjectURL(generatedVideoUrlRef.current);
       }
     };
   }, []);
@@ -331,7 +360,25 @@ export default function RadioStation() {
     }
   };
 
+  const clearGeneratedVideo = () => {
+    if (generatedVideoUrlRef.current) {
+      URL.revokeObjectURL(generatedVideoUrlRef.current);
+      generatedVideoUrlRef.current = null;
+    }
+    setGeneratedVideo(null);
+  };
+
+  const handleCancelVideoGeneration = () => {
+    if (videoAbortRef.current) {
+      videoAbortRef.current.abort();
+      videoAbortRef.current = null;
+    }
+    setGeneratingVideo(null);
+  };
+
   const handleAdminLogout = () => {
+    handleCancelVideoGeneration();
+    clearGeneratedVideo();
     setAdminToken(null);
     setAdminTracks([]);
     if (adminPreviewUrlRef.current) {
@@ -417,11 +464,75 @@ export default function RadioStation() {
         }
         setAdminPreview(null);
       }
+      if (generatingVideo?.trackId === id) {
+        handleCancelVideoGeneration();
+      }
+      if (generatedVideo?.trackId === id) {
+        clearGeneratedVideo();
+      }
       await Promise.all([fetchAdminTracks(adminToken), fetchBroadcastQueue()]);
     } catch (err: unknown) {
       setAdminError(err instanceof Error ? err.message : 'خطا در حذف اثر.');
     } finally {
       setAdminBusyTrackId(null);
+    }
+  };
+
+  const handleGenerateTrackVideo = async (
+    item: RadioBroadcastTrack,
+    format: WaveformVideoFormat
+  ) => {
+    if (!adminToken) return;
+    if (videoAbortRef.current) {
+      videoAbortRef.current.abort();
+    }
+    clearGeneratedVideo();
+    setAdminError(null);
+
+    const controller = new AbortController();
+    videoAbortRef.current = controller;
+    const label = `${item.performerName} — ${item.title}`;
+    setGeneratingVideo({
+      trackId: item.id,
+      format,
+      progress: 1,
+      title: label,
+    });
+
+    try {
+      const result = await generateWaveformVideo({
+        track: item,
+        format,
+        adminToken,
+        signal: controller.signal,
+        onProgress: (percent) => {
+          setGeneratingVideo((prev) =>
+            prev && prev.trackId === item.id ? { ...prev, progress: percent } : prev
+          );
+        },
+      });
+      if (controller.signal.aborted) {
+        URL.revokeObjectURL(result.url);
+        return;
+      }
+      generatedVideoUrlRef.current = result.url;
+      setGeneratedVideo({
+        trackId: item.id,
+        title: label,
+        data: result,
+      });
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      setAdminError(
+        err instanceof Error ? err.message : 'تولید خودکار ویدیوی موج صوتی با خطا مواجه شد.'
+      );
+    } finally {
+      if (videoAbortRef.current === controller) {
+        videoAbortRef.current = null;
+      }
+      setGeneratingVideo((prev) => (prev?.trackId === item.id ? null : prev));
     }
   };
 
@@ -1283,6 +1394,100 @@ export default function RadioStation() {
                   </div>
                 </div>
 
+                {/* Waveform Video Generator Status & Output */}
+                {generatingVideo && (
+                  <div className="bg-[#18161E] border border-[#A238FF]/45 rounded-xl p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Loader2 className="w-4 h-4 text-[#C884FF] animate-spin shrink-0" />
+                        <span className="text-xs font-bold text-white truncate">
+                          در حال رندر{' '}
+                          {generatingVideo.format === 'shorts'
+                            ? 'ویدیوی شورتس (۹:۱۶)'
+                            : 'ویدیوی یوتیوب (۱۶:۹)'}
+                          : {generatingVideo.title}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-xs font-bold text-[#C884FF] tabular-nums">
+                          {generatingVideo.progress}٪
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleCancelVideoGeneration}
+                          className="px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-[11px] font-bold text-rose-300 hover:text-white flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                          <span>لغو</span>
+                        </button>
+                      </div>
+                    </div>
+                    <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-l from-[#A238FF] to-sky-400 transition-all duration-200"
+                        style={{ width: `${Math.max(3, generatingVideo.progress)}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      لطفاً تا پایان رندر زنده موج صوتی (معادل مدت فایل صوتی) این تب را نبندید.
+                    </p>
+                  </div>
+                )}
+
+                {generatedVideo && !generatingVideo && (
+                  <div className="bg-[#18161E] border border-emerald-500/40 rounded-xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                          <Video className="w-4 h-4 shrink-0" />
+                          <span>
+                            ویدیوی{' '}
+                            {generatedVideo.data.format === 'shorts'
+                              ? 'شورتس عمودی (۹:۱۶)'
+                              : 'افقی یوتیوب (۱۶:۹)'}{' '}
+                            آماده دانلود است
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-300 truncate">
+                          {generatedVideo.title} · فرمت{' '}
+                          <span className="uppercase font-mono">{generatedVideo.data.ext}</span> ·{' '}
+                          {(generatedVideo.data.blob.size / (1024 * 1024)).toFixed(2)} مگابایت
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <a
+                          href={generatedVideo.data.url}
+                          download={generatedVideo.data.fileName}
+                          className="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>دانلود ویدیو ({generatedVideo.data.ext.toUpperCase()})</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={clearGeneratedVideo}
+                          className="p-1.5 rounded-full bg-[#0F0D13] border border-white/15 text-slate-400 hover:text-white cursor-pointer"
+                          title="بستن پیش‌نمایش"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex justify-center bg-[#0B0910] rounded-xl p-2 border border-white/10">
+                      <video
+                        src={generatedVideo.data.url}
+                        controls
+                        playsInline
+                        className={
+                          generatedVideo.data.format === 'shorts'
+                            ? 'max-h-[340px] w-auto rounded-lg'
+                            : 'w-full max-w-xl rounded-lg'
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {(() => {
                   const pendingList = adminTracks.filter((t) => t.status === 'pending');
                   const liveList = adminTracks.filter((t) => t.status !== 'pending');
@@ -1317,16 +1522,36 @@ export default function RadioStation() {
                                       type="button"
                                       onClick={() => handleAdminPreviewTrack(item)}
                                       disabled={adminBusyTrackId === item.id}
-                                      className="px-3 py-1.5 rounded-full bg-[#0F0D13] border border-white/15 text-[11px] font-semibold text-slate-200 hover:text-white flex items-center gap-1 cursor-pointer"
+                                      className="px-3 py-1.5 rounded-full bg-[#0F0D13] border border-white/15 text-[11px] font-semibold text-slate-200 hover:text-white flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                       <Volume2 className="w-3.5 h-3.5 text-[#C884FF]" />
                                       <span>{adminPreview?.id === item.id ? 'بستن پخش' : 'شنیدن اثر'}</span>
                                     </button>
                                     <button
                                       type="button"
+                                      onClick={() => handleGenerateTrackVideo(item, 'shorts')}
+                                      disabled={Boolean(generatingVideo) || adminBusyTrackId === item.id}
+                                      className="px-3 py-1.5 rounded-full bg-[#A238FF]/15 hover:bg-[#A238FF]/30 disabled:opacity-45 border border-[#A238FF]/40 text-[11px] font-bold text-[#E9D5FF] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                                      title="ساخت خودکار ویدیوی عمودی ۹:۱۶ برای YouTube Shorts و اینستاگرام"
+                                    >
+                                      <Smartphone className="w-3.5 h-3.5 text-[#C884FF]" />
+                                      <span>شورتس ۹:۱۶</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleGenerateTrackVideo(item, 'landscape')}
+                                      disabled={Boolean(generatingVideo) || adminBusyTrackId === item.id}
+                                      className="px-3 py-1.5 rounded-full bg-sky-500/15 hover:bg-sky-500/30 disabled:opacity-45 border border-sky-400/35 text-[11px] font-bold text-sky-200 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                                      title="ساخت خودکار ویدیوی افقی ۱۶:۹ برای کانال یوتیوب"
+                                    >
+                                      <MonitorPlay className="w-3.5 h-3.5 text-sky-300" />
+                                      <span>ویدیو ۱۶:۹</span>
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={() => handleAdminApproveTrack(item.id)}
                                       disabled={adminBusyTrackId === item.id}
-                                      className="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                      className="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                       <CheckCircle2 className="w-3.5 h-3.5" />
                                       <span>تایید و انتشار</span>
@@ -1335,7 +1560,7 @@ export default function RadioStation() {
                                       type="button"
                                       onClick={() => handleAdminDeleteTrack(item.id)}
                                       disabled={adminBusyTrackId === item.id}
-                                      className="px-3 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-600 border border-rose-500/30 text-rose-300 hover:text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                      className="px-3 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-600 border border-rose-500/30 text-rose-300 hover:text-white text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
                                       <span>رد و حذف</span>
@@ -1356,26 +1581,50 @@ export default function RadioStation() {
                           <div className="text-xs font-bold text-slate-300">
                             آثار تاییدشده روی آنتن ({liveList.length})
                           </div>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                             {liveList.map((item) => (
                               <div
                                 key={item.id}
-                                className="bg-[#18161E] border border-white/10 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                                className="bg-[#18161E] border border-white/10 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
                               >
-                                <div className="min-w-0">
+                                <div className="min-w-0 flex-1">
                                   <div className="font-bold text-white truncate">{item.performerName}</div>
-                                  <div className="text-[11px] text-slate-400 truncate">{item.title} ({item.scoreOverall}%)</div>
+                                  <div className="text-[11px] text-slate-400 truncate">
+                                    {item.title} ({item.scoreOverall}%)
+                                  </div>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleAdminDeleteTrack(item.id)}
-                                  disabled={adminBusyTrackId === item.id}
-                                  className="px-2.5 py-1 rounded-full bg-rose-500/10 hover:bg-rose-600 border border-rose-500/25 text-rose-300 hover:text-white text-[11px] flex items-center gap-1 shrink-0 cursor-pointer"
-                                  title="حذف از رادیو"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                  <span>حذف</span>
-                                </button>
+                                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleGenerateTrackVideo(item, 'shorts')}
+                                    disabled={Boolean(generatingVideo) || adminBusyTrackId === item.id}
+                                    className="px-2.5 py-1 rounded-full bg-[#A238FF]/15 hover:bg-[#A238FF]/30 disabled:opacity-45 border border-[#A238FF]/35 text-[11px] font-semibold text-[#E9D5FF] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                                    title="تولید ویدیوی شورتس ۹:۱۶"
+                                  >
+                                    <Smartphone className="w-3 h-3 text-[#C884FF]" />
+                                    <span>شورتس</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleGenerateTrackVideo(item, 'landscape')}
+                                    disabled={Boolean(generatingVideo) || adminBusyTrackId === item.id}
+                                    className="px-2.5 py-1 rounded-full bg-sky-500/15 hover:bg-sky-500/30 disabled:opacity-45 border border-sky-400/35 text-[11px] font-semibold text-sky-200 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                                    title="تولید ویدیوی افقی ۱۶:۹"
+                                  >
+                                    <MonitorPlay className="w-3 h-3 text-sky-300" />
+                                    <span>۱۶:۹</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAdminDeleteTrack(item.id)}
+                                    disabled={adminBusyTrackId === item.id}
+                                    className="px-2.5 py-1 rounded-full bg-rose-500/10 hover:bg-rose-600 border border-rose-500/25 text-rose-300 hover:text-white text-[11px] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                                    title="حذف از رادیو"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                    <span>حذف</span>
+                                  </button>
+                                </div>
                               </div>
                             ))}
                           </div>
