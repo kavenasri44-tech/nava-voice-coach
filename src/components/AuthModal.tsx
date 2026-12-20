@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
 import { X, UserPlus, LogIn, Mail, Phone, Lock, User, Music2, Loader2, AlertCircle } from 'lucide-react';
 import { AnalysisHistoryEntry, RadioBroadcastTrack, UserProfile, UserSpecialty } from '../types';
+import { UserStreakState } from '../../shared/streak';
 
 export interface AuthSuccessPayload {
   token: string;
   user: UserProfile;
   history: AnalysisHistoryEntry[];
   radioTracks: RadioBroadcastTrack[];
+  streak?: UserStreakState;
 }
 
 interface AuthModalProps {
   isOpen: boolean;
   initialMode?: 'login' | 'register';
+  guestStreak?: UserStreakState | null;
   onClose: () => void;
   onAuthSuccess: (payload: AuthSuccessPayload) => void;
 }
@@ -26,6 +29,7 @@ const SPECIALTY_OPTIONS: Array<{ value: UserSpecialty; label: string }> = [
 export default function AuthModal({
   isOpen,
   initialMode = 'register',
+  guestStreak = null,
   onClose,
   onAuthSuccess,
 }: AuthModalProps) {
@@ -60,6 +64,7 @@ export default function AuthModal({
             password,
             specialty,
             favoriteInstrument: favoriteInstrument.trim(),
+            ...(guestStreak && guestStreak.xp > 0 ? { guestStreak } : {}),
           }),
         });
         const data = (await res.json()) as Partial<AuthSuccessPayload> & { error?: string };
@@ -71,6 +76,7 @@ export default function AuthModal({
           user: data.user,
           history: Array.isArray(data.history) ? data.history : [],
           radioTracks: Array.isArray(data.radioTracks) ? data.radioTracks : [],
+          streak: data.streak,
         });
         onClose();
       } else {
@@ -91,6 +97,7 @@ export default function AuthModal({
           user: data.user,
           history: Array.isArray(data.history) ? data.history : [],
           radioTracks: Array.isArray(data.radioTracks) ? data.radioTracks : [],
+          streak: data.streak,
         });
         onClose();
       }

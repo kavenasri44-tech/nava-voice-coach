@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download, SlidersHorizontal, User, ShieldCheck, Megaphone } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download, SlidersHorizontal, User, ShieldCheck, Megaphone, Share2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import VoiceRecorder from './components/VoiceRecorder';
 import AnalysisDashboard from './components/AnalysisDashboard';
@@ -25,6 +25,8 @@ import PWAInstallButton from './components/PWAInstallButton';
 import OfflineIndicator from './components/OfflineIndicator';
 import ProgressReport from './components/ProgressReport';
 import LogoKitModal from './components/LogoKitModal';
+import StreakBar from './components/StreakBar';
+import ShareSiteModal from './components/ShareSiteModal';
 import {
   TELEGRAM_CHANNEL_URL,
   TELEGRAM_SUPPORT_HANDLE,
@@ -35,6 +37,35 @@ import { PracticeText, AnalysisResult, AnalysisHistoryEntry, UserProfile, RadioB
 import { CORNER_WEEP_EXERCISES } from './data';
 import { DEFAULT_SITE_CONFIG, sanitizeSafeUrl, SiteConfig } from '../shared/siteConfig';
 import { DynamicPracticeItem, WeeklyContentBundle } from '../shared/adminAgent';
+import {
+  applyStreakActivity,
+  createEmptyStreakState,
+  getTodayDateKey,
+  purchaseStreakFreeze,
+  sanitizeStreakState,
+  UserStreakState,
+  XpActivityType,
+} from '../shared/streak';
+
+const STREAK_STORAGE_KEY = 'nava_streak_state';
+
+function loadGuestStreak(): UserStreakState {
+  try {
+    const raw = localStorage.getItem(STREAK_STORAGE_KEY);
+    if (!raw) return createEmptyStreakState();
+    return sanitizeStreakState(JSON.parse(raw));
+  } catch {
+    return createEmptyStreakState();
+  }
+}
+
+function saveGuestStreak(state: UserStreakState) {
+  try {
+    localStorage.setItem(STREAK_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
 
 function toPracticeText(item: DynamicPracticeItem): PracticeText {
   return {
@@ -124,6 +155,24 @@ export default function App() {
   const [guestTrialUsed, setGuestTrialUsed] = useState<boolean>(loadGuestTrialUsed);
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
   const [weeklyContent, setWeeklyContent] = useState<WeeklyContentBundle | null>(null);
+  const [streakState, setStreakState] = useState<UserStreakState>(loadGuestStreak);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isBuyingFreeze, setIsBuyingFreeze] = useState(false);
+  const [xpToast, setXpToast] = useState<string | null>(null);
+  const xpToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showXpToast = (message: string) => {
+    if (!message) return;
+    setXpToast(message);
+    if (xpToastTimerRef.current) clearTimeout(xpToastTimerRef.current);
+    xpToastTimerRef.current = setTimeout(() => setXpToast(null), 3600);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (xpToastTimerRef.current) clearTimeout(xpToastTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     fetch('/api/site-config')
@@ -153,6 +202,93 @@ export default function App() {
     : null;
 
   const isAuthenticated = Boolean(currentUser && authToken);
+
+  const recordStreakActivity = async (
+    type: XpActivityType,
+    opts?: { score?: number; isWeeklyChallenge?: boolean }
+  ) => {
+    if (authToken) {
+      try {
+        const res = await fetch('/api/auth/streak/event', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({
+            type,
+            score: opts?.score,
+            isWeeklyChallenge: opts?.isWeeklyChallenge,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            streak?: UserStreakState;
+            gainedXp?: number;
+            message?: string;
+          };
+          if (data.streak) setStreakState(sanitizeStreakState(data.streak));
+          if (data.gainedXp && data.gainedXp > 0 && data.message) {
+            showXpToast(data.message);
+          }
+        }
+      } catch {
+        // Non-fatal network error
+      }
+      return;
+    }
+
+    setStreakState((prev) => {
+      const result = applyStreakActivity(prev, {
+        type,
+        score: opts?.score,
+        isWeeklyChallenge: opts?.isWeeklyChallenge,
+      });
+      saveGuestStreak(result.next);
+      if (result.gainedXp > 0) {
+        showXpToast(result.message);
+      }
+      return result.next;
+    });
+  };
+
+  const handleBuyStreakFreeze = async () => {
+    if (isBuyingFreeze) return;
+    if (authToken) {
+      setIsBuyingFreeze(true);
+      try {
+        const res = await fetch('/api/auth/streak/freeze', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        const data = (await res.json()) as {
+          streak?: UserStreakState;
+          message?: string;
+          error?: string;
+        };
+        if (res.ok && data.streak) {
+          setStreakState(sanitizeStreakState(data.streak));
+          showXpToast(data.message || 'محافظ استمرار فعال شد.');
+        } else if (data.error) {
+          showXpToast(data.error);
+        }
+      } catch {
+        showXpToast('خطا در فعال‌سازی محافظ استمرار.');
+      } finally {
+        setIsBuyingFreeze(false);
+      }
+      return;
+    }
+
+    const bought = purchaseStreakFreeze(streakState);
+    if (!bought.ok) {
+      showXpToast(bought.error || 'امتیاز کافی ندارید.');
+      return;
+    }
+    setStreakState(bought.next);
+    saveGuestStreak(bought.next);
+    showXpToast('یک محافظ استمرار (Streak Freeze) فعال شد.');
+  };
 
   const markGuestTrialUsed = () => {
     setGuestTrialUsed(true);
@@ -259,6 +395,16 @@ export default function App() {
             body: JSON.stringify(entry),
           }).catch(() => {});
         }
+
+        const isWeekly = Boolean(
+          targetText?.isWeeklyPick ||
+            targetText?.id?.startsWith('challenge-') ||
+            targetText?.id?.startsWith('weekly-challenge-')
+        );
+        recordStreakActivity('analysis', {
+          score: result.score_overall,
+          isWeeklyChallenge: isWeekly,
+        });
       }
     } catch (err: unknown) {
       console.error('Analysis transmission error', err);
@@ -288,6 +434,9 @@ export default function App() {
     setAuthToken(payload.token);
     setCurrentUser(payload.user);
     setUserRadioTracks(payload.radioTracks);
+    if (payload.streak) {
+      setStreakState(sanitizeStreakState(payload.streak));
+    }
     if (payload.history.length > 0) {
       setAnalysisHistory(payload.history);
       const best = Math.max(...payload.history.map((h) => h.score_overall));
@@ -309,6 +458,7 @@ export default function App() {
       setAuthToken(null);
       setCurrentUser(null);
       setUserRadioTracks([]);
+      setStreakState(loadGuestStreak());
       setActiveTab('practice');
       return;
     }
@@ -317,11 +467,15 @@ export default function App() {
         user: UserProfile;
         history: AnalysisHistoryEntry[];
         radioTracks: RadioBroadcastTrack[];
+        streak?: UserStreakState;
       };
       setCurrentUser(data.user);
       setUserRadioTracks(Array.isArray(data.radioTracks) ? data.radioTracks : []);
       if (Array.isArray(data.history) && data.history.length > 0) {
         setAnalysisHistory(data.history);
+      }
+      if (data.streak) {
+        setStreakState(sanitizeStreakState(data.streak));
       }
     }
   };
@@ -330,6 +484,7 @@ export default function App() {
     setAuthToken(null);
     setCurrentUser(null);
     setUserRadioTracks([]);
+    setStreakState(loadGuestStreak());
     if (activeTab === 'profile') {
       setActiveTab('practice');
     }
@@ -514,6 +669,21 @@ export default function App() {
               stats={userStats}
             />
 
+            <StreakBar
+              streak={streakState}
+              isAuthenticated={isAuthenticated}
+              onOpenProfileOrAuth={() => {
+                if (isAuthenticated) {
+                  navigateToStudio('profile');
+                } else {
+                  setIsAuthModalOpen(true);
+                }
+              }}
+              onOpenShare={() => setIsShareModalOpen(true)}
+              onBuyFreeze={handleBuyStreakFreeze}
+              isBuyingFreeze={isBuyingFreeze}
+            />
+
             {/* RESPONSIVE TAB WORKSPACE SELECTOR */}
             <div id="studio-workspace" className="scroll-mt-20 flex items-center justify-start md:justify-center border-b border-white/10 pb-4 overflow-x-auto scrollbar-thin">
           <div className="bg-[#18161E] border border-white/10 p-1.5 rounded-full flex items-center gap-1 text-xs font-semibold shrink-0">
@@ -691,6 +861,7 @@ export default function App() {
             >
               <InstrumentStudio
                 onRecordingComplete={(blob, base64, mimeType, duration, piece) => {
+                  recordStreakActivity('instrument');
                   handleRecordingComplete(blob, base64, mimeType, duration, piece);
                 }}
                 onReset={handleReset}
@@ -770,6 +941,7 @@ export default function App() {
               <KaraokeStudio
                 selectedText={selectedText}
                 onRecordingComplete={(blob, base64, mimeType, duration, piece) => {
+                  recordStreakActivity('karaoke');
                   navigateToStudio('practice');
                   handleRecordingComplete(blob, base64, mimeType, duration, piece);
                 }}
@@ -813,7 +985,7 @@ export default function App() {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.25 }}
             >
-              <VocalTherapyGym />
+              <VocalTherapyGym onBreathComplete={() => recordStreakActivity('breath')} />
             </motion.div>
           ) : activeTab === 'profile' && currentUser && authToken ? (
             <motion.div
@@ -828,6 +1000,10 @@ export default function App() {
                 token={authToken}
                 history={analysisHistory}
                 radioTracks={userRadioTracks}
+                streak={streakState}
+                onBuyFreeze={handleBuyStreakFreeze}
+                isBuyingFreeze={isBuyingFreeze}
+                onOpenShare={() => setIsShareModalOpen(true)}
                 onProfileUpdated={setCurrentUser}
                 onRefreshAccount={handleRefreshAccount}
                 onClearHistory={handleClearHistory}
@@ -852,7 +1028,7 @@ export default function App() {
         <AdBannerSlot slotId="nava-ad-slot-leaderboard" variant="leaderboard" siteConfig={siteConfig} />
 
         {/* NON-INTRUSIVE AD / SPONSOR & SHARE GROWTH SECTION */}
-        <SponsorSpace siteConfig={siteConfig} />
+        <SponsorSpace siteConfig={siteConfig} onOpenShare={() => setIsShareModalOpen(true)} />
           </>
         )}
       </main>
@@ -891,6 +1067,15 @@ export default function App() {
           <span aria-hidden="true" className="text-slate-600">·</span>
           <button
             type="button"
+            onClick={() => setIsShareModalOpen(true)}
+            className="inline-flex items-center gap-1.5 text-emerald-400 hover:text-white transition font-semibold cursor-pointer"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>معرفی به دوستان</span>
+          </button>
+          <span aria-hidden="true" className="text-slate-600">·</span>
+          <button
+            type="button"
             onClick={() => setIsLogoModalOpen(true)}
             className="inline-flex items-center gap-1.5 text-[#C884FF] hover:text-white transition font-semibold cursor-pointer"
           >
@@ -916,10 +1101,37 @@ export default function App() {
 
       <AuthModal
         isOpen={isAuthModalOpen}
+        guestStreak={streakState}
         onClose={() => setIsAuthModalOpen(false)}
         onAuthSuccess={handleAuthSuccess}
       />
+      <ShareSiteModal
+        isOpen={isShareModalOpen}
+        onClose={() => setIsShareModalOpen(false)}
+        userId={currentUser?.id}
+        displayName={currentUser?.displayName}
+        alreadySharedToday={
+          streakState.daily.dateKey === getTodayDateKey() && streakState.daily.shareDone
+        }
+        onShared={() => recordStreakActivity('share_site')}
+      />
       <LogoKitModal isOpen={isLogoModalOpen} onClose={() => setIsLogoModalOpen(false)} />
+      <AnimatePresence>
+        {xpToast && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            transition={{ duration: 0.18 }}
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-5 left-5 z-50 bg-[#18161E] border border-[#A238FF]/50 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 max-w-xs"
+          >
+            <Flame className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="leading-relaxed">{xpToast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <OfflineIndicator />
     </div>
   );
