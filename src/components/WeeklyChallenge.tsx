@@ -19,11 +19,20 @@ interface LeaderboardUser {
 
 interface WeeklyChallengeProps {
   onSelectChallengeText: (text: PracticeText) => void;
+  featuredChallenge?: PracticeText | null;
+  weeklyTip?: string;
 }
 
-export default function WeeklyChallenge({ onSelectChallengeText }: WeeklyChallengeProps) {
+export default function WeeklyChallenge({
+  onSelectChallengeText,
+  featuredChallenge = null,
+  weeklyTip = '',
+}: WeeklyChallengeProps) {
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [challengeIdx, setChallengeIdx] = useState(0);
+  const allChallenges = featuredChallenge
+    ? [featuredChallenge, ...WEEKLY_CHALLENGE_TEXTS]
+    : WEEKLY_CHALLENGE_TEXTS;
   const audioCtxRef = useRef<AudioContext | null>(null);
   const stopTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeOscsRef = useRef<OscillatorNode[]>([]);
@@ -79,13 +88,14 @@ export default function WeeklyChallenge({ onSelectChallengeText }: WeeklyChallen
     },
   ];
 
-  const weeklyChallengeText = WEEKLY_CHALLENGE_TEXTS[challengeIdx] ?? WEEKLY_CHALLENGE_TEXTS[0];
+  const safeIdx = challengeIdx < allChallenges.length ? challengeIdx : 0;
+  const weeklyChallengeText = allChallenges[safeIdx] ?? WEEKLY_CHALLENGE_TEXTS[0];
 
   const handleStepChallenge = (dir: 'prev' | 'next') => {
     setChallengeIdx((prev) =>
       dir === 'next'
-        ? (prev + 1) % WEEKLY_CHALLENGE_TEXTS.length
-        : (prev - 1 + WEEKLY_CHALLENGE_TEXTS.length) % WEEKLY_CHALLENGE_TEXTS.length
+        ? (prev + 1) % allChallenges.length
+        : (prev - 1 + allChallenges.length) % allChallenges.length
     );
   };
 
@@ -204,7 +214,7 @@ export default function WeeklyChallenge({ onSelectChallengeText }: WeeklyChallen
               </button>
 
               <span className="font-semibold text-[#C884FF] tabular-nums">
-                {weeklyChallengeText.author} · {challengeIdx + 1} از {WEEKLY_CHALLENGE_TEXTS.length}
+                {weeklyChallengeText.author} · {safeIdx + 1} از {allChallenges.length}
               </span>
 
               <button
@@ -216,10 +226,23 @@ export default function WeeklyChallenge({ onSelectChallengeText }: WeeklyChallen
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
             </div>
-            <h4 className="text-xs font-bold text-white">{weeklyChallengeText.title}</h4>
+            <div className="space-y-1">
+              {weeklyChallengeText.isWeeklyPick && (
+                <div className="text-[11px] font-bold text-emerald-400">
+                  منتخب تازه {weeklyChallengeText.weekLabel ? `· ${weeklyChallengeText.weekLabel}` : 'این هفته'}
+                </div>
+              )}
+              <h4 className="text-xs font-bold text-white">{weeklyChallengeText.title}</h4>
+            </div>
             <div className="text-xs leading-loose text-slate-200 max-w-sm mx-auto whitespace-pre-line">
               {weeklyChallengeText.text}
             </div>
+            {weeklyTip && (
+              <div className="pt-3 border-t border-white/10 text-[11px] text-slate-300 leading-relaxed text-right">
+                <span className="font-bold text-[#C884FF]">نکته مربی این هفته: </span>
+                {weeklyTip}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-right">

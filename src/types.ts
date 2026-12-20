@@ -13,6 +13,8 @@ export interface PracticeText {
   suggestedTempo: string;
   radioEligible?: boolean;
   isCustom?: boolean;
+  weekLabel?: string;
+  isWeeklyPick?: boolean;
 }
 
 export interface InstrumentPreset {

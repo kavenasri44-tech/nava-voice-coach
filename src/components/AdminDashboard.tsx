@@ -22,9 +22,23 @@ import {
   Check,
   ArrowRight,
   Save,
+  Sparkles,
+  Copy,
+  Send,
+  FileText,
+  ShieldAlert,
 } from 'lucide-react';
 import { RadioBroadcastTrack, UserSpecialty } from '../types';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../../shared/siteConfig';
+import {
+  AdminAgentState,
+  AgentCopyrightRisk,
+  AgentModerationRecommendation,
+  AgentWeeklyReport,
+  EMPTY_AGENT_STATE,
+  TrackAgentReview,
+  WeeklyContentBundle,
+} from '../../shared/adminAgent';
 import { PODCAST_RSS_PATH } from '../config/community';
 import {
   generateWaveformVideo,
@@ -32,7 +46,7 @@ import {
   WaveformVideoFormat,
 } from '../utils/waveformVideoGenerator';
 
-type AdminSection = 'overview' | 'radio' | 'users' | 'settings';
+type AdminSection = 'overview' | 'agent' | 'radio' | 'users' | 'settings';
 
 interface AdminStats {
   totalUsers: number;
@@ -68,6 +82,7 @@ interface AdminTrackRow extends RadioBroadcastTrack {
 interface AdminDashboardProps {
   onBackToStudio: () => void;
   onSiteConfigUpdated: (config: SiteConfig) => void;
+  onWeeklyContentPublished?: (content: WeeklyContentBundle) => void;
 }
 
 function formatDuration(sec: number): string {
@@ -92,9 +107,28 @@ function formatPersianDate(iso: string): string {
   }
 }
 
+function formatAgentRecommendation(rec: AgentModerationRecommendation): {
+  label: string;
+  colorClass: string;
+} {
+  if (rec === 'approve') return { label: 'تایید پیشنهادی', colorClass: 'text-emerald-400' };
+  if (rec === 'reject') return { label: 'رد پیشنهادی', colorClass: 'text-rose-400' };
+  return { label: 'نیازمند بررسی', colorClass: 'text-amber-300' };
+}
+
+function formatCopyrightRisk(risk: AgentCopyrightRisk): {
+  label: string;
+  colorClass: string;
+} {
+  if (risk === 'low') return { label: 'ریسک کپی‌رایت کم', colorClass: 'text-emerald-400' };
+  if (risk === 'high') return { label: 'ریسک کپی‌رایت بالا', colorClass: 'text-rose-400' };
+  return { label: 'ریسک کپی‌رایت متوسط', colorClass: 'text-amber-300' };
+}
+
 export default function AdminDashboard({
   onBackToStudio,
   onSiteConfigUpdated,
+  onWeeklyContentPublished,
 }: AdminDashboardProps) {
   const [section, setSection] = useState<AdminSection>('overview');
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -139,6 +173,19 @@ export default function AdminDashboard({
   const [audioPreview, setAudioPreview] = useState<{ id: string; url: string } | null>(null);
   const audioPreviewUrlRef = useRef<string | null>(null);
   const [rssCopied, setRssCopied] = useState(false);
+
+  // AI Admin Agent state
+  const [agentState, setAgentState] = useState<AdminAgentState>(EMPTY_AGENT_STATE);
+  const [activeContent, setActiveContent] = useState<WeeklyContentBundle | null>(null);
+  const [telegramConfigured, setTelegramConfigured] = useState(false);
+  const [reviewingTrackId, setReviewingTrackId] = useState<string | null>(null);
+  const [generatingWeekly, setGeneratingWeekly] = useState(false);
+  const [publishingWeekly, setPublishingWeekly] = useState(false);
+  const [postingTelegramKey, setPostingTelegramKey] = useState<string | null>(null);
+  const [generatingReport, setGeneratingReport] = useState(false);
+  const [applyWeeklyAnnouncement, setApplyWeeklyAnnouncement] = useState(true);
+  const [postWeeklyToTelegram, setPostWeeklyToTelegram] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Waveform Video Generator
   const [generatingVideo, setGeneratingVideo] = useState<{
@@ -242,6 +289,23 @@ export default function AdminDashboard({
       if (data.siteConfig) {
         setSiteForm(data.siteConfig);
       }
+      try {
+        const agentRes = await fetch('/api/admin/agent/state', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (agentRes.ok) {
+          const agentData = (await agentRes.json()) as {
+            agentState?: AdminAgentState;
+            activeContent?: WeeklyContentBundle | null;
+            telegramConfigured?: boolean;
+          };
+          if (agentData.agentState) setAgentState(agentData.agentState);
+          setActiveContent(agentData.activeContent ?? null);
+          setTelegramConfigured(Boolean(agentData.telegramConfigured));
+        }
+      } catch {
+        // Keep existing agent state on transient failure
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'خطا در بارگذاری اطلاعات.');
     } finally {
@@ -317,6 +381,8 @@ export default function AdminDashboard({
     setAdminToken(null);
     setUsers([]);
     setTracks([]);
+    setAgentState(EMPTY_AGENT_STATE);
+    setActiveContent(null);
     setNotice(null);
     fetchStatus(null);
   };
@@ -481,6 +547,171 @@ export default function AdminDashboard({
     }
   };
 
+  const handleCopyText = (key: string, value: string) => {
+    navigator.clipboard?.writeText(value).catch(() => {});
+    setCopiedKey(key);
+    setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 2000);
+  };
+
+  const handleAgentReviewTrack = async (trackId: string) => {
+    if (!adminToken) return;
+    setReviewingTrackId(trackId);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/admin/agent/review-track/${encodeURIComponent(trackId)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const data = (await res.json()) as {
+        review?: TrackAgentReview;
+        agentState?: AdminAgentState;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error || 'بررسی هوشمند اثر ناموفق بود.');
+      if (data.agentState) {
+        setAgentState(data.agentState);
+      } else if (data.review) {
+        setAgentState((prev) => ({
+          ...prev,
+          reviews: { ...prev.reviews, [trackId]: data.review! },
+        }));
+      }
+      setNotice('پیش‌بررسی هوشمند، ریسک کپی‌رایت و متن‌های یوتیوب و تلگرام آماده شد.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'خطا در بررسی هوشمند اثر.');
+    } finally {
+      setReviewingTrackId(null);
+    }
+  };
+
+  const handleGenerateWeeklyDraft = async () => {
+    if (!adminToken) return;
+    setGeneratingWeekly(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/agent/generate-weekly', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const data = (await res.json()) as {
+        draft?: WeeklyContentBundle;
+        agentState?: AdminAgentState;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error || 'تولید پیش‌نویس هفته جدید ناموفق بود.');
+      if (data.agentState) {
+        setAgentState(data.agentState);
+      } else if (data.draft) {
+        setAgentState((prev) => ({ ...prev, weeklyDraft: data.draft! }));
+      }
+      setNotice('پیش‌نویس هفته جدید با اشعار تاییدشده آماده بررسی و انتشار است.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'خطا در تولید پیش‌نویس هفتگی.');
+    } finally {
+      setGeneratingWeekly(false);
+    }
+  };
+
+  const handlePublishWeeklyDraft = async () => {
+    if (!adminToken || !agentState.weeklyDraft) return;
+    setPublishingWeekly(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/agent/publish-weekly', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          applyAnnouncement: applyWeeklyAnnouncement,
+          postToTelegram: postWeeklyToTelegram,
+        }),
+      });
+      const data = (await res.json()) as {
+        activeContent?: WeeklyContentBundle;
+        agentState?: AdminAgentState;
+        siteConfig?: SiteConfig;
+        telegram?: { sent?: boolean; message?: string };
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error || 'انتشار محتوای هفتگی ناموفق بود.');
+      if (data.activeContent) {
+        setActiveContent(data.activeContent);
+        onWeeklyContentPublished?.(data.activeContent);
+      }
+      if (data.agentState) setAgentState(data.agentState);
+      if (data.siteConfig) {
+        setSiteForm(data.siteConfig);
+        onSiteConfigUpdated(data.siteConfig);
+      }
+      const tgNote = data.telegram?.message ? ` (${data.telegram.message})` : '';
+      setNotice(`محتوای هفته جدید روی سایت منتشر شد${tgNote}.`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'خطا در انتشار محتوای هفتگی.');
+    } finally {
+      setPublishingWeekly(false);
+    }
+  };
+
+  const handlePostToTelegram = async (trackId: string, caption: string) => {
+    if (!adminToken) return;
+    setPostingTelegramKey(trackId);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/agent/post-telegram', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ trackId, caption }),
+      });
+      const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+      if (!res.ok) throw new Error(data.error || 'ارسال به کانال تلگرام ناموفق بود.');
+      setNotice(data.message || 'پست با موفقیت در کانال تلگرام منتشر شد.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'خطا در ارسال به تلگرام.');
+    } finally {
+      setPostingTelegramKey(null);
+    }
+  };
+
+  const handleGenerateWeeklyReport = async () => {
+    if (!adminToken) return;
+    setGeneratingReport(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/agent/weekly-report', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const data = (await res.json()) as {
+        report?: AgentWeeklyReport;
+        agentState?: AdminAgentState;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error || 'تولید گزارش مدیریتی ناموفق بود.');
+      if (data.agentState) {
+        setAgentState(data.agentState);
+      } else if (data.report) {
+        setAgentState((prev) => ({ ...prev, lastReport: data.report! }));
+      }
+      setNotice('گزارش مدیریتی هفته بر اساس آمار واقعی سایت آماده شد.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'خطا در تولید گزارش هفته.');
+    } finally {
+      setGeneratingReport(false);
+    }
+  };
+
   const filteredTracks = useMemo(() => {
     const q = trackQuery.trim().toLowerCase();
     return tracks.filter((t) => {
@@ -512,11 +743,13 @@ export default function AdminDashboard({
   const sectionTitle =
     section === 'overview'
       ? 'نمای کلی و آمار'
-      : section === 'radio'
-        ? 'صف رادیو و ویدیو'
-        : section === 'users'
-          ? 'کاربران ثبت‌نام‌شده'
-          : 'تبلیغات و تنظیمات سایت';
+      : section === 'agent'
+        ? 'ایجنت هوشمند ادمین'
+        : section === 'radio'
+          ? 'صف رادیو و ویدیو'
+          : section === 'users'
+            ? 'کاربران ثبت‌نام‌شده'
+            : 'تبلیغات و تنظیمات سایت';
 
   if (!adminToken) {
     return (
@@ -606,6 +839,7 @@ export default function AdminDashboard({
 
   const navItems: Array<{ id: AdminSection; label: string; icon: React.ReactNode; count?: number }> = [
     { id: 'overview', label: 'نمای کلی', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { id: 'agent', label: 'ایجنت هوشمند', icon: <Sparkles className="w-4 h-4" />, count: agentState.weeklyDraft ? 1 : undefined },
     { id: 'radio', label: 'رادیو و ویدیو', icon: <Radio className="w-4 h-4" />, count: stats.pendingTracks },
     { id: 'users', label: 'کاربران', icon: <Users className="w-4 h-4" />, count: stats.totalUsers },
     { id: 'settings', label: 'تبلیغات و تنظیمات', icon: <Megaphone className="w-4 h-4" /> },
@@ -798,6 +1032,384 @@ export default function AdminDashboard({
                 ) : (
                   <p className="text-xs text-amber-300 tabular-nums">
                     {stats.pendingTracks} اثر جدید (+۹۰) منتظر شنیدن، تایید یا ساخت ویدیوی موج صوتی هستند.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* AI ADMIN AGENT SECTION */}
+          {section === 'agent' && (
+            <div className="space-y-5">
+              {/* Card 1: Radio Queue Pre-Screening & Copyright Check */}
+              <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3.5">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <ShieldAlert className="w-4 h-4 text-[#C884FF] shrink-0" />
+                      <span>پیش‌بررسی هوشمند صف رادیو و کپی‌رایت</span>
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      بررسی ریسک کپی‌رایت برای پادکست یوتیوب، خلاصه کیفیت و تولید خودکار عنوان یوتیوب و کپشن تلگرام. تایید نهایی با شماست.
+                    </p>
+                  </div>
+                  {!telegramConfigured && (
+                    <span className="text-[11px] text-amber-300 shrink-0">
+                      ارسال مستقیم تلگرام غیرفعال (متغیرهای ربات ثبت نشده)
+                    </span>
+                  )}
+                </div>
+
+                {tracks.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-4 text-center">
+                    هنوز اثری در صف رادیو نوا ثبت نشده است.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-white/10">
+                    {tracks.slice(0, 12).map((item) => {
+                      const review = agentState.reviews[item.id];
+                      const isPending = item.status === 'pending';
+                      const isReviewing = reviewingTrackId === item.id;
+                      const recMeta = review ? formatAgentRecommendation(review.recommendation) : null;
+                      const riskMeta = review ? formatCopyrightRisk(review.copyrightRisk) : null;
+                      const tgFullText = review
+                        ? [review.telegramCaption, review.hashtags.join(' ')].filter(Boolean).join('\n\n')
+                        : '';
+
+                      return (
+                        <div key={item.id} className="py-4 space-y-3">
+                          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2 text-xs">
+                                <span className="font-bold text-white">{item.performerName}</span>
+                                <span className="text-slate-500">—</span>
+                                <span className="text-slate-200">{item.title}</span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400 tabular-nums">
+                                <span className={isPending ? 'text-amber-300 font-semibold' : 'text-emerald-400 font-semibold'}>
+                                  {isPending ? 'در انتظار تایید' : 'منتشرشده'}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span>امتیاز {item.scoreOverall}٪</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{formatDuration(item.durationSeconds)}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{item.farsiCategory}</span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleAgentReviewTrack(item.id)}
+                                disabled={isReviewing || busyId === item.id}
+                                className="px-3 py-1.5 rounded-lg bg-[#A238FF]/15 hover:bg-[#A238FF]/30 disabled:opacity-50 border border-[#A238FF]/40 text-xs font-bold text-[#E9D5FF] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                {isReviewing ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Sparkles className="w-3.5 h-3.5 text-[#C884FF]" />
+                                )}
+                                <span>{review ? 'بررسی مجدد' : 'بررسی با ایجنت'}</span>
+                              </button>
+
+                              {isPending && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleApproveTrack(item.id)}
+                                  disabled={busyId === item.id}
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>تایید و انتشار</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {review && recMeta && riskMeta && (
+                            <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4 space-y-3 text-xs">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <span className={`font-bold ${recMeta.colorClass}`}>{recMeta.label}</span>
+                                <span aria-hidden="true" className="text-slate-600">·</span>
+                                <span className={`font-semibold ${riskMeta.colorClass}`}>{riskMeta.label}</span>
+                                <span aria-hidden="true" className="text-slate-600">·</span>
+                                <span className="text-slate-400">
+                                  {review.audioInspected ? 'صدا مستقیم شنیده شد' : 'بررسی بر اساس مشخصات متنی'}
+                                </span>
+                              </div>
+
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] leading-relaxed">
+                                <div className="space-y-1">
+                                  <div className="font-bold text-slate-200">ارزیابی کیفیت</div>
+                                  <p className="text-slate-400">{review.qualitySummary}</p>
+                                </div>
+                                <div className="space-y-1">
+                                  <div className="font-bold text-slate-200">دلیل ریسک کپی‌رایت</div>
+                                  <p className="text-slate-400">{review.copyrightReason}</p>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 border-t border-white/10 pt-3">
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-slate-200">عنوان و توضیحات یوتیوب</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleCopyText(
+                                          `yt-${item.id}`,
+                                          `${review.suggestedTitle}\n\n${review.youtubeDescription}\n\n${review.hashtags.join(' ')}`
+                                        )
+                                      }
+                                      className="text-[11px] text-[#C884FF] hover:text-white flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                      {copiedKey === `yt-${item.id}` ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                      <span>{copiedKey === `yt-${item.id}` ? 'کپی شد' : 'کپی'}</span>
+                                    </button>
+                                  </div>
+                                  <div className="text-[11px] font-semibold text-white">{review.suggestedTitle}</div>
+                                  <p className="text-[11px] text-slate-400 whitespace-pre-line leading-relaxed">
+                                    {review.youtubeDescription}
+                                  </p>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-slate-200">کپشن تلگرام</span>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyText(`tg-${item.id}`, tgFullText)}
+                                        className="text-[11px] text-[#C884FF] hover:text-white flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                                      >
+                                        {copiedKey === `tg-${item.id}` ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                        <span>{copiedKey === `tg-${item.id}` ? 'کپی شد' : 'کپی'}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePostToTelegram(item.id, tgFullText)}
+                                        disabled={!telegramConfigured || postingTelegramKey === item.id}
+                                        className="px-2.5 py-1 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white text-[11px] font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                                      >
+                                        {postingTelegramKey === item.id ? (
+                                          <Loader2 className="w-3 h-3 animate-spin" />
+                                        ) : (
+                                          <Send className="w-3 h-3" />
+                                        )}
+                                        <span>ارسال به تلگرام</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <p className="text-[11px] text-slate-400 whitespace-pre-line leading-relaxed">
+                                    {review.telegramCaption}
+                                  </p>
+                                  <div className="text-[11px] text-sky-300/90">{review.hashtags.join(' ')}</div>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Card 2: Weekly Verified Content & Poem Rotation */}
+              <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3.5">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#C884FF] shrink-0" />
+                      <span>چرخاندن هفتگی محتوا و اشعار تاییدشده</span>
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      انتخاب اشعار اصیل از بانک ادبی تاییدشده برای ۴ بخش (آواز، دکلمه، حماسه، گویندگی) به‌همراه نکته و اطلاعیه هفته.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGenerateWeeklyDraft}
+                    disabled={generatingWeekly}
+                    className="px-4 py-2 rounded-lg bg-[#A238FF] hover:bg-[#8E24F0] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {generatingWeekly ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    <span>تولید پیش‌نویس هفته جدید</span>
+                  </button>
+                </div>
+
+                <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4 space-y-2 text-xs">
+                  <div className="font-bold text-slate-200">محتوای فعال فعلی روی سایت</div>
+                  {activeContent ? (
+                    <div className="space-y-1.5 text-[11px] text-slate-300">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[#C884FF] font-bold">{activeContent.weekLabel}</span>
+                        <span aria-hidden="true" className="text-slate-600">·</span>
+                        <span>چالش ویژه: {activeContent.featuredChallenge.title}</span>
+                      </div>
+                      <div className="text-slate-400">
+                        آثار فعال:{' '}
+                        {activeContent.sectionItems.map((i) => i.title).join(' · ')}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      هنوز بسته هفتگی توسط ایجنت منتشر نشده است؛ سایت اکنون متون پیش‌فرض را نمایش می‌دهد.
+                    </p>
+                  )}
+                </div>
+
+                {agentState.weeklyDraft && (
+                  <div className="bg-[#0F0D13] border border-[#A238FF]/35 rounded-xl p-4 space-y-4 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                      <div className="font-bold text-white">
+                        پیش‌نویس آماده انتشار: <span className="text-[#C884FF]">{agentState.weeklyDraft.weekLabel}</span>
+                      </div>
+                      <span className="text-[11px] text-emerald-400 font-semibold">
+                        چالش منتخب: {agentState.weeklyDraft.featuredChallenge.title}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
+                      <div className="space-y-1">
+                        <div className="font-bold text-slate-200">متن اطلاعیه بالای سایت</div>
+                        <p className="text-slate-400 leading-relaxed">{agentState.weeklyDraft.announcementText}</p>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="font-bold text-slate-200">نکته آموزشی مربی این هفته</div>
+                        <p className="text-slate-400 leading-relaxed">{agentState.weeklyDraft.weeklyTip}</p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 border-t border-white/10 pt-3">
+                      {agentState.weeklyDraft.sectionItems.map((item) => (
+                        <div key={item.id} className="bg-[#18161E] border border-white/10 rounded-lg p-3 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-bold text-[#C884FF]">{item.farsiCategory}</span>
+                            <span className="text-slate-400">{item.farsiDifficulty}</span>
+                          </div>
+                          <div className="font-bold text-white text-xs">{item.title}</div>
+                          <div className="text-[11px] text-slate-400">اثر: {item.author}</div>
+                          <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-2 whitespace-pre-line">
+                            {item.text}
+                          </p>
+                          <div className="text-[10px] text-slate-500 pt-1">{item.suggestedTempo}</div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-white/10 pt-3">
+                      <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-300">
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={applyWeeklyAnnouncement}
+                            onChange={(e) => setApplyWeeklyAnnouncement(e.target.checked)}
+                            className="accent-[#A238FF]"
+                          />
+                          <span>اعمال اطلاعیه در نوار بالای سایت</span>
+                        </label>
+                        <label className={`flex items-center gap-1.5 ${telegramConfigured ? 'cursor-pointer' : 'opacity-50'}`}>
+                          <input
+                            type="checkbox"
+                            checked={postWeeklyToTelegram && telegramConfigured}
+                            disabled={!telegramConfigured}
+                            onChange={(e) => setPostWeeklyToTelegram(e.target.checked)}
+                            className="accent-[#A238FF]"
+                          />
+                          <span>انتشار در کانال تلگرام</span>
+                        </label>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handlePublishWeeklyDraft}
+                        disabled={publishingWeekly}
+                        className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {publishingWeekly ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        )}
+                        <span>تایید و انتشار روی سایت</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Card 3: AI Weekly Executive Report */}
+              <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3.5">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-[#C884FF] shrink-0" />
+                      <span>گزارش مدیریتی هفته</span>
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      جمع‌بندی واقعی آمار کاربران، صف رادیو و پیشنهاد عملیاتی برای هفته آینده.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGenerateWeeklyReport}
+                    disabled={generatingReport}
+                    className="px-4 py-2 rounded-lg bg-[#0F0D13] border border-white/15 hover:border-[#A238FF] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {generatingReport ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <FileText className="w-3.5 h-3.5 text-[#C884FF]" />
+                    )}
+                    <span>تولید گزارش هوشمند</span>
+                  </button>
+                </div>
+
+                {agentState.lastReport ? (
+                  <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="font-bold text-white">{agentState.lastReport.headline}</h4>
+                      <span className="text-[11px] text-slate-500 tabular-nums">
+                        {formatPersianDate(agentState.lastReport.generatedAt)}
+                      </span>
+                    </div>
+                    <p className="text-slate-300 leading-relaxed whitespace-pre-line">
+                      {agentState.lastReport.summary}
+                    </p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-white/10 pt-3">
+                      <div className="space-y-1.5">
+                        <div className="font-bold text-emerald-400">نکات کلیدی</div>
+                        <ul className="space-y-1 text-[11px] text-slate-300 list-disc pr-4">
+                          {agentState.lastReport.highlights.map((h, i) => (
+                            <li key={i}>{h}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="font-bold text-amber-300">اقدام‌های پیشنهادی</div>
+                        <ul className="space-y-1 text-[11px] text-slate-300 list-disc pr-4">
+                          {agentState.lastReport.actionItems.map((a, i) => (
+                            <li key={i}>{a}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-white/10 pt-3 text-[11px] text-slate-300">
+                      <span className="font-bold text-[#C884FF]">پیشنهاد هفته آینده: </span>
+                      {agentState.lastReport.nextWeekIdea}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    هنوز گزارشی تولید نشده است. برای دریافت تحلیل آمار فعلی روی «تولید گزارش هوشمند» بزنید.
                   </p>
                 )}
               </div>

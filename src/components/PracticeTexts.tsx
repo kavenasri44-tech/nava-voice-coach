@@ -15,10 +15,14 @@ import {
 
 export type PracticeSectionFilter = 'all' | 'singing' | 'poetry' | 'epic' | 'media' | 'custom';
 
-export function getFilteredPracticeTexts(filter: PracticeSectionFilter): PracticeText[] {
-  if (filter === 'all') return PRACTICE_TEXTS;
+export function getFilteredPracticeTexts(
+  filter: PracticeSectionFilter,
+  extraTexts: PracticeText[] = []
+): PracticeText[] {
+  const combined = extraTexts.length > 0 ? [...extraTexts, ...PRACTICE_TEXTS] : PRACTICE_TEXTS;
+  if (filter === 'all') return combined;
   if (filter === 'custom') return [];
-  return PRACTICE_TEXTS.filter((t) => (t.sectionGroup ?? t.category) === filter);
+  return combined.filter((t) => (t.sectionGroup ?? t.category) === filter);
 }
 
 export function getSectionFilterLabel(filter: PracticeSectionFilter): string {
@@ -44,6 +48,7 @@ interface PracticeTextsProps {
   onSectionFilterChange: (filter: PracticeSectionFilter) => void;
   onSelect: (text: PracticeText | null) => void;
   onStepText: (direction: 'prev' | 'next' | 'random') => void;
+  extraTexts?: PracticeText[];
 }
 
 export default function PracticeTexts({
@@ -52,6 +57,7 @@ export default function PracticeTexts({
   onSectionFilterChange,
   onSelect,
   onStepText,
+  extraTexts = [],
 }: PracticeTextsProps) {
   const [customTitle, setCustomTitle] = useState('');
   const [customAuthor, setCustomAuthor] = useState('');
@@ -59,7 +65,7 @@ export default function PracticeTexts({
   const [customBody, setCustomBody] = useState('');
   const [customError, setCustomError] = useState<string | null>(null);
 
-  const filteredTexts = getFilteredPracticeTexts(sectionFilter);
+  const filteredTexts = getFilteredPracticeTexts(sectionFilter, extraTexts);
   const currentIndex = selectedText ? filteredTexts.findIndex((t) => t.id === selectedText.id) : -1;
 
   const getDifficultyColor = (diff: string) => {
@@ -78,7 +84,7 @@ export default function PracticeTexts({
   const handleFilterClick = (nextFilter: PracticeSectionFilter) => {
     onSectionFilterChange(nextFilter);
     if (nextFilter !== 'custom') {
-      const nextList = getFilteredPracticeTexts(nextFilter);
+      const nextList = getFilteredPracticeTexts(nextFilter, extraTexts);
       if (nextList.length > 0 && (!selectedText || !nextList.some((t) => t.id === selectedText.id))) {
         onSelect(nextList[0]);
       }
@@ -349,8 +355,16 @@ export default function PracticeTexts({
               >
                 <div className="space-y-3 w-full">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#C884FF]">{item.farsiCategory}</span>
-                    <span className={`font-medium ${getDifficultyColor(item.difficulty)}`}>
+                    <span className="font-semibold text-[#C884FF] flex items-center gap-2 min-w-0">
+                      <span className="truncate">{item.farsiCategory}</span>
+                      {item.isWeeklyPick && (
+                        <>
+                          <span aria-hidden="true" className="text-slate-600">·</span>
+                          <span className="text-emerald-400 font-bold shrink-0">تازه این هفته</span>
+                        </>
+                      )}
+                    </span>
+                    <span className={`font-medium shrink-0 ${getDifficultyColor(item.difficulty)}`}>
                       {item.farsiDifficulty}
                     </span>
                   </div>

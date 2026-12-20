@@ -34,6 +34,25 @@ import {
 import { PracticeText, AnalysisResult, AnalysisHistoryEntry, UserProfile, RadioBroadcastTrack } from './types';
 import { CORNER_WEEP_EXERCISES } from './data';
 import { DEFAULT_SITE_CONFIG, sanitizeSafeUrl, SiteConfig } from '../shared/siteConfig';
+import { DynamicPracticeItem, WeeklyContentBundle } from '../shared/adminAgent';
+
+function toPracticeText(item: DynamicPracticeItem): PracticeText {
+  return {
+    id: item.id,
+    title: item.title,
+    category: item.category,
+    sectionGroup: item.sectionGroup,
+    farsiCategory: item.farsiCategory,
+    text: item.text,
+    author: item.author,
+    difficulty: item.difficulty,
+    farsiDifficulty: item.farsiDifficulty,
+    suggestedTempo: item.suggestedTempo,
+    radioEligible: item.radioEligible,
+    weekLabel: item.weekLabel,
+    isWeeklyPick: item.isWeeklyPick ?? true,
+  };
+}
 
 type StudioTab = 'practice' | 'instrument' | 'karaoke' | 'coach' | 'challenge' | 'breath' | 'radio' | 'profile' | 'admin';
 
@@ -104,6 +123,7 @@ export default function App() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [guestTrialUsed, setGuestTrialUsed] = useState<boolean>(loadGuestTrialUsed);
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
+  const [weeklyContent, setWeeklyContent] = useState<WeeklyContentBundle | null>(null);
 
   useEffect(() => {
     fetch('/api/site-config')
@@ -114,7 +134,23 @@ export default function App() {
         }
       })
       .catch(() => {});
+
+    fetch('/api/content/active')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { weeklyContent?: WeeklyContentBundle | null } | null) => {
+        if (data?.weeklyContent) {
+          setWeeklyContent(data.weeklyContent);
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const weeklyPracticeItems: PracticeText[] = weeklyContent
+    ? weeklyContent.sectionItems.map(toPracticeText)
+    : [];
+  const featuredWeeklyChallenge: PracticeText | null = weeklyContent?.featuredChallenge
+    ? toPracticeText(weeklyContent.featuredChallenge)
+    : null;
 
   const isAuthenticated = Boolean(currentUser && authToken);
 
@@ -309,8 +345,8 @@ export default function App() {
   const handleStepPracticeText = (direction: 'prev' | 'next' | 'random') => {
     const activePool =
       practiceSectionFilter === 'custom'
-        ? getFilteredPracticeTexts('all')
-        : getFilteredPracticeTexts(practiceSectionFilter);
+        ? getFilteredPracticeTexts('all', weeklyPracticeItems)
+        : getFilteredPracticeTexts(practiceSectionFilter, weeklyPracticeItems);
 
     if (activePool.length === 0) return;
 
@@ -460,6 +496,7 @@ export default function App() {
           <AdminDashboard
             onBackToStudio={() => setActiveTab('practice')}
             onSiteConfigUpdated={setSiteConfig}
+            onWeeklyContentPublished={setWeeklyContent}
           />
         ) : (
           <>
@@ -635,6 +672,7 @@ export default function App() {
                 onSectionFilterChange={setPracticeSectionFilter}
                 onSelect={setSelectedText}
                 onStepText={handleStepPracticeText}
+                extraTexts={weeklyPracticeItems}
               />
 
               <ProgressReport
@@ -759,6 +797,8 @@ export default function App() {
               transition={{ duration: 0.25 }}
             >
               <WeeklyChallenge
+                featuredChallenge={featuredWeeklyChallenge}
+                weeklyTip={weeklyContent?.weeklyTip || ''}
                 onSelectChallengeText={(text) => {
                   setSelectedText(text);
                   navigateToStudio('practice');

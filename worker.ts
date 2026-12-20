@@ -25,6 +25,17 @@ import {
   sanitizeSiteConfig,
   SiteConfig,
 } from "./shared/siteConfig.ts";
+import {
+  AdminAgentState,
+  buildVerifiedWeeklyDraftFallback,
+  ContentSectionGroup,
+  EMPTY_AGENT_STATE,
+  sanitizeAdminAgentState,
+  sanitizeTrackReview,
+  sanitizeWeeklyBundle,
+  sanitizeWeeklyReport,
+  WeeklyContentBundle,
+} from "./shared/adminAgent.ts";
 
 interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
@@ -339,6 +350,39 @@ async function readWorkerSiteConfig(db?: D1Database): Promise<SiteConfig> {
     return sanitizeSiteConfig(JSON.parse(row.value), DEFAULT_SITE_CONFIG);
   } catch {
     return { ...DEFAULT_SITE_CONFIG };
+  }
+}
+
+async function readWorkerAgentState(db?: D1Database): Promise<AdminAgentState> {
+  if (!db) return { ...EMPTY_AGENT_STATE, reviews: {} };
+  try {
+    const row = await db
+      .prepare(`SELECT value FROM admin_settings WHERE key = 'agent_state'`)
+      .first<{ value: string }>();
+    if (!row?.value) return { ...EMPTY_AGENT_STATE, reviews: {} };
+    return sanitizeAdminAgentState(JSON.parse(row.value));
+  } catch {
+    return { ...EMPTY_AGENT_STATE, reviews: {} };
+  }
+}
+
+async function writeWorkerAgentState(db: D1Database, state: AdminAgentState) {
+  await db
+    .prepare(`INSERT OR REPLACE INTO admin_settings (key, value, updated_at) VALUES ('agent_state', ?, ?)`)
+    .bind(JSON.stringify(state), new Date().toISOString())
+    .run();
+}
+
+async function readWorkerWeeklyContent(db?: D1Database): Promise<WeeklyContentBundle | null> {
+  if (!db) return null;
+  try {
+    const row = await db
+      .prepare(`SELECT value FROM admin_settings WHERE key = 'active_weekly_content'`)
+      .first<{ value: string }>();
+    if (!row?.value) return null;
+    return sanitizeWeeklyBundle(JSON.parse(row.value));
+  } catch {
+    return null;
   }
 }
 
@@ -1874,6 +1918,629 @@ export default {
       } catch (err) {
         console.error("Worker admin user delete failed:", err);
         return Response.json({ error: "خطا در حذف حساب کاربری." }, { status: 500 });
+      }
+    }
+
+    // 6d. Public Weekly Content & AI Admin Agent Endpoints (D1)
+    if (url.pathname === "/api/content/active" && request.method === "GET") {
+      try {
+        if (env.RADIO_DB) await ensureRadioSchema(env.RADIO_DB);
+        const weeklyContent = await readWorkerWeeklyContent(env.RADIO_DB);
+        return Response.json({ weeklyContent });
+      } catch {
+        return Response.json({ weeklyContent: null });
+      }
+    }
+
+    if (url.pathname === "/api/admin/agent/state" && request.method === "GET") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      try {
+        if (env.RADIO_DB) await ensureRadioSchema(env.RADIO_DB);
+        const [agentState, activeContent] = await Promise.all([
+          readWorkerAgentState(env.RADIO_DB),
+          readWorkerWeeklyContent(env.RADIO_DB),
+        ]);
+        return Response.json({
+          agentState,
+          activeContent,
+          telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID),
+        });
+      } catch (err) {
+        console.error("Worker agent state failed:", err);
+        return Response.json({ error: "خطا در دریافت وضعیت ایجنت هوشمند." }, { status: 500 });
+      }
+    }
+
+    if (
+      url.pathname.startsWith("/api/admin/agent/review-track/") &&
+      request.method === "POST"
+    ) {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      if (!env.GEMINI_API_KEY) {
+        return Response.json({ error: "کلید GEMINI_API_KEY در تنظیمات Cloudflare تعریف نشده است." }, { status: 500 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      }
+      try {
+        const trackId = decodeURIComponent(
+          url.pathname.replace("/api/admin/agent/review-track/", "")
+        ).trim();
+        await ensureRadioSchema(env.RADIO_DB);
+        const row = await env.RADIO_DB.prepare(
+          `SELECT id, performer_name, title, author, farsi_category, score_overall, coach_feedback,
+                  duration_seconds, mime_type, storage_type, r2_key
+           FROM radio_tracks WHERE id = ?`
+        )
+          .bind(trackId)
+          .first<D1RadioTrackRow>();
+        if (!row) {
+          return Response.json({ error: "اثر مورد نظر یافت نشد." }, { status: 404 });
+        }
+
+        const parts: Array<Record<string, unknown>> = [];
+        let audioInspected = false;
+        try {
+          if (row.storage_type === "r2" && row.r2_key && env.RADIO_AUDIO) {
+            const obj = await env.RADIO_AUDIO.get(row.r2_key);
+            if (obj) {
+              const buf = new Uint8Array(await obj.arrayBuffer());
+              if (buf.byteLength > 0 && buf.byteLength <= 2_500_000) {
+                let binary = "";
+                for (let i = 0; i < buf.length; i++) binary += String.fromCharCode(buf[i]);
+                parts.push({
+                  inlineData: { mimeType: row.mime_type || "audio/wav", data: btoa(binary) },
+                });
+                audioInspected = true;
+              }
+            }
+          } else {
+            const { results = [] } = await env.RADIO_DB.prepare(
+              `SELECT chunk_data FROM radio_audio_chunks WHERE track_id = ? ORDER BY chunk_index ASC`
+            )
+              .bind(trackId)
+              .all<{ chunk_data: string }>();
+            const fullB64 = results.map((c) => c.chunk_data).join("");
+            if (fullB64 && fullB64.length <= 3_500_000) {
+              parts.push({
+                inlineData: { mimeType: row.mime_type || "audio/wav", data: fullB64 },
+              });
+              audioInspected = true;
+            }
+          }
+        } catch {
+          // Proceed with metadata-only inspection
+        }
+
+        const stationLink = `${url.origin}/?station=${trackId}`;
+        const promptText = `
+مشخصات اثر ارسالی به رادیو نوا (+۹۰):
+- هنرمند: "${row.performer_name}"
+- عنوان اثر: "${row.title}"
+- نویسنده/شاعر: "${row.author}"
+- دسته‌بندی: "${row.farsi_category}"
+- امتیاز هوش مصنوعی: ${row.score_overall} از ۱۰۰
+- مدت زمان: ${row.duration_seconds} ثانیه
+- بازخورد اولیه مربی: "${row.coach_feedback}"
+- لینک شنیدن: ${stationLink}
+- وضعیت فایل صوتی: ${audioInspected ? "فایل صوتی پیوست است، آن را گوش بده." : "فقط بر اساس مشخصات بررسی کن."}
+
+وظیفه تو به عنوان دستیار ادمین هوشمند رادیو نوا:
+1. ریسک کپی‌رایت برای انتشار در پادکست یوتیوب را بررسی کن ("low" برای صدای خام/دکلمه/تک‌نوازی بدون موزیک تجاری، "medium"/"high" اگر شک به موزیک کپی‌رایت‌دار هست).
+2. پیشنهاد مدیریتی بده ("approve"، "review"، یا "reject").
+3. عنوان یوتیوب، توضیحات سئو شده یوتیوب، کپشن آماده کانال تلگرام (شامل لینک شنیدن) و ۴ تا ۶ هشتگ مرتبط فارسی بنویس.
+`.trim();
+
+        parts.push({ text: promptText });
+
+        const result = await callGeminiRest(
+          env.GEMINI_API_KEY,
+          {
+            systemInstruction: {
+              parts: [
+                {
+                  text: "تو دستیار حرفه‌ای مدیریت رادیو نوا هستی. با وسواس روی کپی‌رایت یوتیوب و کیفیت اثر به فارسی پاسخ بده.",
+                },
+              ],
+            },
+            contents: [{ role: "user", parts }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: "OBJECT",
+                properties: {
+                  recommendation: { type: "STRING", enum: ["approve", "review", "reject"] },
+                  copyrightRisk: { type: "STRING", enum: ["low", "medium", "high"] },
+                  qualitySummary: { type: "STRING" },
+                  copyrightReason: { type: "STRING" },
+                  suggestedTitle: { type: "STRING" },
+                  youtubeDescription: { type: "STRING" },
+                  telegramCaption: { type: "STRING" },
+                  hashtags: { type: "ARRAY", items: { type: "STRING" } },
+                },
+                required: [
+                  "recommendation",
+                  "copyrightRisk",
+                  "qualitySummary",
+                  "copyrightReason",
+                  "suggestedTitle",
+                  "youtubeDescription",
+                  "telegramCaption",
+                  "hashtags",
+                ],
+              },
+            },
+          },
+          22000
+        );
+
+        if (result.ok === false) {
+          return Response.json(
+            { error: "تحلیل هوشمند اثر ناموفق بود. لطفاً دوباره تلاش کنید." },
+            { status: 500 }
+          );
+        }
+
+        const parsed = JSON.parse(result.text);
+        const review = sanitizeTrackReview(
+          trackId,
+          { ...parsed, reviewedAt: new Date().toISOString() },
+          audioInspected
+        );
+        const agentState = await readWorkerAgentState(env.RADIO_DB);
+        agentState.reviews[trackId] = review;
+        agentState.lastRunAt = new Date().toISOString();
+        await writeWorkerAgentState(env.RADIO_DB, agentState);
+        return Response.json({ review, agentState });
+      } catch (err) {
+        console.error("Worker agent review-track failed:", err);
+        return Response.json({ error: "تحلیل هوشمند اثر ناموفق بود." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/admin/agent/generate-weekly" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      if (!env.GEMINI_API_KEY) {
+        return Response.json({ error: "کلید GEMINI_API_KEY تعریف نشده است." }, { status: 500 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      }
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const activeContent = await readWorkerWeeklyContent(env.RADIO_DB);
+        const excludeTitles = activeContent
+          ? [activeContent.featuredChallenge.title, ...activeContent.sectionItems.map((i) => i.title)]
+          : [];
+        const { weekLabel, itemsBySection } = buildVerifiedWeeklyDraftFallback(excludeTitles);
+
+        const sectionList = (["singing", "poetry", "epic", "media"] as ContentSectionGroup[]).map(
+          (key) => {
+            const entry = itemsBySection[key];
+            return `- بخش ${key}: عنوان "${entry.title}" | اثر "${entry.author}" | متن: "${entry.text.replace(/\n/g, " / ")}"`;
+          }
+        );
+
+        const promptText = `
+برای چرخش هفتگی محتوای استودیوی «نوا» (${weekLabel}) این ۴ اثر اصیل و تاییدشده انتخاب شده‌اند:
+${sectionList.join("\n")}
+
+بدون تغییر دادن متن اشعار بالا، موارد زیر را به زبان فارسی جذاب و حرفه‌ای تولید کن:
+1. announcementText: یک اطلاعیه کوتاه (حداکثر ۱۸۰ حرف) برای نوار بالای سایت.
+2. weeklyTip: یک نکته آموزشی کاربردی (حداکثر ۲۲۰ حرف) برای بهبود نفس‌گیری، بیان یا نوازندگی.
+3. راهنمای لحن/تمپو و سطح دشواری برای هر ۴ بخش.
+4. challengeSection: یکی از "singing" | "poetry" | "epic" | "media" برای چالش اصلی هفته.
+`.trim();
+
+        const result = await callGeminiRest(env.GEMINI_API_KEY, {
+          systemInstruction: {
+            parts: [{ text: "تو سردبیر ادبی و هنری استودیوی هوشمند نوا هستی." }],
+          },
+          contents: [{ role: "user", parts: [{ text: promptText }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "OBJECT",
+              properties: {
+                announcementText: { type: "STRING" },
+                weeklyTip: { type: "STRING" },
+                challengeSection: { type: "STRING", enum: ["singing", "poetry", "epic", "media"] },
+                notes: {
+                  type: "OBJECT",
+                  properties: {
+                    singingTempo: { type: "STRING" },
+                    singingDifficulty: { type: "STRING" },
+                    poetryTempo: { type: "STRING" },
+                    poetryDifficulty: { type: "STRING" },
+                    epicTempo: { type: "STRING" },
+                    epicDifficulty: { type: "STRING" },
+                    mediaTempo: { type: "STRING" },
+                    mediaDifficulty: { type: "STRING" },
+                  },
+                  required: [
+                    "singingTempo",
+                    "singingDifficulty",
+                    "poetryTempo",
+                    "poetryDifficulty",
+                    "epicTempo",
+                    "epicDifficulty",
+                    "mediaTempo",
+                    "mediaDifficulty",
+                  ],
+                },
+              },
+              required: ["announcementText", "weeklyTip", "challengeSection", "notes"],
+            },
+          },
+        });
+
+        if (result.ok === false) {
+          return Response.json({ error: "تولید پیش‌نویس هفتگی با هوش مصنوعی ناموفق بود." }, { status: 500 });
+        }
+
+        const aiJson = JSON.parse(result.text) as {
+          announcementText?: string;
+          weeklyTip?: string;
+          challengeSection?: ContentSectionGroup;
+          notes?: Record<string, string>;
+        };
+        const notes = aiJson.notes || {};
+        const nowIso = new Date().toISOString();
+        const stamp = Date.now();
+
+        const sectionItems = (["singing", "poetry", "epic", "media"] as ContentSectionGroup[]).map(
+          (sec) => {
+            const base = itemsBySection[sec];
+            return {
+              id: `weekly-${sec}-${stamp}`,
+              title: base.title,
+              category: base.category,
+              sectionGroup: base.sectionGroup,
+              farsiCategory: base.farsiCategory,
+              text: base.text,
+              author: base.author,
+              difficulty: base.difficulty,
+              farsiDifficulty: notes[`${sec}Difficulty`] || "منتخب ویژه هفته",
+              suggestedTempo: notes[`${sec}Tempo`] || "شمرده، رسا و با کنترل نفس دیافراگمی",
+              radioEligible: true,
+              weekLabel,
+              isWeeklyPick: true,
+            };
+          }
+        );
+
+        const challengeSec: ContentSectionGroup =
+          aiJson.challengeSection && ["singing", "poetry", "epic", "media"].includes(aiJson.challengeSection)
+            ? aiJson.challengeSection
+            : "poetry";
+        const chosen = sectionItems.find((i) => i.sectionGroup === challengeSec) || sectionItems[0];
+
+        const draft = sanitizeWeeklyBundle({
+          weekLabel,
+          announcementText: aiJson.announcementText,
+          weeklyTip: aiJson.weeklyTip,
+          featuredChallenge: { ...chosen, id: `weekly-challenge-${stamp}` },
+          sectionItems,
+          generatedAt: nowIso,
+        });
+
+        if (!draft) {
+          return Response.json({ error: "خطا در آماده‌سازی پیش‌نویس هفته." }, { status: 500 });
+        }
+
+        const agentState = await readWorkerAgentState(env.RADIO_DB);
+        agentState.weeklyDraft = draft;
+        agentState.lastRunAt = nowIso;
+        await writeWorkerAgentState(env.RADIO_DB, agentState);
+        return Response.json({ draft, agentState });
+      } catch (err) {
+        console.error("Worker agent generate-weekly failed:", err);
+        return Response.json({ error: "تولید پیش‌نویس هفتگی ناموفق بود." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/admin/agent/publish-weekly" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      }
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const body = (await request.json().catch(() => ({}))) as {
+          applyAnnouncement?: boolean;
+          postToTelegram?: boolean;
+        };
+        const agentState = await readWorkerAgentState(env.RADIO_DB);
+        if (!agentState.weeklyDraft) {
+          return Response.json({ error: "ابتدا پیش‌نویس محتوای هفته جدید را تولید کنید." }, { status: 400 });
+        }
+
+        const nowIso = new Date().toISOString();
+        const publishedBundle: WeeklyContentBundle = {
+          ...agentState.weeklyDraft,
+          publishedAt: nowIso,
+        };
+        await env.RADIO_DB.prepare(
+          `INSERT OR REPLACE INTO admin_settings (key, value, updated_at) VALUES ('active_weekly_content', ?, ?)`
+        )
+          .bind(JSON.stringify(publishedBundle), nowIso)
+          .run();
+
+        let updatedSiteConfig: SiteConfig | null = null;
+        if (body.applyAnnouncement) {
+          const currentCfg = await readWorkerSiteConfig(env.RADIO_DB);
+          updatedSiteConfig = sanitizeSiteConfig(
+            {
+              ...currentCfg,
+              announcementEnabled: true,
+              announcementText: publishedBundle.announcementText,
+              updatedAt: nowIso,
+            },
+            currentCfg
+          );
+          await env.RADIO_DB.prepare(
+            `INSERT OR REPLACE INTO admin_settings (key, value, updated_at) VALUES ('site_config', ?, ?)`
+          )
+            .bind(JSON.stringify(updatedSiteConfig), nowIso)
+            .run();
+        }
+
+        let telegramResult: { sent: boolean; message?: string } = { sent: false };
+        if (body.postToTelegram) {
+          if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID) {
+            const tgText = [
+              `✨ ${publishedBundle.weekLabel} در استودیوی نوا`,
+              publishedBundle.announcementText,
+              "",
+              `🏆 چالش ویژه هفته: ${publishedBundle.featuredChallenge.title} (${publishedBundle.featuredChallenge.author})`,
+              `💡 نکته هفته: ${publishedBundle.weeklyTip}`,
+              "",
+              `🎙️ شرکت رایگان: ${url.origin}`,
+            ].join("\n");
+            const tgRes = await fetch(
+              `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text: tgText }),
+                signal: AbortSignal.timeout(8000),
+              }
+            );
+            telegramResult = tgRes.ok
+              ? { sent: true, message: "پست هفته جدید در کانال تلگرام منتشر شد." }
+              : { sent: false, message: "ارسال به تلگرام ناموفق بود." };
+          } else {
+            telegramResult = {
+              sent: false,
+              message: "تنظیمات ربات تلگرام هنوز روی کلادفلر ثبت نشده است.",
+            };
+          }
+        }
+
+        agentState.weeklyDraft = null;
+        agentState.lastRunAt = nowIso;
+        await writeWorkerAgentState(env.RADIO_DB, agentState);
+
+        return Response.json({
+          activeContent: publishedBundle,
+          agentState,
+          ...(updatedSiteConfig ? { siteConfig: updatedSiteConfig } : {}),
+          telegram: telegramResult,
+        });
+      } catch (err) {
+        console.error("Worker agent publish-weekly failed:", err);
+        return Response.json({ error: "انتشار محتوای هفتگی ناموفق بود." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/admin/agent/post-telegram" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHANNEL_ID) {
+        return Response.json(
+          {
+            error:
+              "برای ارسال خودکار به کانال تلگرام، متغیرهای TELEGRAM_BOT_TOKEN و TELEGRAM_CHANNEL_ID باید در تنظیمات کلادفلر ثبت شوند.",
+          },
+          { status: 503 }
+        );
+      }
+      try {
+        const body = (await request.json().catch(() => ({}))) as {
+          caption?: string;
+          trackId?: string;
+        };
+        const caption = typeof body.caption === "string" ? body.caption.trim().slice(0, 1000) : "";
+        const trackId = typeof body.trackId === "string" ? body.trackId.trim() : "";
+
+        if (trackId && env.RADIO_DB) {
+          await ensureRadioSchema(env.RADIO_DB);
+          const row = await env.RADIO_DB.prepare(
+            `SELECT id, performer_name, title, author, score_overall, mime_type, storage_type, r2_key
+             FROM radio_tracks WHERE id = ?`
+          )
+            .bind(trackId)
+            .first<D1RadioTrackRow>();
+          if (!row) {
+            return Response.json({ error: "اثر مورد نظر یافت نشد." }, { status: 404 });
+          }
+
+          const finalCaption =
+            caption ||
+            [
+              `🎙️ اثر برگزیده رادیو نوا (+۹۰)`,
+              `👤 ${row.performer_name}`,
+              `📜 ${row.title} (${row.author})`,
+              `⭐ امتیاز: ${row.score_overall}٪`,
+              `🎧 شنیدن آنلاین: ${url.origin}/?station=${row.id}`,
+            ].join("\n");
+
+          let audioBytes: Uint8Array | null = null;
+          if (row.storage_type === "r2" && row.r2_key && env.RADIO_AUDIO) {
+            const obj = await env.RADIO_AUDIO.get(row.r2_key);
+            if (obj) audioBytes = new Uint8Array(await obj.arrayBuffer());
+          } else {
+            const { results = [] } = await env.RADIO_DB.prepare(
+              `SELECT chunk_data FROM radio_audio_chunks WHERE track_id = ? ORDER BY chunk_index ASC`
+            )
+              .bind(trackId)
+              .all<{ chunk_data: string }>();
+            if (results.length > 0) {
+              audioBytes = base64ToUint8Array(results.map((c) => c.chunk_data).join(""));
+            }
+          }
+
+          let tgRes: Response;
+          if (audioBytes) {
+            const ext = row.mime_type.includes("wav")
+              ? "wav"
+              : row.mime_type.includes("mp4")
+                ? "m4a"
+                : row.mime_type.includes("ogg")
+                  ? "ogg"
+                  : "webm";
+            const form = new FormData();
+            form.append("chat_id", env.TELEGRAM_CHANNEL_ID);
+            form.append("caption", finalCaption);
+            form.append(
+              "audio",
+              new Blob([audioBytes.buffer as ArrayBuffer], { type: row.mime_type }),
+              `nava-${row.id}.${ext}`
+            );
+            form.append("title", row.title);
+            form.append("performer", row.performer_name);
+            tgRes = await fetch(
+              `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendAudio`,
+              { method: "POST", body: form, signal: AbortSignal.timeout(10000) }
+            );
+          } else {
+            tgRes = await fetch(
+              `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text: finalCaption }),
+                signal: AbortSignal.timeout(8000),
+              }
+            );
+          }
+
+          if (!tgRes.ok) {
+            return Response.json({ error: "ارسال پست به کانال تلگرام ناموفق بود." }, { status: 502 });
+          }
+          return Response.json({ ok: true, message: "اثر با موفقیت در کانال تلگرام منتشر شد." });
+        }
+
+        if (!caption) {
+          return Response.json({ error: "متن پیام برای ارسال به تلگرام خالی است." }, { status: 400 });
+        }
+        const tgRes = await fetch(
+          `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text: caption }),
+            signal: AbortSignal.timeout(8000),
+          }
+        );
+        if (!tgRes.ok) {
+          return Response.json({ error: "ارسال پیام به کانال تلگرام ناموفق بود." }, { status: 502 });
+        }
+        return Response.json({ ok: true, message: "پیام با موفقیت در کانال تلگرام منتشر شد." });
+      } catch (err) {
+        console.error("Worker telegram post failed:", err);
+        return Response.json({ error: "خطا در برقراری ارتباط با ربات تلگرام." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/admin/agent/weekly-report" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      if (!env.GEMINI_API_KEY) {
+        return Response.json({ error: "کلید GEMINI_API_KEY تعریف نشده است." }, { status: 500 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      }
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const [usersCnt, histCnt, tracksRes] = await Promise.all([
+          env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM users`).first<{ cnt: number }>(),
+          env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM user_practice_history`).first<{ cnt: number }>(),
+          env.RADIO_DB.prepare(`SELECT status, likes, score_overall FROM radio_tracks`).all<{
+            status?: string;
+            likes: number;
+            score_overall: number;
+          }>(),
+        ]);
+        const tracks = tracksRes.results || [];
+        const pendingCount = tracks.filter((t) => t.status === "pending").length;
+        const approvedCount = tracks.filter((t) => t.status !== "pending").length;
+        const likesSum = tracks.reduce((s, t) => s + (Number(t.likes) || 0), 0);
+        const avgScore =
+          tracks.length > 0
+            ? Math.round(tracks.reduce((s, t) => s + (Number(t.score_overall) || 0), 0) / tracks.length)
+            : 0;
+
+        const promptText = `
+آمار واقعی فعلی پلتفرم «نوا»:
+- تعداد کاربران ثبت‌نام‌شده: ${Number(usersCnt?.cnt) || 0}
+- تعداد کل تمرین‌های تحلیل‌شده: ${Number(histCnt?.cnt) || 0}
+- تعداد آثار در صف انتظار رادیو: ${pendingCount}
+- تعداد آثار منتشرشده در رادیو/پادکست: ${approvedCount}
+- مجموع پسند آثار: ${likesSum}
+- میانگین امتیاز آثار رادیویی: ${avgScore}٪
+
+به عنوان دستیار ادمین هوش مصنوعی «نوا»، یک گزارش مدیریتی کوتاه، واقعی و بدون اغراق به فارسی بنویس.
+`.trim();
+
+        const result = await callGeminiRest(env.GEMINI_API_KEY, {
+          systemInstruction: {
+            parts: [{ text: "تو مدیر تحلیلی استودیوی نوا هستی. فقط بر اساس اعداد واقعی تحلیل بنویس." }],
+          },
+          contents: [{ role: "user", parts: [{ text: promptText }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "OBJECT",
+              properties: {
+                headline: { type: "STRING" },
+                summary: { type: "STRING" },
+                highlights: { type: "ARRAY", items: { type: "STRING" } },
+                actionItems: { type: "ARRAY", items: { type: "STRING" } },
+                nextWeekIdea: { type: "STRING" },
+              },
+              required: ["headline", "summary", "highlights", "actionItems", "nextWeekIdea"],
+            },
+          },
+        });
+
+        if (result.ok === false) {
+          return Response.json({ error: "تولید گزارش مدیریتی هفته ناموفق بود." }, { status: 500 });
+        }
+
+        const report = sanitizeWeeklyReport({
+          ...JSON.parse(result.text),
+          generatedAt: new Date().toISOString(),
+        });
+        const agentState = await readWorkerAgentState(env.RADIO_DB);
+        agentState.lastReport = report;
+        agentState.lastRunAt = report.generatedAt;
+        await writeWorkerAgentState(env.RADIO_DB, agentState);
+        return Response.json({ report, agentState });
+      } catch (err) {
+        console.error("Worker agent weekly-report failed:", err);
+        return Response.json({ error: "تولید گزارش مدیریتی هفته ناموفق بود." }, { status: 500 });
       }
     }
 
