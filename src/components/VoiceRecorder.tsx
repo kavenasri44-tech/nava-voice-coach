@@ -14,22 +14,9 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import SectionWatermark from './SectionWatermark';
-import LiveWaveformCanvas, { WaveformMode } from './LiveWaveformCanvas';
-import RecordedWaveformPlayer from './RecordedWaveformPlayer';
 import { PracticeText } from '../types';
 
 const GUEST_TRIAL_MAX_SECONDS = 30;
-const WAVEFORM_MODE_STORAGE_KEY = 'nava_waveform_mode';
-
-function loadWaveformMode(): WaveformMode {
-  try {
-    const saved = localStorage.getItem(WAVEFORM_MODE_STORAGE_KEY);
-    if (saved === 'ribbon' || saved === 'bars' || saved === 'hybrid') return saved;
-  } catch {
-    // Ignore storage issues
-  }
-  return 'hybrid';
-}
 
 interface VoiceRecorderProps {
   onRecordingComplete: (audioBlob: Blob, base64Audio: string, mimeType: string, durationSeconds: number) => void;
@@ -60,35 +47,20 @@ export default function VoiceRecorder({
   const [permissionError, setPermissionError] = useState<string | null>(null);
   const [recordingDuration, setRecordingDuration] = useState(0);
   const [audioURL, setAudioURL] = useState<string | null>(null);
-  const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
   const [hasRecorded, setHasRecorded] = useState(false);
-  const [activeAnalyser, setActiveAnalyser] = useState<AnalyserNode | null>(null);
-  const [waveformMode, setWaveformMode] = useState<WaveformMode>(loadWaveformMode);
-  const [liveLevel, setLiveLevel] = useState<{ rms: number; peak: number; clipping: boolean }>({
-    rms: 0,
-    peak: 0,
-    clipping: false,
-  });
 
   const isRecordingRef = useRef(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const animationFrameRef = useRef<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioURLRef = useRef<string | null>(null);
   const recordingStartTimeRef = useRef<number>(0);
   const peakLevelRef = useRef<number>(0);
-
-  const handleSelectWaveformMode = (nextMode: WaveformMode) => {
-    setWaveformMode(nextMode);
-    try {
-      localStorage.setItem(WAVEFORM_MODE_STORAGE_KEY, nextMode);
-    } catch {
-      // Ignore storage issues
-    }
-  };
 
   useEffect(() => {
     return () => {
@@ -105,6 +77,10 @@ export default function VoiceRecorder({
       clearInterval(timerIntervalRef.current);
       timerIntervalRef.current = null;
     }
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -114,8 +90,6 @@ export default function VoiceRecorder({
       audioContextRef.current = null;
     }
     analyserRef.current = null;
-    setActiveAnalyser(null);
-    setLiveLevel({ rms: 0, peak: 0, clipping: false });
   };
 
   const startVisualizer = (stream: MediaStream) => {
@@ -125,25 +99,71 @@ export default function VoiceRecorder({
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const audioCtx = new AudioContextClass();
       const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.78;
+      analyser.fftSize = 256;
 
       const source = audioCtx.createMediaStreamSource(stream);
       source.connect(analyser);
 
       audioContextRef.current = audioCtx;
       analyserRef.current = analyser;
-      setActiveAnalyser(analyser);
+
+      const bufferLength = analyser.frequencyBinCount;
+      const dataArray = new Uint8Array(bufferLength);
+
+      const draw = () => {
+        if (!isRecordingRef.current || !analyserRef.current) return;
+
+        animationFrameRef.current = requestAnimationFrame(draw);
+
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const width = canvas.width;
+        const height = canvas.height;
+
+        analyser.getByteFrequencyData(dataArray);
+        ctx.clearRect(0, 0, width, height);
+
+        let frameMax = 0;
+        for (let i = 0; i < bufferLength; i++) {
+          if (dataArray[i] > frameMax) frameMax = dataArray[i];
+        }
+        if (frameMax > peakLevelRef.current) {
+          peakLevelRef.current = frameMax;
+        }
+
+        const barWidth = (width / bufferLength) * 1.6;
+        let x = 0;
+
+        for (let i = 0; i < bufferLength; i++) {
+          const percent = dataArray[i] / 255;
+          const barHeight = Math.max(4, percent * height * 0.85);
+
+          const grad = ctx.createLinearGradient(0, height / 2 - barHeight / 2, 0, height / 2 + barHeight / 2);
+          grad.addColorStop(0, '#C884FF');
+          grad.addColorStop(0.5, '#A238FF');
+          grad.addColorStop(1, '#FFFFFF');
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          if (ctx.roundRect) {
+            ctx.roundRect(x, height / 2 - barHeight / 2, Math.max(2, barWidth - 2), barHeight, 4);
+          } else {
+            ctx.fillRect(x, height / 2 - barHeight / 2, Math.max(2, barWidth - 2), barHeight);
+          }
+          ctx.fill();
+
+          x += barWidth;
+        }
+      };
+
+      draw();
     } catch (err) {
       console.error('Visualization error', err);
     }
-  };
-
-  const handleLevelChange = (level: { rms: number; peak: number; clipping: boolean }) => {
-    if (level.peak > peakLevelRef.current) {
-      peakLevelRef.current = level.peak;
-    }
-    setLiveLevel(level);
   };
 
   const startRecording = async () => {
@@ -209,7 +229,6 @@ export default function VoiceRecorder({
         const url = URL.createObjectURL(audioBlob);
         audioURLRef.current = url;
         setAudioURL(url);
-        setRecordedBlob(audioBlob);
         setHasRecorded(true);
 
         const reader = new FileReader();
@@ -270,7 +289,6 @@ export default function VoiceRecorder({
       audioURLRef.current = null;
     }
     setAudioURL(null);
-    setRecordedBlob(null);
     setHasRecorded(false);
     setRecordingDuration(0);
     onReset();
@@ -349,104 +367,35 @@ export default function VoiceRecorder({
           )}
         </div>
 
-        {/* Studio Waveform Stage & Mode Switcher */}
-        <div className="w-full max-w-xl space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <div className="flex items-center gap-1 p-0.5 bg-[#0F0D13] rounded-lg border border-white/10">
-              {(
-                [
-                  { id: 'hybrid', label: 'ترکیبی' },
-                  { id: 'ribbon', label: 'موج روان' },
-                  { id: 'bars', label: 'میله متقارن' },
-                ] as const
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => handleSelectWaveformMode(m.id)}
-                  className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
-                    waveformMode === m.id
-                      ? 'bg-[#A238FF] text-white'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
+        <div className="w-full max-w-md h-24 bg-[#0F0D13] rounded-xl border border-white/10 relative flex items-center justify-center overflow-hidden">
+          {isRecording ? (
+            <canvas ref={canvasRef} width={400} height={100} className="w-full h-full" />
+          ) : hasRecorded && audioURL ? (
+            <div className="flex flex-col items-center justify-center text-slate-300 space-y-2">
+              <Volume2 className="w-6 h-6 text-[#C884FF]" />
+              <span className="text-xs">فایل صوتی آماده بازبینی و تحلیل است</span>
             </div>
-
-            {isRecording ? (
-              <div className="flex items-center gap-2 text-[11px] tabular-nums">
-                <span
-                  className={
-                    liveLevel.clipping
-                      ? 'text-rose-400 font-bold'
-                      : liveLevel.rms > 0.14
-                        ? 'text-emerald-400 font-semibold'
-                        : 'text-slate-400'
-                  }
-                >
-                  {liveLevel.clipping
-                    ? 'صدا بیش‌ازحد قوی است'
-                    : liveLevel.rms > 0.14
-                      ? 'سطح صدا عالی است'
-                      : 'کمی رساتر بخوانید'}
-                </span>
-                <div className="w-16 h-1.5 bg-[#0F0D13] rounded-full overflow-hidden border border-white/10">
-                  <div
-                    className={`h-full transition-all duration-75 ${
-                      liveLevel.clipping
-                        ? 'bg-rose-500'
-                        : liveLevel.rms > 0.14
-                          ? 'bg-emerald-400'
-                          : 'bg-[#A238FF]'
-                    }`}
-                    style={{ width: `${Math.min(100, Math.round(liveLevel.rms * 100))}%` }}
-                  />
-                </div>
-              </div>
-            ) : (
-              <span className="text-slate-500">
-                نمایشگر موج صوتی ۶۰ فریم
+          ) : !canRecord ? (
+            <div className="flex flex-col items-center justify-center text-slate-300 text-xs space-y-1 px-4">
+              <span className="text-amber-300 font-bold text-sm">فرصت تست ۳۰ ثانیه‌ای مهمان انجام شد</span>
+              <span className="text-slate-400">برای ضبط‌های بعدی، ذخیره پیشرفت و حضور در رادیو نوا رایگان وارد شوید</span>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center text-slate-400 text-xs space-y-1 px-4">
+              <span className="text-[#C884FF] font-semibold text-sm">
+                {isGuestTrialMode ? '۱ فرصت تست رایگان مهمان (حداکثر ۳۰ ثانیه)' : 'میکروفون آماده است'}
               </span>
-            )}
-          </div>
+              <span>برای شروع روی دکمه ضبط کلیک کنید</span>
+            </div>
+          )}
 
-          <div className="w-full h-32 sm:h-36 bg-[#0F0D13] rounded-xl border border-white/10 relative flex items-center justify-center overflow-hidden">
-            {isRecording ? (
-              <LiveWaveformCanvas
-                analyser={activeAnalyser}
-                isRecording={isRecording}
-                mode={waveformMode}
-                onLevelChange={handleLevelChange}
-              />
-            ) : hasRecorded && audioURL ? (
-              <div className="flex flex-col items-center justify-center text-slate-300 space-y-2">
-                <Volume2 className="w-6 h-6 text-[#C884FF]" />
-                <span className="text-xs">فایل صوتی آماده بازبینی و تحلیل است</span>
-              </div>
-            ) : !canRecord ? (
-              <div className="flex flex-col items-center justify-center text-slate-300 text-xs space-y-1 px-4">
-                <span className="text-amber-300 font-bold text-sm">فرصت تست ۳۰ ثانیه‌ای مهمان انجام شد</span>
-                <span className="text-slate-400">برای ضبط‌های بعدی، ذخیره پیشرفت و حضور در رادیو نوا رایگان وارد شوید</span>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center text-slate-400 text-xs space-y-1 px-4">
-                <span className="text-[#C884FF] font-semibold text-sm">
-                  {isGuestTrialMode ? '۱ فرصت تست رایگان مهمان (حداکثر ۳۰ ثانیه)' : 'میکروفون آماده است'}
-                </span>
-                <span>برای شروع روی دکمه ضبط کلیک کنید</span>
-              </div>
-            )}
-
-            {(isRecording || hasRecorded) && (
-              <div className="absolute top-2.5 left-2.5 bg-[#18161E]/90 border border-white/10 text-xs font-mono tabular-nums px-2 py-0.5 rounded text-white font-bold">
-                {isGuestTrialMode && isRecording
-                  ? `${formatTime(recordingDuration)} / 00:30`
-                  : formatTime(recordingDuration)}
-              </div>
-            )}
-          </div>
+          {(isRecording || hasRecorded) && (
+            <div className="absolute top-2 left-2 bg-[#18161E] border border-white/10 text-xs font-mono tabular-nums px-2 py-0.5 rounded text-white font-bold">
+              {isGuestTrialMode && isRecording
+                ? `${formatTime(recordingDuration)} / 00:30`
+                : formatTime(recordingDuration)}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-4">
@@ -475,29 +424,19 @@ export default function VoiceRecorder({
               </button>
             )
           ) : isRecording ? (
-            <div className="relative flex items-center justify-center">
-              <div
-                aria-hidden="true"
-                className={`absolute inset-0 rounded-full pointer-events-none transition-transform duration-75 ${
-                  liveLevel.clipping ? 'bg-rose-500/35' : 'bg-[#A238FF]/30'
-                }`}
-                style={{
-                  transform: `scale(${1 + Math.min(0.65, liveLevel.rms * 0.72)})`,
-                  opacity: 0.25 + Math.min(0.65, liveLevel.rms * 0.8),
-                }}
-              />
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={stopRecording}
-                className="relative z-10 bg-rose-600 hover:bg-rose-500 text-white p-5 rounded-full shadow-lg focus:outline-none flex items-center justify-center transition-colors cursor-pointer"
-                id="stop-rec-btn"
-                aria-label="توقف ضبط صدا"
-              >
-                <Square className="w-6 h-6 fill-white stroke-none" />
-              </motion.button>
-            </div>
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              animate={{ scale: [1, 1.05, 1] }}
+              transition={{ repeat: Infinity, duration: 1.5 }}
+              onClick={stopRecording}
+              className="bg-rose-600 hover:bg-rose-500 text-white p-5 rounded-full shadow-lg focus:outline-none flex items-center justify-center transition-colors cursor-pointer"
+              id="stop-rec-btn"
+              aria-label="توقف ضبط صدا"
+            >
+              <Square className="w-6 h-6 fill-white stroke-none" />
+            </motion.button>
           ) : (
             <div className="flex flex-wrap items-center justify-center gap-3" id="rec-complete-options">
               {canRecord ? (
@@ -529,7 +468,12 @@ export default function VoiceRecorder({
         </div>
 
         {audioURL && !isRecording && (
-          <RecordedWaveformPlayer audioUrl={audioURL} audioBlob={recordedBlob} />
+          <div className="w-full max-w-sm bg-[#0F0D13] p-3 rounded-xl border border-white/10 mt-2">
+            <label className="text-slate-300 text-xs block mb-2 font-semibold text-right">
+              شنیدن مجدد فایل صوتی شما:
+            </label>
+            <audio src={audioURL} controls className="w-full h-9" />
+          </div>
         )}
 
         <AnimatePresence>
