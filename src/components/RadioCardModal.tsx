@@ -83,7 +83,7 @@ export default function RadioCardModal({ payload, onClose }: RadioCardModalProps
       aria-modal="true"
       aria-label="کارت گرافیکی اشتراک‌گذاری رادیو نوا"
     >
-      <div className="bg-[#18161E] border border-white/15 rounded-2xl max-w-md w-full p-5 space-y-4 text-right shadow-2xl max-h-[92vh] overflow-y-auto scrollbar-thin">
+      <div className="bg-[#221729] border border-white/15 rounded-2xl max-w-md w-full p-5 space-y-4 text-right shadow-2xl max-h-[92vh] overflow-y-auto scrollbar-thin">
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <h4 className="text-sm font-bold text-white">کارت گرافیکی پخش در رادیو نوا</h4>
           <button
@@ -98,7 +98,7 @@ export default function RadioCardModal({ payload, onClose }: RadioCardModalProps
 
         {isGenerating ? (
           <div className="h-80 flex flex-col items-center justify-center gap-3 text-xs text-slate-300">
-            <Loader2 className="w-6 h-6 animate-spin text-[#C884FF]" />
+            <Loader2 className="w-6 h-6 animate-spin text-[#F0B6C2]" />
             <span>در حال طراحی کارت گرافیکی با کیفیت بالا...</span>
           </div>
         ) : error ? (
@@ -107,7 +107,7 @@ export default function RadioCardModal({ payload, onClose }: RadioCardModalProps
           </div>
         ) : card ? (
           <>
-            <div className="rounded-xl overflow-hidden border border-white/10 bg-[#0F0D13]">
+            <div className="rounded-xl overflow-hidden border border-white/10 bg-[#160F1C]">
               <img
                 src={card.dataUrl}
                 alt={`کارت رادیو نوا - ${payload.performerName}`}
@@ -120,7 +120,7 @@ export default function RadioCardModal({ payload, onClose }: RadioCardModalProps
                 <a
                   href={card.dataUrl}
                   download={card.fileName}
-                  className="px-4 py-2.5 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold flex items-center justify-center gap-2 transition whitespace-nowrap shrink-0"
+                  className="px-4 py-2.5 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold flex items-center justify-center gap-2 transition whitespace-nowrap shrink-0"
                 >
                   <Download className="w-4 h-4" />
                   <span>دانلود تصویر کارت</span>
@@ -141,7 +141,7 @@ export default function RadioCardModal({ payload, onClose }: RadioCardModalProps
                 <button
                   type="button"
                   onClick={handleNativeFileShare}
-                  className="w-full px-4 py-2.5 rounded-full bg-[#0F0D13] hover:bg-white/5 border border-white/15 text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
+                  className="w-full px-4 py-2.5 rounded-full bg-[#160F1C] hover:bg-white/5 border border-white/15 text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
                 >
                   {sharedOk ? (
                     <>
@@ -150,7 +150,7 @@ export default function RadioCardModal({ payload, onClose }: RadioCardModalProps
                     </>
                   ) : (
                     <>
-                      <Share2 className="w-4 h-4 text-[#C884FF]" />
+                      <Share2 className="w-4 h-4 text-[#F0B6C2]" />
                       <span>ارسال مستقیم تصویر کارت (تلگرام / اینستاگرام)</span>
                     </>
                   )}

@@ -11,7 +11,7 @@ export default function SectionWatermark({ variant, className = '' }: SectionWat
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none select-none absolute -bottom-6 -left-6 text-[#C884FF] opacity-[0.06] ${className}`}
+      className={`pointer-events-none select-none absolute -bottom-6 -left-6 text-[#E9BE82] opacity-[0.06] ${className}`}
     >
       {variant === 'mic' && (
         /* Vintage Studio Ribbon/Condenser Microphone */

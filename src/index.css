@@ -1,43 +1,126 @@
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Vazirmatn:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 
 @theme {
   --font-sans: "Vazirmatn", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-poem: "Amiri", "Vazirmatn", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Deezer-inspired Obsidian & Electric Violet Palette mapped across studio surfaces */
-  --color-slate-950: #0F0D13;
-  --color-slate-900: #18161E;
-  --color-slate-800: #292533;
-  --color-slate-700: #3A3547;
-  --color-indigo-600: #A238FF;
-  --color-indigo-500: #B45CFF;
-  --color-indigo-400: #C884FF;
+  /* Warm Persian Twilight: Velvet Plum, Dusty Rose Blossom & Candlelit Amber */
+  --color-slate-950: #160F1C;
+  --color-slate-900: #221729;
+  --color-slate-800: #33243B;
+  --color-slate-700: #46324F;
+  --color-slate-400: #B9A7B8;
+  --color-slate-300: #D8CAD6;
+  --color-slate-200: #ECE1E8;
+  --color-indigo-600: #B84A69;
+  --color-indigo-500: #CF627F;
+  --color-indigo-400: #F0B6C2;
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: #0F0D13;
+  background-color: #160F1C;
+  color: #FAF3EA;
+}
+
+body {
+  background-color: #160F1C;
+  background-image:
+    radial-gradient(ellipse 75% 50% at 85% -5%, rgba(212, 106, 132, 0.16), transparent 60%),
+    radial-gradient(ellipse 65% 45% at 15% 10%, rgba(233, 190, 130, 0.12), transparent 58%),
+    radial-gradient(ellipse 80% 60% at 50% 100%, rgba(124, 72, 152, 0.18), transparent 65%);
+  background-attachment: fixed;
+  color: #FAF3EA;
+}
+
+.font-poem {
+  font-family: "Amiri", "Vazirmatn", Georgia, serif;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom scrollbar styled for dark obsidian surfaces */
+/* Soft compositor-only poetic motion */
+@keyframes nava-aura-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.28;
+  }
+  50% {
+    transform: translate3d(-18px, 14px, 0) scale(1.08);
+    opacity: 0.42;
+  }
+}
+
+@keyframes nava-mote-rise {
+  0% {
+    transform: translate3d(0, 18px, 0) scale(0.85) rotate(0deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: var(--mote-opacity, 0.35);
+  }
+  82% {
+    opacity: var(--mote-opacity, 0.25);
+  }
+  100% {
+    transform: translate3d(var(--mote-drift, 24px), -140px, 0) scale(1.05) rotate(28deg);
+    opacity: 0;
+  }
+}
+
+@keyframes nava-soft-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+.nava-aura {
+  animation: nava-aura-drift 13s ease-in-out infinite;
+}
+
+.nava-aura-slow {
+  animation: nava-aura-drift 18s ease-in-out infinite reverse;
+}
+
+.nava-mote {
+  animation: nava-mote-rise var(--mote-duration, 16s) ease-in-out infinite;
+  animation-delay: var(--mote-delay, 0s);
+}
+
+.nava-float {
+  animation: nava-soft-float 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nava-aura,
+  .nava-aura-slow,
+  .nava-mote,
+  .nava-float {
+    animation: none !important;
+  }
+}
+
+/* Custom scrollbar styled for warm velvet twilight surfaces */
 .scrollbar-thin::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
 }
 .scrollbar-thin::-webkit-scrollbar-track {
   background: transparent;
 }
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background: #292533;
+  background: #3F2C48;
   border-radius: 9999px;
 }
 .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-  background: #A238FF;
+  background: #D46A84;
 }
 
 /* Clean executive white-paper layout when printing Progress Report */

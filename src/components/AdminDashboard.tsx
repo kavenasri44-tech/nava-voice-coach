@@ -754,10 +754,10 @@ export default function AdminDashboard({
   if (!adminToken) {
     return (
       <section className="max-w-lg mx-auto py-8">
-        <div className="bg-[#18161E] border border-white/10 rounded-2xl p-6 sm:p-8 space-y-6 text-right">
+        <div className="bg-[#221729] border border-white/10 rounded-2xl p-6 sm:p-8 space-y-6 text-right">
           <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-[#A238FF]/15 border border-[#A238FF]/30 text-[#C884FF] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#B84A69]/15 border border-[#B84A69]/30 text-[#F0B6C2] flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
@@ -791,20 +791,20 @@ export default function AdminDashboard({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="رمز عبور مدیر (۸+ کاراکتر)"
-                  className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl px-4 py-2.5 text-sm text-white outline-none"
+                  className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-4 py-2.5 text-sm text-white outline-none"
                 />
                 <input
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="تکرار رمز عبور مدیر"
-                  className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl px-4 py-2.5 text-sm text-white outline-none"
+                  className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-4 py-2.5 text-sm text-white outline-none"
                 />
               </div>
               <button
                 type="submit"
                 disabled={authLoading}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#A238FF] hover:bg-[#8E24F0] text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-xl bg-[#B84A69] hover:bg-[#A03A58] text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
               >
                 {authLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
                 <span>ثبت رمز و ورود به پنل مدیریت</span>
@@ -819,13 +819,13 @@ export default function AdminDashboard({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="رمز عبور ادمین را وارد کنید..."
-                  className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl px-4 py-2.5 text-sm text-white outline-none"
+                  className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-4 py-2.5 text-sm text-white outline-none"
                 />
               </div>
               <button
                 type="submit"
                 disabled={authLoading}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#A238FF] hover:bg-[#8E24F0] text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-xl bg-[#B84A69] hover:bg-[#A03A58] text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
               >
                 {authLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
                 <span>ورود به پنل مدیریتی</span>
@@ -848,7 +848,7 @@ export default function AdminDashboard({
   return (
     <section className="space-y-4 text-right" aria-label="پنل مدیریتی نوا">
       {/* Contextual Top Bar */}
-      <div className="bg-[#18161E] border border-white/10 rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-[#221729] border border-white/10 rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2 text-xs text-slate-400">
           <button
             type="button"
@@ -869,7 +869,7 @@ export default function AdminDashboard({
             type="button"
             onClick={() => fetchOverview(adminToken)}
             disabled={loading}
-            className="px-3.5 py-2 rounded-lg bg-[#0F0D13] border border-white/10 hover:border-white/25 text-xs font-semibold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-3.5 py-2 rounded-lg bg-[#160F1C] border border-white/10 hover:border-white/25 text-xs font-semibold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>بروزرسانی</span>
@@ -887,7 +887,7 @@ export default function AdminDashboard({
 
       {/* Main 2-Column Workspace: 256px Sidebar + Content Canvas */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <aside className="lg:col-span-3 bg-[#18161E] border border-white/10 rounded-2xl p-2 flex lg:flex-col gap-1 overflow-x-auto">
+        <aside className="lg:col-span-3 bg-[#221729] border border-white/10 rounded-2xl p-2 flex lg:flex-col gap-1 overflow-x-auto">
           {navItems.map((item) => {
             const active = section === item.id;
             return (
@@ -897,7 +897,7 @@ export default function AdminDashboard({
                 onClick={() => setSection(item.id)}
                 className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'bg-[#A238FF] text-white'
+                    ? 'bg-[#B84A69] text-white'
                     : 'text-slate-300 hover:text-white hover:bg-white/5'
                 }`}
               >
@@ -942,7 +942,7 @@ export default function AdminDashboard({
           {section === 'overview' && (
             <div className="space-y-5">
               {/* 4-column single-elevation KPI strip */}
-              <div className="bg-[#18161E] border border-white/10 rounded-2xl grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x md:divide-x-reverse divide-white/10">
+              <div className="bg-[#221729] border border-white/10 rounded-2xl grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x md:divide-x-reverse divide-white/10">
                 <div className="p-5 space-y-1">
                   <div className="text-xs text-slate-400">کاربران ثبت‌نام‌شده</div>
                   <div className="text-2xl font-black text-white tabular-nums">{stats.totalUsers}</div>
@@ -964,7 +964,7 @@ export default function AdminDashboard({
                 </div>
                 <div className="p-5 space-y-1">
                   <div className="text-xs text-slate-400">پسند و میانگین امتیاز</div>
-                  <div className="text-2xl font-black text-[#C884FF] tabular-nums">{stats.totalLikes}</div>
+                  <div className="text-2xl font-black text-[#F0B6C2] tabular-nums">{stats.totalLikes}</div>
                   <div className="text-[11px] text-slate-500 tabular-nums">
                     میانگین کیفیت {stats.avgScoreOverall}٪
                   </div>
@@ -972,7 +972,7 @@ export default function AdminDashboard({
               </div>
 
               {/* YouTube Podcast RSS Status Panel */}
-              <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="bg-[#221729] border border-white/10 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="min-w-0 space-y-1">
                   <div className="text-sm font-bold text-white flex items-center gap-2">
                     <Rss className="w-4 h-4 text-amber-400 shrink-0" />
@@ -981,7 +981,7 @@ export default function AdminDashboard({
                   <p className="text-xs text-slate-400">
                     هر اثری که در بخش رادیو تایید کنید، به‌صورت خودکار وارد فید یوتیوب می‌شود.
                   </p>
-                  <div dir="ltr" className="text-xs font-mono text-[#C884FF] truncate">
+                  <div dir="ltr" className="text-xs font-mono text-[#F0B6C2] truncate">
                     {typeof window !== 'undefined' ? `${window.location.origin}${PODCAST_RSS_PATH}` : PODCAST_RSS_PATH}
                   </div>
                 </div>
@@ -997,7 +997,7 @@ export default function AdminDashboard({
                       setRssCopied(true);
                       setTimeout(() => setRssCopied(false), 2500);
                     }}
-                    className="px-4 py-2 rounded-lg bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     {rssCopied ? <Check className="w-3.5 h-3.5" /> : <Rss className="w-3.5 h-3.5" />}
                     <span>{rssCopied ? 'کپی شد' : 'کپی لینک RSS'}</span>
@@ -1006,7 +1006,7 @@ export default function AdminDashboard({
                     href={PODCAST_RSS_PATH}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-3.5 py-2 rounded-lg bg-[#0F0D13] border border-white/15 text-xs font-semibold text-slate-300 hover:text-white whitespace-nowrap"
+                    className="px-3.5 py-2 rounded-lg bg-[#160F1C] border border-white/15 text-xs font-semibold text-slate-300 hover:text-white whitespace-nowrap"
                   >
                     مشاهده XML
                   </a>
@@ -1014,13 +1014,13 @@ export default function AdminDashboard({
               </div>
 
               {/* Quick Pending Action Summary */}
-              <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5 space-y-4">
+              <div className="bg-[#221729] border border-white/10 rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-white">وضعیت صف بررسی رادیو</h3>
                   <button
                     type="button"
                     onClick={() => setSection('radio')}
-                    className="text-xs font-semibold text-[#C884FF] hover:text-white whitespace-nowrap cursor-pointer"
+                    className="text-xs font-semibold text-[#F0B6C2] hover:text-white whitespace-nowrap cursor-pointer"
                   >
                     مدیریت کامل صف و ویدیو ←
                   </button>
@@ -1042,11 +1042,11 @@ export default function AdminDashboard({
           {section === 'agent' && (
             <div className="space-y-5">
               {/* Card 1: Radio Queue Pre-Screening & Copyright Check */}
-              <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5 space-y-4">
+              <div className="bg-[#221729] border border-white/10 rounded-2xl p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3.5">
                   <div className="space-y-1">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <ShieldAlert className="w-4 h-4 text-[#C884FF] shrink-0" />
+                      <ShieldAlert className="w-4 h-4 text-[#F0B6C2] shrink-0" />
                       <span>پیش‌بررسی هوشمند صف رادیو و کپی‌رایت</span>
                     </h3>
                     <p className="text-xs text-slate-400">
@@ -1103,12 +1103,12 @@ export default function AdminDashboard({
                                 type="button"
                                 onClick={() => handleAgentReviewTrack(item.id)}
                                 disabled={isReviewing || busyId === item.id}
-                                className="px-3 py-1.5 rounded-lg bg-[#A238FF]/15 hover:bg-[#A238FF]/30 disabled:opacity-50 border border-[#A238FF]/40 text-xs font-bold text-[#E9D5FF] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                                className="px-3 py-1.5 rounded-lg bg-[#B84A69]/15 hover:bg-[#B84A69]/30 disabled:opacity-50 border border-[#B84A69]/40 text-xs font-bold text-[#E9D5FF] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                               >
                                 {isReviewing ? (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                 ) : (
-                                  <Sparkles className="w-3.5 h-3.5 text-[#C884FF]" />
+                                  <Sparkles className="w-3.5 h-3.5 text-[#F0B6C2]" />
                                 )}
                                 <span>{review ? 'بررسی مجدد' : 'بررسی با ایجنت'}</span>
                               </button>
@@ -1128,7 +1128,7 @@ export default function AdminDashboard({
                           </div>
 
                           {review && recMeta && riskMeta && (
-                            <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4 space-y-3 text-xs">
+                            <div className="bg-[#160F1C] border border-white/10 rounded-xl p-4 space-y-3 text-xs">
                               <div className="flex flex-wrap items-center gap-3">
                                 <span className={`font-bold ${recMeta.colorClass}`}>{recMeta.label}</span>
                                 <span aria-hidden="true" className="text-slate-600">·</span>
@@ -1162,7 +1162,7 @@ export default function AdminDashboard({
                                           `${review.suggestedTitle}\n\n${review.youtubeDescription}\n\n${review.hashtags.join(' ')}`
                                         )
                                       }
-                                      className="text-[11px] text-[#C884FF] hover:text-white flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                                      className="text-[11px] text-[#F0B6C2] hover:text-white flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                                     >
                                       {copiedKey === `yt-${item.id}` ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                                       <span>{copiedKey === `yt-${item.id}` ? 'کپی شد' : 'کپی'}</span>
@@ -1181,7 +1181,7 @@ export default function AdminDashboard({
                                       <button
                                         type="button"
                                         onClick={() => handleCopyText(`tg-${item.id}`, tgFullText)}
-                                        className="text-[11px] text-[#C884FF] hover:text-white flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                                        className="text-[11px] text-[#F0B6C2] hover:text-white flex items-center gap-1 whitespace-nowrap cursor-pointer"
                                       >
                                         {copiedKey === `tg-${item.id}` ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                                         <span>{copiedKey === `tg-${item.id}` ? 'کپی شد' : 'کپی'}</span>
@@ -1217,11 +1217,11 @@ export default function AdminDashboard({
               </div>
 
               {/* Card 2: Weekly Verified Content & Poem Rotation */}
-              <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5 space-y-4">
+              <div className="bg-[#221729] border border-white/10 rounded-2xl p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3.5">
                   <div className="space-y-1">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-[#C884FF] shrink-0" />
+                      <Sparkles className="w-4 h-4 text-[#F0B6C2] shrink-0" />
                       <span>چرخاندن هفتگی محتوا و اشعار تاییدشده</span>
                     </h3>
                     <p className="text-xs text-slate-400">
@@ -1232,7 +1232,7 @@ export default function AdminDashboard({
                     type="button"
                     onClick={handleGenerateWeeklyDraft}
                     disabled={generatingWeekly}
-                    className="px-4 py-2 rounded-lg bg-[#A238FF] hover:bg-[#8E24F0] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#B84A69] hover:bg-[#A03A58] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {generatingWeekly ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1243,12 +1243,12 @@ export default function AdminDashboard({
                   </button>
                 </div>
 
-                <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4 space-y-2 text-xs">
+                <div className="bg-[#160F1C] border border-white/10 rounded-xl p-4 space-y-2 text-xs">
                   <div className="font-bold text-slate-200">محتوای فعال فعلی روی سایت</div>
                   {activeContent ? (
                     <div className="space-y-1.5 text-[11px] text-slate-300">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[#C884FF] font-bold">{activeContent.weekLabel}</span>
+                        <span className="text-[#F0B6C2] font-bold">{activeContent.weekLabel}</span>
                         <span aria-hidden="true" className="text-slate-600">·</span>
                         <span>چالش ویژه: {activeContent.featuredChallenge.title}</span>
                       </div>
@@ -1265,10 +1265,10 @@ export default function AdminDashboard({
                 </div>
 
                 {agentState.weeklyDraft && (
-                  <div className="bg-[#0F0D13] border border-[#A238FF]/35 rounded-xl p-4 space-y-4 text-xs">
+                  <div className="bg-[#160F1C] border border-[#B84A69]/35 rounded-xl p-4 space-y-4 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
                       <div className="font-bold text-white">
-                        پیش‌نویس آماده انتشار: <span className="text-[#C884FF]">{agentState.weeklyDraft.weekLabel}</span>
+                        پیش‌نویس آماده انتشار: <span className="text-[#F0B6C2]">{agentState.weeklyDraft.weekLabel}</span>
                       </div>
                       <span className="text-[11px] text-emerald-400 font-semibold">
                         چالش منتخب: {agentState.weeklyDraft.featuredChallenge.title}
@@ -1288,9 +1288,9 @@ export default function AdminDashboard({
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 border-t border-white/10 pt-3">
                       {agentState.weeklyDraft.sectionItems.map((item) => (
-                        <div key={item.id} className="bg-[#18161E] border border-white/10 rounded-lg p-3 space-y-1.5">
+                        <div key={item.id} className="bg-[#221729] border border-white/10 rounded-lg p-3 space-y-1.5">
                           <div className="flex items-center justify-between gap-2 text-[11px]">
-                            <span className="font-bold text-[#C884FF]">{item.farsiCategory}</span>
+                            <span className="font-bold text-[#F0B6C2]">{item.farsiCategory}</span>
                             <span className="text-slate-400">{item.farsiDifficulty}</span>
                           </div>
                           <div className="font-bold text-white text-xs">{item.title}</div>
@@ -1310,7 +1310,7 @@ export default function AdminDashboard({
                             type="checkbox"
                             checked={applyWeeklyAnnouncement}
                             onChange={(e) => setApplyWeeklyAnnouncement(e.target.checked)}
-                            className="accent-[#A238FF]"
+                            className="accent-[#B84A69]"
                           />
                           <span>اعمال اطلاعیه در نوار بالای سایت</span>
                         </label>
@@ -1320,7 +1320,7 @@ export default function AdminDashboard({
                             checked={postWeeklyToTelegram && telegramConfigured}
                             disabled={!telegramConfigured}
                             onChange={(e) => setPostWeeklyToTelegram(e.target.checked)}
-                            className="accent-[#A238FF]"
+                            className="accent-[#B84A69]"
                           />
                           <span>انتشار در کانال تلگرام</span>
                         </label>
@@ -1345,11 +1345,11 @@ export default function AdminDashboard({
               </div>
 
               {/* Card 3: AI Weekly Executive Report */}
-              <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5 space-y-4">
+              <div className="bg-[#221729] border border-white/10 rounded-2xl p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3.5">
                   <div className="space-y-1">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-[#C884FF] shrink-0" />
+                      <FileText className="w-4 h-4 text-[#F0B6C2] shrink-0" />
                       <span>گزارش مدیریتی هفته</span>
                     </h3>
                     <p className="text-xs text-slate-400">
@@ -1360,19 +1360,19 @@ export default function AdminDashboard({
                     type="button"
                     onClick={handleGenerateWeeklyReport}
                     disabled={generatingReport}
-                    className="px-4 py-2 rounded-lg bg-[#0F0D13] border border-white/15 hover:border-[#A238FF] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#160F1C] border border-white/15 hover:border-[#B84A69] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {generatingReport ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <FileText className="w-3.5 h-3.5 text-[#C884FF]" />
+                      <FileText className="w-3.5 h-3.5 text-[#F0B6C2]" />
                     )}
                     <span>تولید گزارش هوشمند</span>
                   </button>
                 </div>
 
                 {agentState.lastReport ? (
-                  <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4 space-y-3 text-xs">
+                  <div className="bg-[#160F1C] border border-white/10 rounded-xl p-4 space-y-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h4 className="font-bold text-white">{agentState.lastReport.headline}</h4>
                       <span className="text-[11px] text-slate-500 tabular-nums">
@@ -1403,7 +1403,7 @@ export default function AdminDashboard({
                     </div>
 
                     <div className="border-t border-white/10 pt-3 text-[11px] text-slate-300">
-                      <span className="font-bold text-[#C884FF]">پیشنهاد هفته آینده: </span>
+                      <span className="font-bold text-[#F0B6C2]">پیشنهاد هفته آینده: </span>
                       {agentState.lastReport.nextWeekIdea}
                     </div>
                   </div>
@@ -1418,9 +1418,9 @@ export default function AdminDashboard({
 
           {/* RADIO & WAVEFORM VIDEO SECTION */}
           {section === 'radio' && (
-            <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5 space-y-4">
+            <div className="bg-[#221729] border border-white/10 rounded-2xl p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-1 p-1 bg-[#0F0D13] rounded-lg border border-white/10 self-start">
+                <div className="flex items-center gap-1 p-1 bg-[#160F1C] rounded-lg border border-white/10 self-start">
                   {(
                     [
                       { id: 'all', label: `همه (${tracks.length})` },
@@ -1434,7 +1434,7 @@ export default function AdminDashboard({
                       onClick={() => setTrackFilter(f.id)}
                       className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer transition ${
                         trackFilter === f.id
-                          ? 'bg-[#A238FF] text-white'
+                          ? 'bg-[#B84A69] text-white'
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
@@ -1450,16 +1450,16 @@ export default function AdminDashboard({
                     value={trackQuery}
                     onChange={(e) => setTrackQuery(e.target.value)}
                     placeholder="جستجوی هنرمند، اثر یا سبک..."
-                    className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-lg pr-9 pl-3 py-2 text-xs text-white outline-none"
+                    className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-lg pr-9 pl-3 py-2 text-xs text-white outline-none"
                   />
                 </div>
               </div>
 
               {generatingVideo && (
-                <div className="bg-[#0F0D13] border border-[#A238FF]/45 rounded-xl p-4 space-y-2.5">
+                <div className="bg-[#160F1C] border border-[#B84A69]/45 rounded-xl p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Loader2 className="w-4 h-4 text-[#C884FF] animate-spin shrink-0" />
+                      <Loader2 className="w-4 h-4 text-[#F0B6C2] animate-spin shrink-0" />
                       <span className="text-xs font-bold text-white truncate">
                         در حال رندر{' '}
                         {generatingVideo.format === 'shorts' ? 'شورتس ۹:۱۶' : 'ویدیوی ۱۶:۹'}:{' '}
@@ -1467,7 +1467,7 @@ export default function AdminDashboard({
                       </span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs font-bold text-[#C884FF] tabular-nums">
+                      <span className="text-xs font-bold text-[#F0B6C2] tabular-nums">
                         {generatingVideo.progress}٪
                       </span>
                       <button
@@ -1482,7 +1482,7 @@ export default function AdminDashboard({
                   </div>
                   <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-l from-[#A238FF] to-sky-400 transition-all duration-200"
+                      className="h-full bg-gradient-to-l from-[#B84A69] to-sky-400 transition-all duration-200"
                       style={{ width: `${Math.max(3, generatingVideo.progress)}%` }}
                     />
                   </div>
@@ -1490,7 +1490,7 @@ export default function AdminDashboard({
               )}
 
               {generatedVideo && !generatingVideo && (
-                <div className="bg-[#0F0D13] border border-emerald-500/40 rounded-xl p-4 space-y-3">
+                <div className="bg-[#160F1C] border border-emerald-500/40 rounded-xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 space-y-0.5">
                       <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
@@ -1520,7 +1520,7 @@ export default function AdminDashboard({
                       <button
                         type="button"
                         onClick={clearGeneratedVideo}
-                        className="p-1.5 rounded-lg bg-[#18161E] border border-white/15 text-slate-400 hover:text-white cursor-pointer"
+                        className="p-1.5 rounded-lg bg-[#221729] border border-white/15 text-slate-400 hover:text-white cursor-pointer"
                         title="بستن پیش‌نمایش"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -1590,9 +1590,9 @@ export default function AdminDashboard({
                               type="button"
                               onClick={() => handlePreviewTrack(item)}
                               disabled={busyId === item.id}
-                              className="px-3 py-1.5 rounded-lg bg-[#0F0D13] border border-white/15 text-[11px] font-semibold text-slate-200 hover:text-white flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-[#160F1C] border border-white/15 text-[11px] font-semibold text-slate-200 hover:text-white flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                             >
-                              <Volume2 className="w-3.5 h-3.5 text-[#C884FF]" />
+                              <Volume2 className="w-3.5 h-3.5 text-[#F0B6C2]" />
                               <span>{audioPreview?.id === item.id ? 'بستن صدا' : 'شنیدن'}</span>
                             </button>
 
@@ -1600,9 +1600,9 @@ export default function AdminDashboard({
                               type="button"
                               onClick={() => handleGenerateVideo(item, 'shorts')}
                               disabled={Boolean(generatingVideo) || busyId === item.id}
-                              className="px-3 py-1.5 rounded-lg bg-[#A238FF]/15 hover:bg-[#A238FF]/30 disabled:opacity-45 border border-[#A238FF]/40 text-[11px] font-bold text-[#E9D5FF] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-[#B84A69]/15 hover:bg-[#B84A69]/30 disabled:opacity-45 border border-[#B84A69]/40 text-[11px] font-bold text-[#E9D5FF] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                             >
-                              <Smartphone className="w-3.5 h-3.5 text-[#C884FF]" />
+                              <Smartphone className="w-3.5 h-3.5 text-[#F0B6C2]" />
                               <span>شورتس ۹:۱۶</span>
                             </button>
 
@@ -1641,7 +1641,7 @@ export default function AdminDashboard({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteTrackId(null)}
-                                  className="px-2 py-1.5 rounded-lg bg-[#0F0D13] border border-white/15 text-[11px] text-slate-300 whitespace-nowrap cursor-pointer"
+                                  className="px-2 py-1.5 rounded-lg bg-[#160F1C] border border-white/15 text-[11px] text-slate-300 whitespace-nowrap cursor-pointer"
                                 >
                                   انصراف
                                 </button>
@@ -1673,9 +1673,9 @@ export default function AdminDashboard({
 
           {/* USERS MANAGEMENT TABLE */}
           {section === 'users' && (
-            <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5 space-y-4">
+            <div className="bg-[#221729] border border-white/10 rounded-2xl p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-1 p-1 bg-[#0F0D13] rounded-lg border border-white/10 self-start overflow-x-auto">
+                <div className="flex items-center gap-1 p-1 bg-[#160F1C] rounded-lg border border-white/10 self-start overflow-x-auto">
                   {(
                     [
                       { id: 'all', label: 'همه گرایش‌ها' },
@@ -1690,7 +1690,7 @@ export default function AdminDashboard({
                       onClick={() => setUserSpecialtyFilter(sp.id)}
                       className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer transition ${
                         userSpecialtyFilter === sp.id
-                          ? 'bg-[#A238FF] text-white'
+                          ? 'bg-[#B84A69] text-white'
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
@@ -1706,7 +1706,7 @@ export default function AdminDashboard({
                     value={userQuery}
                     onChange={(e) => setUserQuery(e.target.value)}
                     placeholder="جستجوی نام، ایمیل یا موبایل..."
-                    className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-lg pr-9 pl-3 py-2 text-xs text-white outline-none"
+                    className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-lg pr-9 pl-3 py-2 text-xs text-white outline-none"
                   />
                 </div>
               </div>
@@ -1757,7 +1757,7 @@ export default function AdminDashboard({
                           <td className="py-3 px-3 text-slate-200 tabular-nums whitespace-nowrap">
                             {u.practiceCount}
                           </td>
-                          <td className="py-3 px-3 font-bold text-[#C884FF] tabular-nums whitespace-nowrap">
+                          <td className="py-3 px-3 font-bold text-[#F0B6C2] tabular-nums whitespace-nowrap">
                             {u.bestScore > 0 ? `${u.bestScore}٪` : '—'}
                           </td>
                           <td className="py-3 px-3 text-slate-400 tabular-nums whitespace-nowrap">
@@ -1777,7 +1777,7 @@ export default function AdminDashboard({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteUserId(null)}
-                                  className="px-2 py-1 rounded-md bg-[#0F0D13] border border-white/15 text-[11px] text-slate-300 cursor-pointer"
+                                  className="px-2 py-1 rounded-md bg-[#160F1C] border border-white/15 text-[11px] text-slate-300 cursor-pointer"
                                 >
                                   لغو
                                 </button>
@@ -1807,7 +1807,7 @@ export default function AdminDashboard({
           {section === 'settings' && (
             <form
               onSubmit={handleSaveSiteConfig}
-              className="bg-[#18161E] border border-white/10 rounded-2xl p-6 space-y-5"
+              className="bg-[#221729] border border-white/10 rounded-2xl p-6 space-y-5"
             >
               <div className="border-b border-white/10 pb-3">
                 <h3 className="text-sm font-bold text-white">مدیریت تبلیغات، اطلاعیه و لینک‌های سایت</h3>
@@ -1830,7 +1830,7 @@ export default function AdminDashboard({
                     onChange={(e) =>
                       setSiteForm((prev) => ({ ...prev, adBannerEnabled: e.target.checked }))
                     }
-                    className="w-4 h-4 accent-[#A238FF]"
+                    className="w-4 h-4 accent-[#B84A69]"
                   />
                 </label>
 
@@ -1844,7 +1844,7 @@ export default function AdminDashboard({
                     onChange={(e) =>
                       setSiteForm((prev) => ({ ...prev, adLeaderboardText: e.target.value }))
                     }
-                    className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl px-3.5 py-2.5 text-xs text-white outline-none"
+                    className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2.5 text-xs text-white outline-none"
                   />
                 </div>
 
@@ -1858,7 +1858,7 @@ export default function AdminDashboard({
                     onChange={(e) =>
                       setSiteForm((prev) => ({ ...prev, adSponsorTitle: e.target.value }))
                     }
-                    className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl px-3.5 py-2.5 text-xs text-white outline-none"
+                    className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2.5 text-xs text-white outline-none"
                   />
                 </div>
 
@@ -1873,7 +1873,7 @@ export default function AdminDashboard({
                         setSiteForm((prev) => ({ ...prev, adContactHandle: e.target.value }))
                       }
                       placeholder="@studionavaa"
-                      className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl px-3.5 py-2.5 text-xs text-white font-mono outline-none"
+                      className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2.5 text-xs text-white font-mono outline-none"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -1886,7 +1886,7 @@ export default function AdminDashboard({
                         setSiteForm((prev) => ({ ...prev, adContactUrl: e.target.value }))
                       }
                       placeholder="https://t.me/studionavaa"
-                      className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl px-3.5 py-2.5 text-xs text-white font-mono outline-none"
+                      className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2.5 text-xs text-white font-mono outline-none"
                     />
                   </div>
                 </div>
@@ -1904,7 +1904,7 @@ export default function AdminDashboard({
                         setSiteForm((prev) => ({ ...prev, adImageUrl: e.target.value }))
                       }
                       placeholder="https://example.com/banner.jpg"
-                      className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl px-3.5 py-2.5 text-xs text-white font-mono outline-none"
+                      className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2.5 text-xs text-white font-mono outline-none"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -1917,7 +1917,7 @@ export default function AdminDashboard({
                         setSiteForm((prev) => ({ ...prev, youtubeChannelUrl: e.target.value }))
                       }
                       placeholder="https://www.youtube.com/@studio_nava"
-                      className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl px-3.5 py-2.5 text-xs text-white font-mono outline-none"
+                      className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2.5 text-xs text-white font-mono outline-none"
                     />
                   </div>
                 </div>
@@ -1936,7 +1936,7 @@ export default function AdminDashboard({
                       onChange={(e) =>
                         setSiteForm((prev) => ({ ...prev, announcementEnabled: e.target.checked }))
                       }
-                      className="w-4 h-4 accent-[#A238FF]"
+                      className="w-4 h-4 accent-[#B84A69]"
                     />
                   </label>
                   <input
@@ -1946,7 +1946,7 @@ export default function AdminDashboard({
                       setSiteForm((prev) => ({ ...prev, announcementText: e.target.value }))
                     }
                     placeholder="متن اطلاعیه بالای صفحه را اینجا بنویسید..."
-                    className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl px-3.5 py-2.5 text-xs text-white outline-none"
+                    className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2.5 text-xs text-white outline-none"
                   />
                 </div>
               </div>
@@ -1955,7 +1955,7 @@ export default function AdminDashboard({
                 <button
                   type="submit"
                   disabled={savingSettings}
-                  className="px-5 py-2.5 rounded-xl bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   {savingSettings ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                   <span>ذخیره تنظیمات سایت</span>

@@ -179,11 +179,11 @@ export default function WeeklyChallenge({
   return (
     <div id="weekly-challenge-hub" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       {/* COLUMN 1: Active Weekly Challenge Details & Action */}
-      <div className="lg:col-span-5 bg-[#18161E] border border-[#A238FF]/30 rounded-2xl p-6 relative overflow-hidden flex flex-col justify-between">
+      <div className="lg:col-span-5 bg-[#221729] border border-[#B84A69]/30 rounded-2xl p-6 relative overflow-hidden flex flex-col justify-between">
         <SectionWatermark variant="challenge" />
         <div className="relative z-10 space-y-5 text-right">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#C884FF] flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-[#F0B6C2] flex items-center gap-1.5">
               <Calendar className="w-4 h-4" />
               <span>مهلت ارسال تا پایان هفته</span>
             </span>
@@ -194,7 +194,7 @@ export default function WeeklyChallenge({
 
           <div className="space-y-2">
             <h3 className="text-base font-bold text-white flex items-center gap-2 justify-start">
-              <Sparkles className="w-4 h-4 text-[#C884FF]" />
+              <Sparkles className="w-4 h-4 text-[#F0B6C2]" />
               <span>چالش صوتی این هفته نوا</span>
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed">
@@ -202,25 +202,25 @@ export default function WeeklyChallenge({
             </p>
           </div>
 
-          <div className="bg-[#0F0D13] border border-white/10 p-5 rounded-xl text-center space-y-3">
+          <div className="bg-[#160F1C] border border-white/10 p-5 rounded-xl text-center space-y-3">
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <button
                 type="button"
                 onClick={() => handleStepChallenge('prev')}
-                className="px-2.5 py-1 rounded-full bg-[#18161E] hover:bg-white/10 border border-white/10 text-slate-200 flex items-center gap-1 transition cursor-pointer"
+                className="px-2.5 py-1 rounded-full bg-[#221729] hover:bg-white/10 border border-white/10 text-slate-200 flex items-center gap-1 transition cursor-pointer"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
                 <span>قبلی</span>
               </button>
 
-              <span className="font-semibold text-[#C884FF] tabular-nums">
+              <span className="font-semibold text-[#F0B6C2] tabular-nums">
                 {weeklyChallengeText.author} · {safeIdx + 1} از {allChallenges.length}
               </span>
 
               <button
                 type="button"
                 onClick={() => handleStepChallenge('next')}
-                className="px-2.5 py-1 rounded-full bg-[#A238FF]/20 hover:bg-[#A238FF]/30 border border-[#A238FF]/40 text-[#C884FF] font-bold flex items-center gap-1 transition cursor-pointer"
+                className="px-2.5 py-1 rounded-full bg-[#B84A69]/20 hover:bg-[#B84A69]/30 border border-[#B84A69]/40 text-[#F0B6C2] font-bold flex items-center gap-1 transition cursor-pointer"
               >
                 <span>متن بعدی</span>
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -239,18 +239,18 @@ export default function WeeklyChallenge({
             </div>
             {weeklyTip && (
               <div className="pt-3 border-t border-white/10 text-[11px] text-slate-300 leading-relaxed text-right">
-                <span className="font-bold text-[#C884FF]">نکته مربی این هفته: </span>
+                <span className="font-bold text-[#F0B6C2]">نکته مربی این هفته: </span>
                 {weeklyTip}
               </div>
             )}
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-right">
-            <div className="bg-[#0F0D13] p-3 rounded-xl border border-white/10">
+            <div className="bg-[#160F1C] p-3 rounded-xl border border-white/10">
               <span className="text-[11px] text-slate-400 block mb-0.5">جایزه برگزیده هفته</span>
-              <span className="text-xs font-bold text-[#C884FF]">معرفی در رادیو نوا</span>
+              <span className="text-xs font-bold text-[#F0B6C2]">معرفی در رادیو نوا</span>
             </div>
-            <div className="bg-[#0F0D13] p-3 rounded-xl border border-white/10">
+            <div className="bg-[#160F1C] p-3 rounded-xl border border-white/10">
               <span className="text-[11px] text-slate-400 block mb-0.5">بخش این چالش</span>
               <span className="text-xs font-bold text-white">{weeklyChallengeText.farsiCategory}</span>
             </div>
@@ -261,7 +261,7 @@ export default function WeeklyChallenge({
           <button
             type="button"
             onClick={() => onSelectChallengeText(weeklyChallengeText)}
-            className="w-full bg-[#A238FF] hover:bg-[#8E24F0] text-white py-3 rounded-full text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full bg-[#B84A69] hover:bg-[#A03A58] text-white py-3 rounded-full text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
           >
             <span>شروع رایگان چالش و ضبط صدا</span>
           </button>
@@ -272,19 +272,19 @@ export default function WeeklyChallenge({
       </div>
 
       {/* COLUMN 2: Hall of Fame Leaderboard List */}
-      <div className="lg:col-span-7 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col justify-between">
+      <div className="lg:col-span-7 bg-[#221729] border border-white/10 rounded-2xl p-6 flex flex-col justify-between">
         <div className="space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-white/10 pb-4 gap-2">
             <div className="text-right">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Trophy className="w-5 h-5 text-[#C884FF]" />
+                <Trophy className="w-5 h-5 text-[#F0B6C2]" />
                 <span>برترین اجراهای نمونه هفته</span>
               </h3>
               <p className="text-xs text-slate-400 mt-1">
                 الگوهای برتر گویندگی، آواز و پادکست بر اساس امتیاز ارزیابی هوشمند.
               </p>
             </div>
-            <span className="text-xs text-[#C884FF] font-semibold">
+            <span className="text-xs text-[#F0B6C2] font-semibold">
               مشارکت رایگان و همگانی
             </span>
           </div>
@@ -297,15 +297,15 @@ export default function WeeklyChallenge({
                   key={user.id}
                   className={`p-3.5 border rounded-xl transition flex flex-col sm:flex-row items-center justify-between gap-3 ${
                     user.rank === 1
-                      ? 'bg-[#A238FF]/10 border-[#A238FF]/40'
-                      : 'bg-[#0F0D13] border-white/10 hover:border-white/20'
+                      ? 'bg-[#B84A69]/10 border-[#B84A69]/40'
+                      : 'bg-[#160F1C] border-white/10 hover:border-white/20'
                   }`}
                 >
                   <div className="flex items-center gap-3.5 w-full sm:w-auto text-right">
                     <div
                       className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 tabular-nums ${
                         user.rank === 1
-                          ? 'bg-[#A238FF] text-white'
+                          ? 'bg-[#B84A69] text-white'
                           : user.rank === 2
                             ? 'bg-white/20 text-white'
                             : 'bg-white/10 text-slate-300'
@@ -314,14 +314,14 @@ export default function WeeklyChallenge({
                       {user.rank}
                     </div>
 
-                    <span className="text-xl bg-[#18161E] w-10 h-10 rounded-xl flex items-center justify-center border border-white/10 select-none shrink-0">
+                    <span className="text-xl bg-[#221729] w-10 h-10 rounded-xl flex items-center justify-center border border-white/10 select-none shrink-0">
                       {user.avatarEmoji}
                     </span>
 
                     <div className="min-w-0">
                       <h4 className="text-xs font-bold text-white truncate">{user.name}</h4>
                       <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-400">
-                        <span className="text-[#C884FF] font-medium">{user.badge}</span>
+                        <span className="text-[#F0B6C2] font-medium">{user.badge}</span>
                         <span aria-hidden="true">·</span>
                         <span>{user.farsiCategory}</span>
                       </div>
@@ -332,7 +332,7 @@ export default function WeeklyChallenge({
                     <div className="text-left font-mono">
                       <span className="text-[10px] text-slate-400 block">امتیاز</span>
                       <span className="text-sm font-black text-white flex items-center gap-1 tabular-nums">
-                        <Star className="w-3.5 h-3.5 fill-[#C884FF] stroke-none" />
+                        <Star className="w-3.5 h-3.5 fill-[#F0B6C2] stroke-none" />
                         <span>{user.score}%</span>
                       </span>
                     </div>
@@ -343,7 +343,7 @@ export default function WeeklyChallenge({
                       className={`px-3 py-2 rounded-full transition flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
                         isPlaying
                           ? 'bg-rose-600 text-white'
-                          : 'bg-[#A238FF]/15 hover:bg-[#A238FF]/25 text-[#C884FF]'
+                          : 'bg-[#B84A69]/15 hover:bg-[#B84A69]/25 text-[#F0B6C2]'
                       }`}
                       title={isPlaying ? 'توقف پیش‌نمایش گام' : 'شنیدن گام مرجع'}
                     >
@@ -351,7 +351,7 @@ export default function WeeklyChallenge({
                         <Pause className="w-3.5 h-3.5 fill-white stroke-none" />
                       ) : (
                         <>
-                          <Play className="w-3.5 h-3.5 fill-[#C884FF] stroke-none" />
+                          <Play className="w-3.5 h-3.5 fill-[#F0B6C2] stroke-none" />
                           <span className="text-[11px] tabular-nums">{user.audioDuration}</span>
                         </>
                       )}

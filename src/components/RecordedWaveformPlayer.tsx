@@ -98,7 +98,7 @@ export default function RecordedWaveformPlayer({
   const progress = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
 
   return (
-    <div className="w-full max-w-xl bg-[#0F0D13] border border-white/10 rounded-xl p-3.5 space-y-2.5">
+    <div className="w-full max-w-xl bg-[#160F1C]/85 border border-[#F3E6DA]/14 rounded-2xl p-3.5 space-y-2.5">
       <audio
         ref={audioRef}
         src={audioUrl}
@@ -121,12 +121,12 @@ export default function RecordedWaveformPlayer({
           type="button"
           onClick={togglePlay}
           aria-label={isPlaying ? 'توقف پخش' : 'پخش صدای ضبط‌شده'}
-          className="w-10 h-10 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white flex items-center justify-center shrink-0 transition cursor-pointer"
+          className="w-10 h-10 rounded-full bg-gradient-to-br from-[#B84A69] to-[#B65678] hover:from-[#E2859B] hover:to-[#B84A69] text-[#FAF3EA] flex items-center justify-center shrink-0 transition cursor-pointer shadow-md shadow-[#B84A69]/25"
         >
           {isPlaying ? (
-            <Pause className="w-4 h-4 fill-white stroke-none" />
+            <Pause className="w-4 h-4 fill-[#FAF3EA] stroke-none" />
           ) : (
-            <Play className="w-4 h-4 fill-white stroke-none ml-0.5" />
+            <Play className="w-4 h-4 fill-[#FAF3EA] stroke-none ml-0.5" />
           )}
         </button>
 
@@ -156,7 +156,7 @@ export default function RecordedWaveformPlayer({
               >
                 <div
                   className={`w-full rounded-full transition-colors duration-100 ${
-                    active ? 'bg-[#C884FF]' : 'bg-white/20 hover:bg-white/35'
+                    active ? 'bg-gradient-to-t from-[#B84A69] to-[#E9BE82]' : 'bg-[#F3E6DA]/20 hover:bg-[#F3E6DA]/35'
                   }`}
                   style={{ height: `${Math.max(12, Math.round(amp * 92))}%` }}
                 />
@@ -165,7 +165,7 @@ export default function RecordedWaveformPlayer({
           })}
         </div>
 
-        <span className="text-[11px] font-mono tabular-nums text-slate-300 shrink-0 w-[68px] text-right">
+        <span className="text-[11px] font-mono tabular-nums text-[#D8CAD6] shrink-0 w-[68px] text-right">
           {formatSec(currentTime)} / {formatSec(duration)}
         </span>
       </div>

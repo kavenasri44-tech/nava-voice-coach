@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download, SlidersHorizontal, User, ShieldCheck, Megaphone, Share2 } from 'lucide-react';
+import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download, SlidersHorizontal, User, ShieldCheck, Megaphone, Share2, Sparkles, Palette } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import VoiceRecorder from './components/VoiceRecorder';
 import AnalysisDashboard from './components/AnalysisDashboard';
@@ -27,6 +27,9 @@ import ProgressReport from './components/ProgressReport';
 import LogoKitModal from './components/LogoKitModal';
 import StreakBar from './components/StreakBar';
 import ShareSiteModal from './components/ShareSiteModal';
+import PoeticAtmosphere from './components/PoeticAtmosphere';
+import PoeticVerseRibbon from './components/PoeticVerseRibbon';
+import FunAndPoetryHub, { FunHubMode } from './components/FunAndPoetryHub';
 import {
   TELEGRAM_CHANNEL_URL,
   TELEGRAM_SUPPORT_HANDLE,
@@ -85,7 +88,7 @@ function toPracticeText(item: DynamicPracticeItem): PracticeText {
   };
 }
 
-type StudioTab = 'practice' | 'instrument' | 'karaoke' | 'coach' | 'challenge' | 'breath' | 'radio' | 'profile' | 'admin';
+type StudioTab = 'practice' | 'instrument' | 'karaoke' | 'coach' | 'challenge' | 'breath' | 'radio' | 'fun' | 'profile' | 'admin';
 
 const STATS_STORAGE_KEY = 'nava_user_stats';
 const HISTORY_STORAGE_KEY = 'nava_analysis_history';
@@ -130,9 +133,17 @@ export default function App() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('admin') === '1' || window.location.hash === '#admin') return 'admin';
+      if (params.get('fun')) return 'fun';
       if (params.get('station')) return 'radio';
     }
     return 'practice';
+  });
+  const [funMode, setFunMode] = useState<FunHubMode>(() => {
+    if (typeof window !== 'undefined') {
+      const funParam = new URLSearchParams(window.location.search).get('fun');
+      if (funParam === 'art' || funParam === 'vibe' || funParam === 'hafez') return funParam;
+    }
+    return 'hafez';
   });
   const [selectedText, setSelectedText] = useState<PracticeText | null>(null);
   const [practiceSectionFilter, setPracticeSectionFilter] = useState<PracticeSectionFilter>('all');
@@ -535,21 +546,23 @@ export default function App() {
   };
 
   return (
-    <div id="app-root" className="min-h-screen bg-[#0F0D13] text-white font-sans antialiased text-right selection:bg-[#A238FF]/30 pb-12">
+    <div id="app-root" className="relative min-h-screen bg-transparent text-[#FAF3EA] font-sans antialiased text-right selection:bg-[#B84A69]/35 pb-12">
+      <PoeticAtmosphere />
+
       {/* CLEAN 3-ZONE TOP BAR */}
-      <header className="border-b border-white/10 bg-[#0F0D13]/95 backdrop-blur sticky top-0 z-40">
+      <header className="border-b border-[#F3E6DA]/12 bg-[#160F1C]/82 backdrop-blur-md sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Brand Wordmark */}
           <a
             href="#app-root"
-            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-white hover:opacity-90 transition-opacity"
+            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-[#FAF3EA] hover:opacity-90 transition-opacity"
           >
             <NavaLogo size="sm" />
-            <span className="text-lg font-black tracking-tight">نوا</span>
+            <span className="font-poem text-2xl font-bold tracking-normal">نوا</span>
           </a>
 
-          {/* Zone 2: Concise Navigation Links (6 clean links) */}
-          <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-300">
+          {/* Zone 2: Concise Navigation Links */}
+          <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-[#D8CAD6]">
             <button
               type="button"
               onClick={() => navigateToStudio('practice')}
@@ -615,27 +628,27 @@ export default function App() {
                 onClick={() => navigateToStudio('profile')}
                 className={`px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === 'profile'
-                    ? 'bg-[#A238FF]/20 border-[#A238FF] text-white'
-                    : 'bg-[#18161E] border-white/15 hover:border-[#A238FF] text-slate-200'
+                    ? 'bg-[#B84A69]/25 border-[#E2859B] text-[#FAF3EA]'
+                    : 'bg-[#221729] border-[#F3E6DA]/15 hover:border-[#E9BE82]/60 text-[#ECE1E8]'
                 }`}
               >
-                <User className="w-3.5 h-3.5 text-[#C884FF]" />
+                <User className="w-3.5 h-3.5 text-[#E9BE82]" />
                 <span className="max-w-[96px] truncate">{currentUser.displayName}</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setIsAuthModalOpen(true)}
-                className="px-3.5 py-2 rounded-full bg-[#18161E] hover:bg-white/5 border border-white/15 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3.5 py-2 rounded-full bg-[#221729]/90 hover:bg-[#33243B] border border-[#F3E6DA]/15 text-xs font-bold text-[#ECE1E8] flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <User className="w-3.5 h-3.5 text-[#C884FF]" />
+                <User className="w-3.5 h-3.5 text-[#E9BE82]" />
                 <span>ورود / ثبت‌نام</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => navigateToStudio('practice')}
-              className="px-4 sm:px-5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-[#A238FF] hover:bg-[#8E24F0] text-white"
+              className="px-4 sm:px-5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-gradient-to-l from-[#B84A69] to-[#9E3B59] hover:from-[#E2859B] hover:to-[#B84A69] text-[#FAF3EA] shadow-sm shadow-[#B84A69]/25"
             >
               <Mic className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">شروع ضبط رایگان</span>
@@ -646,7 +659,7 @@ export default function App() {
       </header>
 
       {/* MAIN LAYOUT WRAPPER */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 space-y-8">
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 space-y-7">
         {activeTab === 'admin' ? (
           <AdminDashboard
             onBackToStudio={() => setActiveTab('practice')}
@@ -656,17 +669,25 @@ export default function App() {
         ) : (
           <>
             {siteConfig.announcementEnabled && siteConfig.announcementText && (
-              <div className="bg-[#18161E] border border-[#A238FF]/40 rounded-xl px-4 py-3 flex items-center gap-2.5 text-xs text-slate-200">
-                <Megaphone className="w-4 h-4 text-[#C884FF] shrink-0" />
+              <div className="bg-[#221729]/90 border border-[#E9BE82]/35 rounded-2xl px-4 py-3 flex items-center gap-2.5 text-xs text-[#ECE1E8]">
+                <Megaphone className="w-4 h-4 text-[#E9BE82] shrink-0" />
                 <span className="leading-relaxed">{siteConfig.announcementText}</span>
               </div>
             )}
 
-            {/* FOCUSED DEEZER-INSPIRED HERO & QUICK ENTRY */}
+            {/* POETIC TWILIGHT HERO & QUICK ENTRY ROOMS */}
             <BrandShowcase
               onStartPractice={() => navigateToStudio('practice')}
               onNavigateTab={navigateToStudio}
               stats={userStats}
+            />
+
+            {/* INTERACTIVE POETIC COUPLET RIBBON */}
+            <PoeticVerseRibbon
+              onPracticeVerse={(verseText) => {
+                setSelectedText(verseText);
+                navigateToStudio('practice');
+              }}
             />
 
             <StreakBar
@@ -684,18 +705,67 @@ export default function App() {
               isBuyingFreeze={isBuyingFreeze}
             />
 
+            {/* Quiet inviting shortcuts to viral poetic & fun features */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setFunMode('hafez');
+                  navigateToStudio('fun');
+                }}
+                className="group bg-[#221729]/80 hover:bg-[#2E1E36] border border-[#F3E6DA]/10 hover:border-[#E9BE82]/45 rounded-2xl px-4 py-3.5 text-right flex items-center gap-3 transition cursor-pointer"
+              >
+                <BookOpen className="w-5 h-5 text-[#E9BE82] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#FAF3EA]">فال حافظ صوتی</div>
+                  <div className="text-[11px] text-[#B9A7B8] truncate">نیت کن، غزل بخوان و کارت استوری بگیر</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setFunMode('art');
+                  navigateToStudio('fun');
+                }}
+                className="group bg-[#221729]/80 hover:bg-[#2E1E36] border border-[#F3E6DA]/10 hover:border-[#E2859B]/45 rounded-2xl px-4 py-3.5 text-right flex items-center gap-3 transition cursor-pointer"
+              >
+                <Palette className="w-5 h-5 text-[#F0B6C2] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#FAF3EA]">تابلوی صدای من</div>
+                  <div className="text-[11px] text-[#B9A7B8] truncate">ساخت پوستر هنری از موج واقعی صدای تو</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setFunMode('vibe');
+                  navigateToStudio('fun');
+                }}
+                className="group bg-[#221729]/80 hover:bg-[#2E1E36] border border-[#F3E6DA]/10 hover:border-[#E9BE82]/45 rounded-2xl px-4 py-3.5 text-right flex items-center gap-3 transition cursor-pointer"
+              >
+                <Sparkles className="w-5 h-5 text-[#E9BE82] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#FAF3EA]">حال‌وهوای صدای من</div>
+                  <div className="text-[11px] text-[#B9A7B8] truncate">تست شاد ۱۰ ثانیه‌ای با کارت شخصیت صوتی</div>
+                </div>
+              </button>
+            </div>
+
             {/* RESPONSIVE TAB WORKSPACE SELECTOR */}
-            <div id="studio-workspace" className="scroll-mt-20 flex items-center justify-start md:justify-center border-b border-white/10 pb-4 overflow-x-auto scrollbar-thin">
-          <div className="bg-[#18161E] border border-white/10 p-1.5 rounded-full flex items-center gap-1 text-xs font-semibold shrink-0">
+            <div id="studio-workspace" className="scroll-mt-20 flex items-center justify-start md:justify-center border-b border-[#F3E6DA]/12 pb-4 overflow-x-auto scrollbar-thin">
+          <div className="bg-[#221729]/90 backdrop-blur-sm border border-[#F3E6DA]/14 p-1.5 rounded-full flex items-center gap-1 text-xs font-semibold shrink-0">
             {(
               [
                 { id: 'practice', label: 'ضبط و سنجش', icon: <BookOpen className="w-4 h-4" /> },
-                { id: 'instrument', label: 'ساز و موسیقی', icon: <SlidersHorizontal className="w-4 h-4 text-sky-400" /> },
-                { id: 'karaoke', label: 'استودیوی کارائوکه', icon: <Music2 className="w-4 h-4 text-[#C884FF]" /> },
+                { id: 'fun', label: 'فال و هنر صدا', icon: <Sparkles className="w-4 h-4 text-[#E9BE82]" /> },
+                { id: 'instrument', label: 'ساز و موسیقی', icon: <SlidersHorizontal className="w-4 h-4 text-sky-300" /> },
+                { id: 'karaoke', label: 'استودیوی کارائوکه', icon: <Music2 className="w-4 h-4 text-[#F0B6C2]" /> },
                 { id: 'coach', label: 'مربی هوشمند', icon: <MessageSquare className="w-4 h-4" /> },
-                { id: 'breath', label: 'تنفس و تیونر آواز', icon: <Wind className="w-4 h-4 text-emerald-400" /> },
-                { id: 'radio', label: 'رادیو نوا (+۹۰)', icon: <Radio className="w-4 h-4 text-rose-400" /> },
-                { id: 'challenge', label: 'چالش هفتگی', icon: <Trophy className="w-4 h-4 text-amber-400" /> },
+                { id: 'breath', label: 'تنفس و تیونر آواز', icon: <Wind className="w-4 h-4 text-emerald-300" /> },
+                { id: 'radio', label: 'رادیو نوا (+۹۰)', icon: <Radio className="w-4 h-4 text-rose-300" /> },
+                { id: 'challenge', label: 'چالش هفتگی', icon: <Trophy className="w-4 h-4 text-[#E9BE82]" /> },
               ] as const
             ).map((tab) => {
               const isActive = activeTab === tab.id;
@@ -705,14 +775,14 @@ export default function App() {
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
                   className={`relative px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                    isActive ? 'text-white' : 'text-slate-300 hover:text-white'
+                    isActive ? 'text-white' : 'text-[#D8CAD6] hover:text-white'
                   }`}
                 >
                   {isActive && (
                     <motion.span
                       layoutId="studioActiveTab"
-                      transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[#A238FF]"
+                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-gradient-to-l from-[#B84A69] to-[#9E3B59]"
                     />
                   )}
                   <span className="relative z-10 flex items-center gap-1.5">
@@ -739,31 +809,31 @@ export default function App() {
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* WARMUPS SECTION */}
                 <div className="lg:col-span-1 space-y-6">
-                  <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5 relative overflow-hidden">
-                    <h3 className="text-sm font-bold text-[#C884FF] mb-3 flex items-center gap-1.5">
-                      <Coffee className="w-4 h-4 text-[#C884FF]" />
-                      <span>قوانین بهداشت و سلامت حنجره:</span>
+                  <div className="bg-[#221729]/90 backdrop-blur-sm border border-[#F3E6DA]/12 rounded-3xl p-5 relative overflow-hidden">
+                    <h3 className="font-poem text-lg font-bold text-[#E9BE82] mb-2.5 flex items-center gap-2">
+                      <Coffee className="w-4 h-4 text-[#E9BE82]" />
+                      <span>مراقبتِ مهربانانه از حنجره</span>
                     </h3>
-                    <p className="text-xs text-slate-300 leading-relaxed text-right">
-                      تارهای صوتی فیبرهایی عضلانی و بسیار ظریف هستند. پیش از شروع ضبط در استودیو، حتماً از آب ولرم یا دمنوش ملایم استفاده کنید و از نوشیدن مایعات خیلی سرد یا خیلی داغ پرهیز نمایید.
+                    <p className="text-xs text-[#D8CAD6] leading-[1.9] text-right">
+                      صدایت سازِ لطیفی‌ست؛ پیش از شروع خوانش یا آواز، یک لیوان آب ولرم یا دمنوش گرم بنوش تا نفست نرم‌تر و طنینِ صدایت دلنشین‌تر شود.
                     </p>
                   </div>
 
-                  <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5">
-                    <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
-                      <Flame className="w-4 h-4 text-[#C884FF]" />
-                      <span>ورزش‌های اولیه گرم‌کردن حنجره:</span>
+                  <div className="bg-[#221729]/90 backdrop-blur-sm border border-[#F3E6DA]/12 rounded-3xl p-5">
+                    <h3 className="font-poem text-lg font-bold text-[#FAF3EA] mb-4 flex items-center gap-2">
+                      <Flame className="w-4 h-4 text-[#F0B6C2]" />
+                      <span>آماده‌سازی آرامِ صدا</span>
                     </h3>
                     <div className="space-y-3">
                       {CORNER_WEEP_EXERCISES.map((item, idx) => (
-                        <div key={idx} className="bg-[#0F0D13] border border-white/10 p-3.5 rounded-xl hover:border-white/20 transition">
+                        <div key={idx} className="bg-[#160F1C]/80 border border-[#F3E6DA]/10 p-3.5 rounded-2xl hover:border-[#E9BE82]/35 transition">
                           <div className="flex items-center justify-between gap-2 mb-1">
-                            <h4 className="text-xs font-bold text-white">{item.title}</h4>
-                            <span className="text-[11px] font-medium text-[#C884FF] tabular-nums shrink-0">
+                            <h4 className="text-xs font-bold text-[#FAF3EA]">{item.title}</h4>
+                            <span className="text-[11px] font-medium text-[#E9BE82] tabular-nums shrink-0">
                               {item.duration}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-400 leading-relaxed mt-1 text-right">{item.desc}</p>
+                          <p className="text-[11px] text-[#B9A7B8] leading-relaxed mt-1 text-right">{item.desc}</p>
                         </div>
                       ))}
                     </div>
@@ -977,6 +1047,24 @@ export default function App() {
                 }}
               />
             </motion.div>
+          ) : activeTab === 'fun' ? (
+            <motion.div
+              key={`fun-tab-${funMode}`}
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.25 }}
+            >
+              <FunAndPoetryHub
+                defaultName={currentUser?.displayName || ''}
+                initialMode={funMode}
+                onPracticeGhazal={(text) => {
+                  setSelectedText(text);
+                  navigateToStudio('practice');
+                }}
+                onShareBonus={() => recordStreakActivity('share_site')}
+              />
+            </motion.div>
           ) : activeTab === 'breath' ? (
             <motion.div
               key="breath-tab"
@@ -1033,56 +1121,56 @@ export default function App() {
         )}
       </main>
 
-      {/* QUIET FOOTER */}
-      <footer className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10 border-t border-white/10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
-        <p>نوا · تنها نواست که می‌ماند — مربی رایگان آواز، بیان و ساز</p>
+      {/* QUIET POETIC FOOTER */}
+      <footer className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 border-t border-[#F3E6DA]/12 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#B9A7B8]">
+        <p className="font-poem text-base text-[#ECE1E8]">نوا · تنها نواست که می‌ماند — خانه رایگان شعر، آواز و ساز</p>
         <div className="flex flex-wrap items-center justify-center gap-4">
           <a
             href={TELEGRAM_CHANNEL_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[#7AD3FF] hover:text-white transition font-semibold"
+            className="text-[#8CD4F5] hover:text-[#FAF3EA] transition font-semibold"
           >
             کانال تلگرام نوا
           </a>
-          <span aria-hidden="true" className="text-slate-600">·</span>
+          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
           <a
             href={sanitizeSafeUrl(siteConfig.youtubeChannelUrl, YOUTUBE_CHANNEL_URL) || YOUTUBE_CHANNEL_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-rose-400 hover:text-white transition font-semibold"
+            className="text-[#F0B6C2] hover:text-[#FAF3EA] transition font-semibold"
           >
             کانال یوتیوب نوا
           </a>
-          <span aria-hidden="true" className="text-slate-600">·</span>
+          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
           <a
             href={sanitizeSafeUrl(siteConfig.adContactUrl, TELEGRAM_SUPPORT_URL) || TELEGRAM_SUPPORT_URL}
             target="_blank"
             rel="noopener noreferrer"
             dir="ltr"
-            className="font-mono text-[#C884FF] hover:text-white transition"
+            className="font-mono text-[#E9BE82] hover:text-[#FAF3EA] transition"
           >
             {siteConfig.adContactHandle || TELEGRAM_SUPPORT_HANDLE}
           </a>
-          <span aria-hidden="true" className="text-slate-600">·</span>
+          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
           <button
             type="button"
             onClick={() => setIsShareModalOpen(true)}
-            className="inline-flex items-center gap-1.5 text-emerald-400 hover:text-white transition font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-emerald-300 hover:text-[#FAF3EA] transition font-semibold cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>معرفی به دوستان</span>
           </button>
-          <span aria-hidden="true" className="text-slate-600">·</span>
+          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
           <button
             type="button"
             onClick={() => setIsLogoModalOpen(true)}
-            className="inline-flex items-center gap-1.5 text-[#C884FF] hover:text-white transition font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[#E9BE82] hover:text-[#FAF3EA] transition font-semibold cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>دانلود لوگو</span>
           </button>
-          <span aria-hidden="true" className="text-slate-600">·</span>
+          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
           <button
             type="button"
             onClick={() => {
@@ -1090,10 +1178,10 @@ export default function App() {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             className={`inline-flex items-center gap-1.5 transition font-semibold cursor-pointer ${
-              activeTab === 'admin' ? 'text-white' : 'text-slate-400 hover:text-white'
+              activeTab === 'admin' ? 'text-[#FAF3EA]' : 'text-[#B9A7B8] hover:text-[#FAF3EA]'
             }`}
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-[#C884FF]" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[#E9BE82]" />
             <span>پنل مدیریت</span>
           </button>
         </div>
@@ -1125,9 +1213,9 @@ export default function App() {
             transition={{ duration: 0.18 }}
             role="status"
             aria-live="polite"
-            className="fixed bottom-5 left-5 z-50 bg-[#18161E] border border-[#A238FF]/50 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 max-w-xs"
+            className="fixed bottom-5 left-5 z-50 bg-[#221729]/95 backdrop-blur-md border border-[#E9BE82]/45 text-[#FAF3EA] text-xs font-bold px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2 max-w-xs"
           >
-            <Flame className="w-4 h-4 text-amber-400 shrink-0" />
+            <Flame className="w-4 h-4 text-[#E9BE82] shrink-0" />
             <span className="leading-relaxed">{xpToast}</span>
           </motion.div>
         )}

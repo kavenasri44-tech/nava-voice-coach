@@ -202,9 +202,9 @@ export default function LiveWaveformCanvas({
 
       ctx.clearRect(0, 0, width, height);
 
-      // Subtle center reference line
+      // Subtle warm center reference line
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.strokeStyle = 'rgba(243, 230, 218, 0.1)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(0, midY);
@@ -213,7 +213,7 @@ export default function LiveWaveformCanvas({
       ctx.restore();
 
       // Soft reactive ambient core glow driven by real RMS energy
-      const glowRadius = Math.max(width * 0.25, width * (0.28 + smoothRms * 0.45));
+      const glowRadius = Math.max(width * 0.26, width * (0.3 + smoothRms * 0.46));
       const glowGrad = ctx.createRadialGradient(
         width / 2,
         midY,
@@ -226,11 +226,11 @@ export default function LiveWaveformCanvas({
       glowGrad.addColorStop(
         0,
         isHot
-          ? `rgba(244, 63, 94, ${0.12 + smoothRms * 0.24})`
-          : `rgba(162, 56, 255, ${0.08 + smoothRms * 0.28})`
+          ? `rgba(244, 63, 94, ${0.14 + smoothRms * 0.26})`
+          : `rgba(212, 106, 132, ${0.1 + smoothRms * 0.28})`
       );
-      glowGrad.addColorStop(0.55, `rgba(56, 189, 248, ${0.03 + smoothRms * 0.08})`);
-      glowGrad.addColorStop(1, 'rgba(15, 13, 19, 0)');
+      glowGrad.addColorStop(0.55, `rgba(233, 190, 130, ${0.04 + smoothRms * 0.12})`);
+      glowGrad.addColorStop(1, 'rgba(22, 15, 28, 0)');
       ctx.fillStyle = glowGrad;
       ctx.fillRect(0, 0, width, height);
 
@@ -238,7 +238,7 @@ export default function LiveWaveformCanvas({
 
       // 1) Symmetric center-mirrored spectrum bars with peak-hold caps
       if (activeMode === 'bars' || activeMode === 'hybrid') {
-        const barAlpha = activeMode === 'hybrid' ? 0.55 : 0.95;
+        const barAlpha = activeMode === 'hybrid' ? 0.56 : 0.95;
         const sidePad = 14;
         const usableW = Math.max(10, width - sidePad * 2);
         const step = usableW / BAR_COUNT;
@@ -250,7 +250,6 @@ export default function LiveWaveformCanvas({
         ctx.globalAlpha = barAlpha;
 
         for (let i = 0; i < BAR_COUNT; i++) {
-          // Mirror from center outwards for a balanced vocal studio stage
           const distFromCenter = Math.abs(i - centerIdx) / centerIdx;
           const srcIdx = Math.min(BAR_COUNT - 1, Math.floor(distFromCenter * (BAR_COUNT - 1)));
           const amp = smoothBars[srcIdx];
@@ -261,14 +260,14 @@ export default function LiveWaveformCanvas({
           const grad = ctx.createLinearGradient(0, midY - hHalf, 0, midY + hHalf);
           if (isHot && amp > 0.72) {
             grad.addColorStop(0, '#FB7185');
-            grad.addColorStop(0.5, '#C884FF');
+            grad.addColorStop(0.5, '#FAF3EA');
             grad.addColorStop(1, '#FB7185');
           } else {
-            grad.addColorStop(0, '#38BDF8');
-            grad.addColorStop(0.32, '#C884FF');
-            grad.addColorStop(0.5, '#FFFFFF');
-            grad.addColorStop(0.68, '#A238FF');
-            grad.addColorStop(1, '#38BDF8');
+            grad.addColorStop(0, '#C9A4EB');
+            grad.addColorStop(0.28, '#E2859B');
+            grad.addColorStop(0.5, '#FAF3EA');
+            grad.addColorStop(0.72, '#E9BE82');
+            grad.addColorStop(1, '#C9A4EB');
           }
 
           ctx.fillStyle = grad;
@@ -283,7 +282,7 @@ export default function LiveWaveformCanvas({
           // Floating peak-hold caps in 'bars' mode
           if (activeMode === 'bars' && cap > 0.06) {
             const capOffset = Math.max(hHalf + 3, cap * halfMax + 2);
-            ctx.fillStyle = cap > 0.85 ? '#FB7185' : 'rgba(233, 213, 255, 0.9)';
+            ctx.fillStyle = cap > 0.85 ? '#FB7185' : 'rgba(233, 190, 130, 0.92)';
             ctx.fillRect(x, midY - capOffset, barW, 2);
             ctx.fillRect(x, midY + capOffset - 2, barW, 2);
           }
@@ -304,7 +303,6 @@ export default function LiveWaveformCanvas({
 
         for (let i = 0; i < samples; i++) {
           const u = i / (samples - 1);
-          // Smooth Hann window tapers cleanly to edges
           const windowEnv = Math.sin(Math.PI * u);
           const rawSample = (timeData[Math.min(timeData.length - 1, i * stride)] - 128) / 128;
           const harmonic =
@@ -322,14 +320,14 @@ export default function LiveWaveformCanvas({
           corePts.push({ x, y: coreY });
         }
 
-        // Translucent ribbon body between upper & lower envelopes
+        // Translucent silk ribbon body between upper & lower envelopes
         ctx.save();
         const bodyGrad = ctx.createLinearGradient(0, 0, width, 0);
-        bodyGrad.addColorStop(0, 'rgba(56, 189, 248, 0.04)');
-        bodyGrad.addColorStop(0.28, 'rgba(162, 56, 255, 0.28)');
-        bodyGrad.addColorStop(0.5, isHot ? 'rgba(251, 113, 133, 0.38)' : 'rgba(200, 132, 255, 0.36)');
-        bodyGrad.addColorStop(0.72, 'rgba(56, 189, 248, 0.28)');
-        bodyGrad.addColorStop(1, 'rgba(162, 56, 255, 0.04)');
+        bodyGrad.addColorStop(0, 'rgba(201, 164, 235, 0.04)');
+        bodyGrad.addColorStop(0.28, 'rgba(212, 106, 132, 0.3)');
+        bodyGrad.addColorStop(0.5, isHot ? 'rgba(251, 113, 133, 0.38)' : 'rgba(233, 190, 130, 0.34)');
+        bodyGrad.addColorStop(0.72, 'rgba(201, 164, 235, 0.28)');
+        bodyGrad.addColorStop(1, 'rgba(212, 106, 132, 0.04)');
 
         ctx.fillStyle = bodyGrad;
         ctx.beginPath();
@@ -340,18 +338,18 @@ export default function LiveWaveformCanvas({
         ctx.closePath();
         ctx.fill();
 
-        // Crisp glowing upper/lower crest strokes
+        // Crisp glowing silk crest strokes
         const strokeGrad = ctx.createLinearGradient(0, 0, width, 0);
-        strokeGrad.addColorStop(0, 'rgba(56, 189, 248, 0.2)');
-        strokeGrad.addColorStop(0.3, '#C884FF');
-        strokeGrad.addColorStop(0.5, '#FFFFFF');
-        strokeGrad.addColorStop(0.7, '#38BDF8');
-        strokeGrad.addColorStop(1, 'rgba(162, 56, 255, 0.2)');
+        strokeGrad.addColorStop(0, 'rgba(201, 164, 235, 0.22)');
+        strokeGrad.addColorStop(0.3, '#E2859B');
+        strokeGrad.addColorStop(0.5, '#FAF3EA');
+        strokeGrad.addColorStop(0.7, '#E9BE82');
+        strokeGrad.addColorStop(1, 'rgba(201, 164, 235, 0.22)');
 
         ctx.strokeStyle = strokeGrad;
         ctx.lineWidth = activeMode === 'ribbon' ? 2.2 : 1.75;
-        ctx.shadowColor = isHot ? 'rgba(251, 113, 133, 0.6)' : 'rgba(162, 56, 255, 0.55)';
-        ctx.shadowBlur = 10;
+        ctx.shadowColor = isHot ? 'rgba(251, 113, 133, 0.6)' : 'rgba(233, 190, 130, 0.55)';
+        ctx.shadowBlur = 11;
 
         ctx.beginPath();
         drawSmoothCurve(ctx, corePts);

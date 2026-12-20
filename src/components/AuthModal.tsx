@@ -115,7 +115,7 @@ export default function AuthModal({
       aria-modal="true"
       aria-label="حساب کاربری نوا"
     >
-      <div className="w-full max-w-md bg-[#18161E] border border-white/15 rounded-2xl p-6 space-y-5 shadow-2xl text-right max-h-[92vh] overflow-y-auto">
+      <div className="w-full max-w-md bg-[#221729] border border-white/15 rounded-2xl p-6 space-y-5 shadow-2xl text-right max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
           <div className="space-y-0.5">
             <h3 className="text-base font-extrabold text-white">حساب هنرجو و پروفایل نوا</h3>
@@ -125,13 +125,13 @@ export default function AuthModal({
             type="button"
             onClick={onClose}
             aria-label="بستن"
-            className="w-8 h-8 rounded-full bg-[#0F0D13] border border-white/10 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-full bg-[#160F1C] border border-white/10 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 bg-[#0F0D13] p-1 rounded-full border border-white/10 text-xs font-bold">
+        <div className="grid grid-cols-2 gap-1.5 bg-[#160F1C] p-1 rounded-full border border-white/10 text-xs font-bold">
           <button
             type="button"
             onClick={() => {
@@ -139,7 +139,7 @@ export default function AuthModal({
               setError(null);
             }}
             className={`py-2 rounded-full flex items-center justify-center gap-1.5 transition cursor-pointer ${
-              mode === 'register' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+              mode === 'register' ? 'bg-[#B84A69] text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
             <UserPlus className="w-3.5 h-3.5" />
@@ -152,7 +152,7 @@ export default function AuthModal({
               setError(null);
             }}
             className={`py-2 rounded-full flex items-center justify-center gap-1.5 transition cursor-pointer ${
-              mode === 'login' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+              mode === 'login' ? 'bg-[#B84A69] text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
             <LogIn className="w-3.5 h-3.5" />
@@ -175,7 +175,7 @@ export default function AuthModal({
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="مثلاً: سارا محمدی یا آرش (تهران)"
-                    className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none"
+                    className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none"
                   />
                 </div>
               </div>
@@ -191,7 +191,7 @@ export default function AuthModal({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="name@example.com"
-                      className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none text-left"
+                      className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none text-left"
                     />
                   </div>
                 </div>
@@ -206,7 +206,7 @@ export default function AuthModal({
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="09123456789"
-                      className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none text-left font-mono"
+                      className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none text-left font-mono"
                     />
                   </div>
                 </div>
@@ -217,7 +217,7 @@ export default function AuthModal({
                 <select
                   value={specialty}
                   onChange={(e) => setSpecialty(e.target.value as UserSpecialty)}
-                  className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                  className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-3 py-2 text-xs text-white outline-none"
                 >
                   {SPECIALTY_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -237,7 +237,7 @@ export default function AuthModal({
                     value={favoriteInstrument}
                     onChange={(e) => setFavoriteInstrument(e.target.value)}
                     placeholder="مثلاً: سه‌تار، آواز سنتی، پیانو، گویندگی..."
-                    className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none"
+                    className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none"
                   />
                 </div>
               </div>
@@ -254,7 +254,7 @@ export default function AuthModal({
                   value={loginIdentifier}
                   onChange={(e) => setLoginIdentifier(e.target.value)}
                   placeholder="name@example.com یا 0912..."
-                  className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none text-left"
+                  className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none text-left"
                 />
               </div>
             </div>
@@ -272,7 +272,7 @@ export default function AuthModal({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full bg-[#0F0D13] border border-white/15 focus:border-[#A238FF] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none"
+                className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none"
               />
             </div>
           </div>
@@ -287,7 +287,7 @@ export default function AuthModal({
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full py-2.5 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] disabled:opacity-60 text-white text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full py-2.5 rounded-full bg-[#B84A69] hover:bg-[#A03A58] disabled:opacity-60 text-white text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
           >
             {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : mode === 'register' ? <UserPlus className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
             <span>{mode === 'register' ? 'ساخت پروفایل و ورود به نوا' : 'ورود به پروفایل'}</span>

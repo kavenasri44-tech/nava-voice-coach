@@ -3,26 +3,100 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>نوا — تنها نواست که می‌ماند | مربی هوشمند صدا، آواز و ساز</title>
+    <title>نوا — تنها نواست که می‌ماند | مربی هوشمند صدا و آواز</title>
     <meta
       name="description"
-      content="تنها نواست که می‌ماند؛ ضبط و تحلیل تخصصی صدا، آواز، دکلمه و نوازندگی ساز همراه با مربیان هوشمند و رادیو نوا."
+      content="در نوا شعر بخوان، دکلمه کن و بنواز؛ با تحلیل رایگان گام، ریتم و احساس از مربیان هوشمند و پخش آثار برتر در رادیو نوا، صدایت را ماندگار کن."
     />
-    <meta name="theme-color" content="#0F0D13" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#160F1C" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="نوا" />
-    <meta property="og:title" content="نوا — تنها نواست که می‌ماند" />
+
+    <!-- OpenGraph Social Cards (Telegram, WhatsApp, LinkedIn, Facebook) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="نوا" />
+    <meta property="og:locale" content="fa_IR" />
+    <meta property="og:title" content="نوا — تنها نواست که می‌ماند | مربی هوشمند صدا و آواز" />
     <meta
       property="og:description"
-      content="ضبط و تحلیل تخصصی صدا، آواز، بیان و نوازندگی ساز همراه با مربیان هوشمند و رادیو نوا."
+      content="در نوا شعر بخوان، دکلمه کن و بنواز؛ با تحلیل رایگان گام، ریتم و احساس از مربیان هوشمند و پخش آثار برتر در رادیو نوا، صدایت را ماندگار کن."
     />
-    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://nava-voice-coach.kave-nasri44.workers.dev/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="نوا — خانه شعر، آواز، موسیقی و رادیو نوا" />
+
+    <!-- Twitter / X Social Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="نوا — تنها نواست که می‌ماند | مربی هوشمند صدا و آواز" />
+    <meta
+      name="twitter:description"
+      content="در نوا شعر بخوان، دکلمه کن و بنواز؛ با تحلیل رایگان گام، ریتم و احساس از مربیان هوشمند و پخش آثار برتر در رادیو نوا، صدایت را ماندگار کن."
+    />
+    <meta name="twitter:image" content="https://nava-voice-coach.kave-nasri44.workers.dev/og-image.jpg" />
+
+    <link rel="canonical" href="https://nava-voice-coach.kave-nasri44.workers.dev/" />
+    <link rel="alternate" type="application/rss+xml" title="رادیو نوا" href="/api/radio/rss.xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+
+    <!-- Structured Data (Schema.org JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "نوا",
+            "alternateName": "Nava Voice Coach",
+            "inLanguage": "fa",
+            "applicationCategory": "MultimediaApplication",
+            "operatingSystem": "All",
+            "url": "https://nava-voice-coach.kave-nasri44.workers.dev/",
+            "image": "https://nava-voice-coach.kave-nasri44.workers.dev/og-image.jpg",
+            "description": "در نوا شعر بخوان، دکلمه کن و بنواز؛ با تحلیل رایگان گام، ریتم و احساس از مربیان هوشمند و پخش آثار برتر در رادیو نوا.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "IRR"
+            }
+          },
+          {
+            "@type": "PodcastSeries",
+            "name": "رادیو نوا",
+            "inLanguage": "fa",
+            "description": "مجموعه اجراهای برگزیده شعر، دکلمه، آواز و نوازندگی کاربران نوا با امتیاز بالای ۹۰.",
+            "url": "https://nava-voice-coach.kave-nasri44.workers.dev/?station=radio-1",
+            "webFeed": "https://nava-voice-coach.kave-nasri44.workers.dev/api/radio/rss.xml",
+            "image": "https://nava-voice-coach.kave-nasri44.workers.dev/podcast-cover.jpg"
+          }
+        ]
+      }
+    </script>
+
+    <!-- Resolve canonical & absolute og:url on SPA hosts -->
+    <script>
+      (function () {
+        try {
+          var url = window.location.origin + window.location.pathname;
+          var canonical = document.querySelector('link[rel="canonical"]');
+          if (canonical) canonical.setAttribute('href', url);
+          var ogUrl = document.querySelector('meta[property="og:url"]');
+          if (!ogUrl) {
+            ogUrl = document.createElement('meta');
+            ogUrl.setAttribute('property', 'og:url');
+            document.head.appendChild(ogUrl);
+          }
+          ogUrl.setAttribute('content', url);
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#0F0D13] text-white antialiased">
+  <body class="bg-[#160F1C] text-[#FAF3EA] antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

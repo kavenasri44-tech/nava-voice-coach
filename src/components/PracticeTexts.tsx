@@ -136,26 +136,28 @@ export default function PracticeTexts({
   ];
 
   return (
-    <div id="practice-texts-container" className="bg-[#18161E] border border-white/10 rounded-2xl p-6 space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-white/10 pb-5">
+    <div id="practice-texts-container" className="bg-[#221729]/90 backdrop-blur-sm border border-[#F3E6DA]/12 rounded-3xl p-6 space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-[#F3E6DA]/12 pb-5">
         <div>
-          <h3 className="text-lg font-bold text-white flex items-center gap-2">
-            <BookOpen className="w-5 h-5 text-[#C884FF]" />
-            <span>متون و سناریوهای تمرینی</span>
+          <h3 className="font-poem text-2xl font-bold text-[#FAF3EA] flex items-center gap-2">
+            <BookOpen className="w-5 h-5 text-[#E9BE82]" />
+            <span>دفتر شعر و سناریوهای تمرینی</span>
           </h3>
-          <p className="text-xs text-slate-400 mt-1">
-            در هر بخش می‌توانید با دکمه‌های «متن قبلی / بعدی» بین چندین اثر بچرخید یا شعر و متن دلخواه خودتان را وارد کنید.
+          <p className="text-xs text-[#B9A7B8] mt-1">
+            در هر بخش با دکمه‌های «قبلی / بعدی» بین آثار شاعرانه بچرخید یا شعر و متن دلخواه خودتان را بیاورید.
           </p>
         </div>
 
-        <div className="flex flex-wrap bg-[#0F0D13] p-1 rounded-full border border-white/10 w-fit self-end text-xs font-semibold gap-1">
+        <div className="flex flex-wrap bg-[#160F1C]/85 p-1 rounded-full border border-[#F3E6DA]/12 w-fit self-end text-xs font-semibold gap-1">
           {sectionTabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => handleFilterClick(tab.id)}
               className={`px-3.5 py-1.5 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                sectionFilter === tab.id ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+                sectionFilter === tab.id
+                  ? 'bg-gradient-to-l from-[#B84A69] to-[#B65678] text-[#FAF3EA]'
+                  : 'text-[#B9A7B8] hover:text-[#FAF3EA]'
               }`}
             >
               {tab.label}
@@ -178,11 +180,11 @@ export default function PracticeTexts({
 
       {/* Section Quick Switcher Bar */}
       {sectionFilter !== 'custom' && filteredTexts.length > 0 && (
-        <div className="bg-[#0F0D13] border border-white/10 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-slate-300 flex items-center gap-2">
-            <span className="font-bold text-[#C884FF]">{getSectionFilterLabel(sectionFilter)}</span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className="text-slate-400 tabular-nums">
+        <div className="bg-[#160F1C]/80 border border-[#F3E6DA]/12 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-[#D8CAD6] flex items-center gap-2">
+            <span className="font-bold text-[#E9BE82]">{getSectionFilterLabel(sectionFilter)}</span>
+            <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+            <span className="text-[#B9A7B8] tabular-nums">
               {currentIndex >= 0
                 ? `اثر ${currentIndex + 1} از ${filteredTexts.length}`
                 : `${filteredTexts.length} اثر آماده انتخاب`}
@@ -193,7 +195,7 @@ export default function PracticeTexts({
             <button
               type="button"
               onClick={() => onStepText('prev')}
-              className="px-3 py-1.5 rounded-full bg-[#18161E] hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1 transition cursor-pointer"
+              className="px-3 py-1.5 rounded-full bg-[#221729] hover:bg-[#33243B] border border-[#F3E6DA]/12 text-xs font-semibold text-[#ECE1E8] flex items-center gap-1 transition cursor-pointer"
             >
               <ChevronRight className="w-3.5 h-3.5" />
               <span>شعر / متن قبلی</span>
@@ -202,7 +204,7 @@ export default function PracticeTexts({
             <button
               type="button"
               onClick={() => onStepText('next')}
-              className="px-3.5 py-1.5 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-xs font-bold text-white flex items-center gap-1 transition cursor-pointer"
+              className="px-3.5 py-1.5 rounded-full bg-gradient-to-l from-[#B84A69] to-[#B65678] hover:from-[#E2859B] hover:to-[#B84A69] text-xs font-bold text-[#FAF3EA] flex items-center gap-1 transition cursor-pointer"
             >
               <span>شعر / متن بعدی</span>
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -211,7 +213,7 @@ export default function PracticeTexts({
             <button
               type="button"
               onClick={() => onStepText('random')}
-              className="px-3 py-1.5 rounded-full bg-[#18161E] hover:bg-white/10 border border-white/10 text-xs font-semibold text-[#C884FF] flex items-center gap-1 transition cursor-pointer"
+              className="px-3 py-1.5 rounded-full bg-[#221729] hover:bg-[#33243B] border border-[#F3E6DA]/12 text-xs font-semibold text-[#E9BE82] flex items-center gap-1 transition cursor-pointer"
               title="انتخاب تصادفی یک اثر از این بخش"
             >
               <Shuffle className="w-3.5 h-3.5" />
@@ -222,7 +224,7 @@ export default function PracticeTexts({
               <button
                 type="button"
                 onClick={() => onSelect(null)}
-                className="px-2.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 text-[11px] font-medium text-slate-400 hover:text-white flex items-center gap-1 transition cursor-pointer"
+                className="px-2.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 text-[11px] font-medium text-[#B9A7B8] hover:text-[#FAF3EA] flex items-center gap-1 transition cursor-pointer"
                 title="بازگشت به تمرین آزاد بدون متن"
               >
                 <X className="w-3 h-3" />
@@ -234,7 +236,7 @@ export default function PracticeTexts({
       )}
 
       {sectionFilter === 'custom' ? (
-        <form onSubmit={handleApplyCustomText} className="bg-[#0F0D13] border border-emerald-500/30 rounded-2xl p-5 sm:p-6 space-y-4">
+        <form onSubmit={handleApplyCustomText} className="bg-[#160F1C] border border-emerald-500/30 rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-4">
             <div className="text-right">
               <h4 className="text-sm font-bold text-white flex items-center gap-2">
@@ -260,7 +262,7 @@ export default function PracticeTexts({
                 onChange={(e) => setCustomTitle(e.target.value)}
                 maxLength={80}
                 placeholder="مثلاً: غزل دلخواه حافظ یا شعر من"
-                className="w-full bg-[#18161E] border border-white/15 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 outline-none"
+                className="w-full bg-[#221729] border border-white/15 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 outline-none"
               />
             </div>
 
@@ -272,7 +274,7 @@ export default function PracticeTexts({
                 onChange={(e) => setCustomAuthor(e.target.value)}
                 maxLength={60}
                 placeholder="مثلاً: سایه، پروین اعتصامی، یا نام خودتان"
-                className="w-full bg-[#18161E] border border-white/15 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 outline-none"
+                className="w-full bg-[#221729] border border-white/15 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 outline-none"
               />
             </div>
 
@@ -284,8 +286,8 @@ export default function PracticeTexts({
                   onClick={() => setCustomCategory('voiceover')}
                   className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                     customCategory === 'voiceover'
-                      ? 'bg-[#A238FF]/20 border-[#A238FF] text-white'
-                      : 'bg-[#18161E] border-white/10 text-slate-400 hover:text-white'
+                      ? 'bg-[#B84A69]/20 border-[#B84A69] text-white'
+                      : 'bg-[#221729] border-white/10 text-slate-400 hover:text-white'
                   }`}
                 >
                   شعر و دکلمه
@@ -295,8 +297,8 @@ export default function PracticeTexts({
                   onClick={() => setCustomCategory('singing')}
                   className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                     customCategory === 'singing'
-                      ? 'bg-[#A238FF]/20 border-[#A238FF] text-white'
-                      : 'bg-[#18161E] border-white/10 text-slate-400 hover:text-white'
+                      ? 'bg-[#B84A69]/20 border-[#B84A69] text-white'
+                      : 'bg-[#221729] border-white/10 text-slate-400 hover:text-white'
                   }`}
                 >
                   آواز و تصنیف
@@ -313,7 +315,7 @@ export default function PracticeTexts({
               rows={5}
               maxLength={2000}
               placeholder="ابیات یا متن ادبی مورد نظر خود را اینجا بنویسید..."
-              className="w-full bg-[#18161E] border border-white/15 focus:border-emerald-500 rounded-xl p-4 text-xs leading-loose text-white placeholder-slate-500 outline-none resize-y"
+              className="w-full bg-[#221729] border border-white/15 focus:border-emerald-500 rounded-xl p-4 text-xs leading-loose text-white placeholder-slate-500 outline-none resize-y"
             />
           </div>
 
@@ -347,20 +349,20 @@ export default function PracticeTexts({
                 key={item.id}
                 type="button"
                 onClick={() => onSelect(item)}
-                className={`text-right border p-5 rounded-xl transition-colors flex flex-col justify-between space-y-4 relative overflow-hidden cursor-pointer ${
+                className={`text-right border p-5 rounded-2xl transition-colors flex flex-col justify-between space-y-4 relative overflow-hidden cursor-pointer ${
                   isSelected
-                    ? 'bg-[#A238FF]/10 border-[#A238FF]'
-                    : 'bg-[#0F0D13] border-white/10 hover:border-white/25'
+                    ? 'bg-[#B84A69]/14 border-[#E2859B]/70'
+                    : 'bg-[#160F1C]/80 border-[#F3E6DA]/12 hover:border-[#E9BE82]/40'
                 }`}
               >
                 <div className="space-y-3 w-full">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#C884FF] flex items-center gap-2 min-w-0">
+                    <span className="font-semibold text-[#F0B6C2] flex items-center gap-2 min-w-0">
                       <span className="truncate">{item.farsiCategory}</span>
                       {item.isWeeklyPick && (
                         <>
-                          <span aria-hidden="true" className="text-slate-600">·</span>
-                          <span className="text-emerald-400 font-bold shrink-0">تازه این هفته</span>
+                          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+                          <span className="text-[#E9BE82] font-bold shrink-0">تازه این هفته</span>
                         </>
                       )}
                     </span>
@@ -371,26 +373,26 @@ export default function PracticeTexts({
 
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-sm font-bold text-white">{item.title}</h4>
+                      <h4 className="font-poem text-xl font-bold text-[#FAF3EA] leading-snug">{item.title}</h4>
                       {item.radioEligible && (
-                        <span className="text-[11px] font-medium text-[#C884FF] flex items-center gap-1 shrink-0">
+                        <span className="text-[11px] font-medium text-[#E9BE82] flex items-center gap-1 shrink-0">
                           <Radio className="w-3 h-3" />
                           <span>رادیو +۹۰</span>
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] text-slate-400 block mt-1">اثر: {item.author}</span>
+                    <span className="text-[11px] text-[#B9A7B8] block mt-1">اثر: {item.author}</span>
                   </div>
 
-                  <div className="bg-[#18161E] p-3 rounded-lg border border-white/5 text-xs text-slate-300 leading-relaxed line-clamp-2 whitespace-pre-wrap">
+                  <div className="bg-[#221729]/80 p-3.5 rounded-xl border border-[#F3E6DA]/8 font-poem text-base text-[#ECE1E8] leading-[1.85] line-clamp-2 whitespace-pre-wrap">
                     {item.text}
                   </div>
                 </div>
 
-                <div className="w-full flex items-center justify-between text-[11px] border-t border-white/10 pt-3">
-                  <span className="text-slate-400 truncate max-w-[70%]">{item.suggestedTempo}</span>
-                  <span className={isSelected ? 'text-[#C884FF] font-bold' : 'text-slate-400'}>
-                    {isSelected ? 'متن فعال' : 'انتخاب برای تمرین'}
+                <div className="w-full flex items-center justify-between text-[11px] border-t border-[#F3E6DA]/10 pt-3">
+                  <span className="text-[#B9A7B8] truncate max-w-[70%]">{item.suggestedTempo}</span>
+                  <span className={isSelected ? 'text-[#E9BE82] font-bold' : 'text-[#B9A7B8]'}>
+                    {isSelected ? 'اثر فعال' : 'انتخاب برای خوانش'}
                   </span>
                 </div>
               </button>
@@ -400,9 +402,9 @@ export default function PracticeTexts({
       )}
 
       {selectedText && (
-        <div className="bg-[#0F0D13] border border-[#A238FF]/40 rounded-xl p-5 mt-4 space-y-4">
+        <div className="bg-[#160F1C]/88 border border-[#E9BE82]/30 rounded-3xl p-6 mt-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-sm font-bold text-white text-right">
+            <h4 className="font-poem text-xl font-bold text-[#FAF3EA] text-right">
               {selectedText.title}
               {selectedText.isCustom ? ' (متن دلخواه شما)' : ''}
             </h4>
@@ -412,7 +414,7 @@ export default function PracticeTexts({
                   <button
                     type="button"
                     onClick={() => onStepText('prev')}
-                    className="px-2.5 py-1 rounded-full bg-[#18161E] hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-slate-200 flex items-center gap-1 transition cursor-pointer"
+                    className="px-2.5 py-1 rounded-full bg-[#221729] hover:bg-[#33243B] border border-[#F3E6DA]/12 text-[11px] font-semibold text-[#ECE1E8] flex items-center gap-1 transition cursor-pointer"
                   >
                     <ChevronRight className="w-3 h-3" />
                     <span>قبلی</span>
@@ -420,7 +422,7 @@ export default function PracticeTexts({
                   <button
                     type="button"
                     onClick={() => onStepText('next')}
-                    className="px-3 py-1 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-[11px] font-bold text-white flex items-center gap-1 transition cursor-pointer"
+                    className="px-3 py-1 rounded-full bg-gradient-to-l from-[#B84A69] to-[#B65678] hover:from-[#E2859B] hover:to-[#B84A69] text-[11px] font-bold text-[#FAF3EA] flex items-center gap-1 transition cursor-pointer"
                   >
                     <span>شعر / متن بعدی</span>
                     <ChevronLeft className="w-3 h-3" />
@@ -429,11 +431,11 @@ export default function PracticeTexts({
               )}
             </div>
           </div>
-          <div className="bg-[#18161E] p-5 rounded-lg border border-white/5 text-base leading-loose text-slate-100 text-center whitespace-pre-line">
+          <div className="bg-[#221729]/85 p-6 rounded-2xl border border-[#F3E6DA]/10 font-poem text-xl sm:text-2xl leading-[2.05] text-[#FAF3EA] text-center whitespace-pre-line">
             {selectedText.text}
           </div>
-          <p className="text-xs text-slate-400 text-center">
-            نکته تنفسی: پیش از شروع هر سطر نفس شکمی عمیق بگیرید و حروف را شفاف تلفظ کنید.
+          <p className="text-xs text-[#B9A7B8] text-center">
+            نکته تنفسی: پیش از آغاز هر مصراع، نفس آرامی بکش و بگذار احساس واژه‌ها در صدایت بنشیند.
           </p>
         </div>
       )}

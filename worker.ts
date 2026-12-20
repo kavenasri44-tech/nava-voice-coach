@@ -20,6 +20,7 @@ import {
   DEFAULT_PODCAST_OWNER_EMAIL,
   normalizeRssAudioMime,
 } from "./shared/podcastRss.ts";
+import { buildRobotsTxt, buildSitemapXml } from "./shared/seo.ts";
 import {
   DEFAULT_SITE_CONFIG,
   sanitizeSiteConfig,
@@ -1009,6 +1010,46 @@ export default {
       } catch (err) {
         console.error("Worker podcast RSS failed:", err);
         return new Response("Failed to generate podcast RSS feed.", { status: 500 });
+      }
+    }
+
+    // 3c. Dynamic SEO robots.txt & sitemap.xml
+    if (url.pathname === "/robots.txt" && request.method === "GET") {
+      return new Response(buildRobotsTxt(url.origin), {
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
+
+    if (url.pathname === "/sitemap.xml" && request.method === "GET") {
+      try {
+        let rows: Array<{ id: string; created_at: string }> = [];
+        if (env.RADIO_DB) {
+          await ensureRadioSchema(env.RADIO_DB);
+          const { results = [] } = await env.RADIO_DB.prepare(
+            `SELECT id, created_at
+             FROM radio_tracks
+             WHERE status = 'approved'
+             ORDER BY created_at DESC
+             LIMIT 200`
+          ).all<{ id: string; created_at: string }>();
+          rows = results;
+        }
+        const xml = buildSitemapXml(
+          url.origin,
+          rows.map((r) => ({ id: r.id, createdAt: r.created_at }))
+        );
+        return new Response(xml, {
+          headers: {
+            "Content-Type": "application/xml; charset=utf-8",
+            "Cache-Control": "public, max-age=300",
+          },
+        });
+      } catch (err) {
+        console.error("Worker sitemap.xml failed:", err);
+        return new Response("Failed to generate sitemap.", { status: 500 });
       }
     }
 

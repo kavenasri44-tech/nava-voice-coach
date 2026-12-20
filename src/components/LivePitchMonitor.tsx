@@ -260,13 +260,13 @@ export default function LivePitchMonitor() {
   return (
     <div id="live-pitch-monitor" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       {/* Left: Reference Notes & Guidance */}
-      <div className="lg:col-span-5 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col justify-between space-y-5">
+      <div className="lg:col-span-5 bg-[#221729] border border-white/10 rounded-2xl p-6 flex flex-col justify-between space-y-5">
         <div className="space-y-3 text-right">
-          <span className="text-[11px] font-semibold text-[#C884FF] block">
+          <span className="text-[11px] font-semibold text-[#F0B6C2] block">
             سلفژ و کوک‌سنج زنده آواز
           </span>
           <h3 className="text-base font-bold text-white flex items-center gap-2">
-            <Music className="w-4 h-4 text-[#C884FF]" />
+            <Music className="w-4 h-4 text-[#F0B6C2]" />
             <span>تمرین کوک و ثبات گام صدا</span>
           </h3>
           <p className="text-xs text-slate-400 leading-relaxed">
@@ -285,8 +285,8 @@ export default function LivePitchMonitor() {
                     onClick={() => playReferenceTone(tone.freq)}
                     className={`px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition cursor-pointer ${
                       active
-                        ? 'bg-[#A238FF] border-[#A238FF] text-white'
-                        : 'bg-[#0F0D13] border-white/10 text-slate-200 hover:border-white/25'
+                        ? 'bg-[#B84A69] border-[#B84A69] text-white'
+                        : 'bg-[#160F1C] border-white/10 text-slate-200 hover:border-white/25'
                     }`}
                   >
                     <span>{tone.label}</span>
@@ -298,13 +298,13 @@ export default function LivePitchMonitor() {
           </div>
         </div>
 
-        <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4 text-xs text-slate-400 leading-relaxed text-right">
+        <div className="bg-[#160F1C] border border-white/10 rounded-xl p-4 text-xs text-slate-400 leading-relaxed text-right">
           وقتی نشانگر در ناحیه سبز میانی (±۱۲ سنت) می‌ماند، حنجره بدون لرزش و خارج از کوک شدن روی نت هدف قفل شده است.
         </div>
       </div>
 
       {/* Right: Real-Time Pitch Tuner Display */}
-      <div className="lg:col-span-7 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col items-center justify-between min-h-[420px] space-y-6">
+      <div className="lg:col-span-7 bg-[#221729] border border-white/10 rounded-2xl p-6 flex flex-col items-center justify-between min-h-[420px] space-y-6">
         <div className="w-full flex items-center justify-between text-xs border-b border-white/10 pb-3">
           <span className="font-bold text-white">نمایشگر فرکانس و نت لحظه‌ای</span>
           <span className="font-mono text-slate-400 tabular-nums">
@@ -317,16 +317,16 @@ export default function LivePitchMonitor() {
           <div
             className={`w-36 h-36 rounded-full border-4 flex flex-col items-center justify-center transition-colors ${
               !isListening
-                ? 'border-white/15 bg-[#0F0D13]'
+                ? 'border-white/15 bg-[#160F1C]'
                 : isInTune
                   ? 'border-emerald-400 bg-emerald-500/10'
-                  : 'border-[#A238FF] bg-[#A238FF]/10'
+                  : 'border-[#B84A69] bg-[#B84A69]/10'
             }`}
           >
             <span className="text-3xl font-black text-white">
               {detected ? detected.persian : 'آماده'}
             </span>
-            <span className="text-xs font-mono text-[#C884FF] mt-1">
+            <span className="text-xs font-mono text-[#F0B6C2] mt-1">
               {detected ? detected.intl : '---'}
             </span>
           </div>
@@ -339,7 +339,7 @@ export default function LivePitchMonitor() {
                   ? 'text-emerald-400'
                   : detected.cents > 0
                     ? 'text-amber-400'
-                    : 'text-[#C884FF]'
+                    : 'text-[#F0B6C2]'
             }`}
           >
             {!isListening
@@ -361,11 +361,11 @@ export default function LivePitchMonitor() {
             <span className="text-emerald-400 font-bold">۰ (کوک)</span>
             <span>+۵۰ (زیر)</span>
           </div>
-          <div className="h-3 bg-[#0F0D13] border border-white/10 rounded-full relative overflow-hidden">
+          <div className="h-3 bg-[#160F1C] border border-white/10 rounded-full relative overflow-hidden">
             <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-8 bg-emerald-500/20" />
             <div
               className={`absolute top-0 bottom-0 w-2.5 rounded-full transition-all duration-100 -translate-x-1/2 ${
-                isInTune ? 'bg-emerald-400' : 'bg-[#A238FF]'
+                isInTune ? 'bg-emerald-400' : 'bg-[#B84A69]'
               }`}
               style={{ left: `${meterPercent}%` }}
             />
@@ -373,14 +373,14 @@ export default function LivePitchMonitor() {
         </div>
 
         {/* Mini Stability History Strip */}
-        <div className="w-full max-w-md h-12 bg-[#0F0D13] border border-white/10 rounded-xl px-3 flex items-end justify-between gap-1 py-2">
+        <div className="w-full max-w-md h-12 bg-[#160F1C] border border-white/10 rounded-xl px-3 flex items-end justify-between gap-1 py-2">
           {Array.from({ length: 24 }).map((_, i) => {
             const val = recentFreqs[i];
             const hPct = val ? Math.max(15, Math.min(100, ((val - 80) / 420) * 100)) : 12;
             return (
               <div
                 key={i}
-                className={`flex-1 rounded-t transition-all ${val ? 'bg-[#A238FF]' : 'bg-white/10'}`}
+                className={`flex-1 rounded-t transition-all ${val ? 'bg-[#B84A69]' : 'bg-white/10'}`}
                 style={{ height: `${hPct}%` }}
               />
             );
@@ -399,7 +399,7 @@ export default function LivePitchMonitor() {
             <button
               type="button"
               onClick={startListening}
-              className="px-7 py-3 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer"
+              className="px-7 py-3 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer"
             >
               <Mic className="w-4 h-4" />
               <span>روشن کردن تیونر زنده صدا</span>

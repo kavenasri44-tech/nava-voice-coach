@@ -99,12 +99,12 @@ export default function ShareSiteModal({
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.18 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-[#18161E] border border-white/15 rounded-2xl p-6 space-y-5 text-right shadow-2xl"
+            className="w-full max-w-md bg-[#221729] border border-white/15 rounded-2xl p-6 space-y-5 text-right shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
               <div className="space-y-1">
                 <h2 id="share-nava-title" className="text-base font-extrabold text-white flex items-center gap-2">
-                  <UserPlus className="w-4 h-4 text-[#C884FF] shrink-0" />
+                  <UserPlus className="w-4 h-4 text-[#F0B6C2] shrink-0" />
                   <span>اشتراک‌گذاری و معرفی نوا به دوستان</span>
                 </h2>
                 <p className="text-xs text-slate-400">
@@ -126,7 +126,7 @@ export default function ShareSiteModal({
             {/* Link Box */}
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-slate-300">لینک دعوت اختصاصی</label>
-              <div className="flex items-center gap-2 bg-[#0F0D13] border border-white/15 rounded-xl p-1.5">
+              <div className="flex items-center gap-2 bg-[#160F1C] border border-white/15 rounded-xl p-1.5">
                 <input
                   type="text"
                   readOnly
@@ -138,7 +138,7 @@ export default function ShareSiteModal({
                 <button
                   type="button"
                   onClick={handleCopyLink}
-                  className="px-3.5 py-2 rounded-lg bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+                  className="px-3.5 py-2 rounded-lg bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
                 >
                   {copiedKey === 'link' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedKey === 'link' ? 'کپی شد' : 'کپی لینک'}</span>
@@ -153,13 +153,13 @@ export default function ShareSiteModal({
                 <button
                   type="button"
                   onClick={handleCopyMessage}
-                  className="text-[11px] font-semibold text-[#C884FF] hover:text-white flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="text-[11px] font-semibold text-[#F0B6C2] hover:text-white flex items-center gap-1 whitespace-nowrap cursor-pointer"
                 >
                   {copiedKey === 'text' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedKey === 'text' ? 'متن کپی شد' : 'کپی متن کامل'}</span>
                 </button>
               </div>
-              <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-3 text-xs text-slate-300 leading-relaxed whitespace-pre-line">
+              <div className="bg-[#160F1C] border border-white/10 rounded-xl p-3 text-xs text-slate-300 leading-relaxed whitespace-pre-line">
                 {shareMessage}
               </div>
             </div>
@@ -202,7 +202,7 @@ export default function ShareSiteModal({
             <button
               type="button"
               onClick={handleNativeShare}
-              className="w-full py-3 px-4 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] text-white text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition"
+              className="w-full py-3 px-4 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition"
             >
               <Share2 className="w-4 h-4 shrink-0" />
               <span>اشتراک‌گذاری سریع در پیام‌رسان‌ها</span>

@@ -126,26 +126,26 @@ export default function UserProfilePanel({
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#18161E] border border-white/10 rounded-2xl p-6 sm:p-8 relative overflow-hidden space-y-6">
+      <div className="bg-[#221729] border border-white/10 rounded-2xl p-6 sm:p-8 relative overflow-hidden space-y-6">
         <SectionWatermark variant="coach" />
 
         {/* Profile Banner */}
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
           <div className="flex items-center gap-4 text-right">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#A238FF] to-[#5B1FA8] text-white text-xl font-black flex items-center justify-center shrink-0">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#B84A69] to-[#5B1FA8] text-white text-xl font-black flex items-center justify-center shrink-0">
               {user.displayName.trim().slice(0, 1) || 'ن'}
             </div>
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-extrabold text-white">{user.displayName}</h2>
-                <span className="text-[11px] font-semibold text-[#C884FF] bg-[#A238FF]/15 border border-[#A238FF]/30 px-2.5 py-0.5 rounded-full">
+                <span className="text-[11px] font-semibold text-[#F0B6C2] bg-[#B84A69]/15 border border-[#B84A69]/30 px-2.5 py-0.5 rounded-full">
                   {SPECIALTY_LABELS[user.specialty]}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
                 {user.email && (
                   <span dir="ltr" className="inline-flex items-center gap-1 font-mono">
-                    <Mail className="w-3.5 h-3.5 text-[#C884FF]" />
+                    <Mail className="w-3.5 h-3.5 text-[#F0B6C2]" />
                     {user.email}
                   </span>
                 )}
@@ -164,7 +164,7 @@ export default function UserProfilePanel({
               type="button"
               onClick={handleRefresh}
               disabled={isRefreshing}
-              className="px-4 py-2 rounded-full bg-[#0F0D13] hover:bg-white/5 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-full bg-[#160F1C] hover:bg-white/5 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
               <span>همگام‌سازی</span>
@@ -182,27 +182,27 @@ export default function UserProfilePanel({
 
         {/* Summary KPI Strip */}
         <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-3 text-right">
-          <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4">
+          <div className="bg-[#160F1C] border border-white/10 rounded-xl p-4">
             <span className="text-[11px] text-slate-400 block">تمرین‌های ثبت‌شده در حساب</span>
             <span className="text-xl font-black text-white tabular-nums mt-1 block">{history.length}</span>
           </div>
-          <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4">
+          <div className="bg-[#160F1C] border border-white/10 rounded-xl p-4">
             <span className="text-[11px] text-slate-400 block">بهترین امتیاز ارزیابی</span>
             <span className="text-xl font-black text-emerald-400 tabular-nums mt-1 block">
               {bestScore > 0 ? `${bestScore}%` : '—'}
             </span>
           </div>
-          <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4">
+          <div className="bg-[#160F1C] border border-white/10 rounded-xl p-4">
             <span className="text-[11px] text-slate-400 block">آثار ارسالی به رادیو نوا</span>
-            <span className="text-xl font-black text-[#C884FF] tabular-nums mt-1 block">{radioTracks.length}</span>
+            <span className="text-xl font-black text-[#F0B6C2] tabular-nums mt-1 block">{radioTracks.length}</span>
           </div>
         </div>
 
         {/* Edit Profile Form + Submitted Radio Tracks */}
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form onSubmit={handleSaveProfile} className="lg:col-span-7 bg-[#0F0D13] border border-white/10 rounded-2xl p-5 space-y-4 text-right">
+          <form onSubmit={handleSaveProfile} className="lg:col-span-7 bg-[#160F1C] border border-white/10 rounded-2xl p-5 space-y-4 text-right">
             <div className="flex items-center gap-2 text-sm font-bold text-white">
-              <User className="w-4 h-4 text-[#C884FF]" />
+              <User className="w-4 h-4 text-[#F0B6C2]" />
               <span>ویرایش مشخصات پروفایل هنرمند</span>
             </div>
 
@@ -216,7 +216,7 @@ export default function UserProfilePanel({
                   maxLength={60}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                  className="w-full bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-xl px-3 py-2 text-xs text-white outline-none"
                 />
               </div>
 
@@ -225,7 +225,7 @@ export default function UserProfilePanel({
                 <select
                   value={specialty}
                   onChange={(e) => setSpecialty(e.target.value as UserSpecialty)}
-                  className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                  className="w-full bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-xl px-3 py-2 text-xs text-white outline-none"
                 >
                   <option value="all">همه بخش‌ها (آواز، بیان و ساز)</option>
                   <option value="singing">خوانندگی و آواز</option>
@@ -244,7 +244,7 @@ export default function UserProfilePanel({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
-                  className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3 py-2 text-xs text-white outline-none text-left"
+                  className="w-full bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-xl px-3 py-2 text-xs text-white outline-none text-left"
                 />
               </div>
 
@@ -256,7 +256,7 @@ export default function UserProfilePanel({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="09123456789"
-                  className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3 py-2 text-xs text-white outline-none text-left font-mono"
+                  className="w-full bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-xl px-3 py-2 text-xs text-white outline-none text-left font-mono"
                 />
               </div>
             </div>
@@ -271,7 +271,7 @@ export default function UserProfilePanel({
                   value={favoriteInstrument}
                   onChange={(e) => setFavoriteInstrument(e.target.value)}
                   placeholder="مثلاً: تار و سه‌تار، آواز دشتی، پیانو کلاسیک"
-                  className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none"
+                  className="w-full bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-xl pr-9 pl-3 py-2 text-xs text-white outline-none"
                 />
               </div>
             </div>
@@ -284,7 +284,7 @@ export default function UserProfilePanel({
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 placeholder="درباره سابقه، ساز یا هدف تمرین‌های خود بنویسید..."
-                className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3 py-2 text-xs text-white outline-none resize-none"
+                className="w-full bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-xl px-3 py-2 text-xs text-white outline-none resize-none"
               />
             </div>
 
@@ -303,7 +303,7 @@ export default function UserProfilePanel({
             <button
               type="submit"
               disabled={isSaving}
-              className="px-6 py-2.5 rounded-full bg-[#A238FF] hover:bg-[#8E24F0] disabled:opacity-60 text-white text-xs font-bold transition flex items-center gap-2 cursor-pointer"
+              className="px-6 py-2.5 rounded-full bg-[#B84A69] hover:bg-[#A03A58] disabled:opacity-60 text-white text-xs font-bold transition flex items-center gap-2 cursor-pointer"
             >
               {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               <span>ذخیره تغییرات پروفایل</span>
@@ -311,24 +311,24 @@ export default function UserProfilePanel({
           </form>
 
           {/* Submitted Radio Tracks */}
-          <div className="lg:col-span-5 bg-[#0F0D13] border border-white/10 rounded-2xl p-5 space-y-4 text-right flex flex-col justify-between">
+          <div className="lg:col-span-5 bg-[#160F1C] border border-white/10 rounded-2xl p-5 space-y-4 text-right flex flex-col justify-between">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Radio className="w-4 h-4 text-[#C884FF]" />
+                  <Radio className="w-4 h-4 text-[#F0B6C2]" />
                   <span>وضعیت آثار ارسالی به رادیو نوا</span>
                 </h3>
                 <button
                   type="button"
                   onClick={onOpenRadio}
-                  className="text-[11px] font-bold text-[#C884FF] hover:text-white transition cursor-pointer"
+                  className="text-[11px] font-bold text-[#F0B6C2] hover:text-white transition cursor-pointer"
                 >
                   باز کردن رادیو ←
                 </button>
               </div>
 
               {radioTracks.length === 0 ? (
-                <div className="bg-[#18161E] border border-white/10 rounded-xl p-4 text-xs text-slate-400 leading-relaxed space-y-1">
+                <div className="bg-[#221729] border border-white/10 rounded-xl p-4 text-xs text-slate-400 leading-relaxed space-y-1">
                   <p>هنوز اثری از این حساب کاربری برای رادیو نوا ارسال نکرده‌اید.</p>
                   <p className="text-[11px] text-slate-500">
                     پس از کسب امتیاز ۹۰ به بالا در تمرین‌های صدا یا ساز، اثر خود را به رادیو بفرستید تا وضعیت تایید آن اینجا نمایش داده شود.
@@ -341,7 +341,7 @@ export default function UserProfilePanel({
                     return (
                       <div
                         key={track.id}
-                        className="bg-[#18161E] border border-white/10 rounded-xl p-3 space-y-1.5"
+                        className="bg-[#221729] border border-white/10 rounded-xl p-3 space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-white truncate">{track.title}</span>

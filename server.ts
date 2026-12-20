@@ -28,6 +28,7 @@ import {
   DEFAULT_PODCAST_OWNER_EMAIL,
   normalizeRssAudioMime,
 } from './shared/podcastRss.ts';
+import { buildRobotsTxt, buildSitemapXml } from './shared/seo.ts';
 import {
   DEFAULT_SITE_CONFIG,
   sanitizeSiteConfig,
@@ -759,6 +760,36 @@ async function startServer() {
     } catch (err) {
       console.error('Failed to build podcast RSS feed:', err);
       res.status(500).type('text/plain').send('Failed to generate podcast RSS feed.');
+    }
+  });
+
+  app.get('/robots.txt', (req, res) => {
+    const host = req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`;
+    const rawProto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+    const origin = `${rawProto}://${host}`;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildRobotsTxt(origin));
+  });
+
+  app.get('/sitemap.xml', async (req, res) => {
+    try {
+      const tracks = await readLocalTracks();
+      const approved = tracks
+        .filter((t) => (t.status ?? 'approved') === 'approved')
+        .slice()
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 200)
+        .map((t) => ({ id: t.id, createdAt: t.createdAt }));
+      const host = req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`;
+      const rawProto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+      const origin = `${rawProto}://${host}`;
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.send(buildSitemapXml(origin, approved));
+    } catch (err) {
+      console.error('Failed to build sitemap.xml:', err);
+      res.status(500).type('text/plain').send('Failed to generate sitemap.');
     }
   });
 

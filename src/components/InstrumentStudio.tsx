@@ -259,7 +259,7 @@ export default function InstrumentStudio({
           const barHeight = Math.max(4, percent * height * 0.85);
           const grad = ctx.createLinearGradient(0, height / 2 - barHeight / 2, 0, height / 2 + barHeight / 2);
           grad.addColorStop(0, '#7AD3FF');
-          grad.addColorStop(0.5, '#A238FF');
+          grad.addColorStop(0.5, '#B84A69');
           grad.addColorStop(1, '#FFFFFF');
 
           ctx.fillStyle = grad;
@@ -438,12 +438,12 @@ export default function InstrumentStudio({
     <div id="instrument-studio-root" className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* RIGHT/TOP COLUMN (7 cols): Instrument Selector & Piece Metadata + Recorder */}
-        <div className="lg:col-span-7 bg-[#18161E] border border-white/10 rounded-2xl p-6 space-y-6 relative overflow-hidden">
+        <div className="lg:col-span-7 bg-[#221729] border border-white/10 rounded-2xl p-6 space-y-6 relative overflow-hidden">
           <SectionWatermark variant="instrument" />
 
           <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
             <div className="text-right">
-              <span className="text-xs font-semibold text-[#C884FF] block">
+              <span className="text-xs font-semibold text-[#F0B6C2] block">
                 استودیوی ضبط و ارزیابی ساز و موسیقی
               </span>
               <h3 className="text-base sm:text-lg font-extrabold text-white mt-0.5">
@@ -454,7 +454,7 @@ export default function InstrumentStudio({
             <button
               type="button"
               onClick={onOpenCoach}
-              className="px-4 py-2 rounded-full bg-[#0F0D13] hover:bg-white/5 border border-white/15 text-xs font-bold text-[#C884FF] hover:text-white transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer self-end sm:self-center"
+              className="px-4 py-2 rounded-full bg-[#160F1C] hover:bg-white/5 border border-white/15 text-xs font-bold text-[#F0B6C2] hover:text-white transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer self-end sm:self-center"
             >
               <MessageSquare className="w-3.5 h-3.5" />
               <span>گفتگو با استاد نواساز</span>
@@ -475,8 +475,8 @@ export default function InstrumentStudio({
                     onClick={() => handleSelectInstrument(preset.id)}
                     className={`px-3.5 py-2 rounded-full text-xs font-semibold border transition cursor-pointer ${
                       isActive
-                        ? 'bg-[#A238FF] border-[#A238FF] text-white'
-                        : 'bg-[#0F0D13] border-white/10 text-slate-300 hover:border-white/25 hover:text-white'
+                        ? 'bg-[#B84A69] border-[#B84A69] text-white'
+                        : 'bg-[#160F1C] border-white/10 text-slate-300 hover:border-white/25 hover:text-white'
                     }`}
                   >
                     {preset.name}
@@ -487,7 +487,7 @@ export default function InstrumentStudio({
           </div>
 
           {/* Piece & Tuning Metadata */}
-          <div className="relative z-10 bg-[#0F0D13] border border-white/10 rounded-xl p-4 space-y-3 text-right">
+          <div className="relative z-10 bg-[#160F1C] border border-white/10 rounded-xl p-4 space-y-3 text-right">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-[11px] font-semibold text-slate-400 block mb-1">
@@ -500,7 +500,7 @@ export default function InstrumentStudio({
                   disabled={isRecording}
                   maxLength={70}
                   placeholder={`مثلاً: تکنوازی ${activePreset.name}`}
-                  className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 outline-none"
+                  className="w-full bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 outline-none"
                 />
               </div>
               <div>
@@ -514,7 +514,7 @@ export default function InstrumentStudio({
                   disabled={isRecording}
                   maxLength={100}
                   placeholder="مثلاً: دستگاه شور، تمرکز روی یکنواختی مضراب"
-                  className="w-full bg-[#18161E] border border-white/15 focus:border-[#A238FF] rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 outline-none"
+                  className="w-full bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 outline-none"
                 />
               </div>
             </div>
@@ -529,8 +529,8 @@ export default function InstrumentStudio({
                   onClick={() => setPieceTitle(sample)}
                   className={`px-2.5 py-1 rounded-full border transition cursor-pointer ${
                     pieceTitle === sample
-                      ? 'border-[#A238FF]/60 bg-[#A238FF]/15 text-[#C884FF]'
-                      : 'border-white/10 bg-[#18161E] text-slate-300 hover:text-white'
+                      ? 'border-[#B84A69]/60 bg-[#B84A69]/15 text-[#F0B6C2]'
+                      : 'border-white/10 bg-[#221729] text-slate-300 hover:text-white'
                   }`}
                 >
                   {sample}
@@ -540,7 +540,7 @@ export default function InstrumentStudio({
 
             <div className="border-t border-white/10 pt-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-400">
               <span>{activePreset.suggestedTuning}</span>
-              <span className="text-[#C884FF] font-semibold flex items-center gap-1 shrink-0">
+              <span className="text-[#F0B6C2] font-semibold flex items-center gap-1 shrink-0">
                 <Radio className="w-3.5 h-3.5" />
                 <span>امتیاز ۹۰+ واجد شرایط پخش در رادیو نوا (پس از تایید ادمین)</span>
               </span>
@@ -549,12 +549,12 @@ export default function InstrumentStudio({
 
           {/* Recorder Deck */}
           <div className="relative z-10 flex flex-col items-center space-y-4">
-            <div className="w-full h-24 bg-[#0F0D13] rounded-xl border border-white/10 relative flex items-center justify-center overflow-hidden">
+            <div className="w-full h-24 bg-[#160F1C] rounded-xl border border-white/10 relative flex items-center justify-center overflow-hidden">
               {isRecording ? (
                 <canvas ref={canvasRef} width={440} height={100} className="w-full h-full" />
               ) : hasRecorded && audioURL ? (
                 <div className="flex flex-col items-center justify-center text-slate-300 space-y-1.5">
-                  <Volume2 className="w-6 h-6 text-[#C884FF]" />
+                  <Volume2 className="w-6 h-6 text-[#F0B6C2]" />
                   <span className="text-xs">اجرای ساز ضبط شد و نتیجه ارزیابی زیر نمایش داده می‌شود</span>
                 </div>
               ) : !canRecord ? (
@@ -568,7 +568,7 @@ export default function InstrumentStudio({
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center text-slate-400 text-xs space-y-1 px-4">
-                  <span className="text-[#C884FF] font-semibold text-sm">
+                  <span className="text-[#F0B6C2] font-semibold text-sm">
                     {isGuestTrialMode
                       ? `تست رایگان مهمان: ۱ بار ضبط ${activePreset.name} تا ۳۰ ثانیه`
                       : `آماده ضبط ${activePreset.name}`}
@@ -578,7 +578,7 @@ export default function InstrumentStudio({
               )}
 
               {(isRecording || hasRecorded) && (
-                <div className="absolute top-2 left-2 bg-[#18161E] border border-white/10 text-xs font-mono tabular-nums px-2 py-0.5 rounded text-white font-bold">
+                <div className="absolute top-2 left-2 bg-[#221729] border border-white/10 text-xs font-mono tabular-nums px-2 py-0.5 rounded text-white font-bold">
                   {isGuestTrialMode && isRecording
                     ? `${formatTime(recordingDuration)} / 00:30`
                     : formatTime(recordingDuration)}
@@ -594,7 +594,7 @@ export default function InstrumentStudio({
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={startRecording}
-                    className="bg-[#A238FF] hover:bg-[#8E24F0] text-white px-7 py-3.5 rounded-full shadow-lg flex items-center gap-2 text-xs font-bold transition-colors cursor-pointer"
+                    className="bg-[#B84A69] hover:bg-[#A03A58] text-white px-7 py-3.5 rounded-full shadow-lg flex items-center gap-2 text-xs font-bold transition-colors cursor-pointer"
                   >
                     <Mic className="w-4 h-4" />
                     <span>شروع ضبط ساز</span>
@@ -603,7 +603,7 @@ export default function InstrumentStudio({
                   <button
                     type="button"
                     onClick={() => onRequireAuth?.()}
-                    className="bg-[#A238FF] hover:bg-[#8E24F0] text-white px-7 py-3.5 rounded-full shadow-lg flex items-center gap-2 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                    className="bg-[#B84A69] hover:bg-[#A03A58] text-white px-7 py-3.5 rounded-full shadow-lg flex items-center gap-2 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <UserPlus className="w-4 h-4" />
                     <span>ثبت‌نام یا ورود رایگان برای ادامه ضبط</span>
@@ -628,7 +628,7 @@ export default function InstrumentStudio({
                     <button
                       type="button"
                       onClick={discardRecording}
-                      className="bg-[#292533] hover:bg-[#3A3547] text-slate-200 px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="bg-[#33243B] hover:bg-[#46324F] text-slate-200 px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4 text-rose-400" />
                       <span>ضبط مجدد</span>
@@ -637,7 +637,7 @@ export default function InstrumentStudio({
                     <button
                       type="button"
                       onClick={() => onRequireAuth?.()}
-                      className="bg-[#A238FF] hover:bg-[#8E24F0] text-white px-5 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="bg-[#B84A69] hover:bg-[#A03A58] text-white px-5 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <UserPlus className="w-4 h-4" />
                       <span>ثبت‌نام برای ضبط بعدی</span>
@@ -652,7 +652,7 @@ export default function InstrumentStudio({
             </div>
 
             {audioURL && !isRecording && (
-              <div className="w-full max-w-md bg-[#0F0D13] p-3 rounded-xl border border-white/10">
+              <div className="w-full max-w-md bg-[#160F1C] p-3 rounded-xl border border-white/10">
                 <label className="text-slate-300 text-xs block mb-2 font-semibold text-right">
                   شنیدن مجدد اجرای ساز شما:
                 </label>
@@ -679,24 +679,24 @@ export default function InstrumentStudio({
         {/* LEFT COLUMN (5 cols): Built-in Metronome + Coach Focus + Tuner Switch */}
         <div className="lg:col-span-5 space-y-6">
           {/* Metronome Card */}
-          <div className="bg-[#18161E] border border-white/10 rounded-2xl p-6 space-y-5 text-right">
+          <div className="bg-[#221729] border border-white/10 rounded-2xl p-6 space-y-5 text-right">
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3.5">
               <div>
                 <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                  <SlidersHorizontal className="w-4 h-4 text-[#C884FF]" />
+                  <SlidersHorizontal className="w-4 h-4 text-[#F0B6C2]" />
                   <span>مترونوم استودیویی تمرین</span>
                 </h4>
                 <span className="text-[11px] text-slate-400 block mt-0.5">
                   هماهنگی ریتم و تمپو پیش از ضبط
                 </span>
               </div>
-              <span className="text-xl font-black font-mono text-[#C884FF] tabular-nums">
+              <span className="text-xl font-black font-mono text-[#F0B6C2] tabular-nums">
                 {bpm} <span className="text-[10px] font-normal text-slate-400">BPM</span>
               </span>
             </div>
 
             {/* Beat visualizer dots */}
-            <div className="bg-[#0F0D13] border border-white/10 rounded-xl p-4 flex flex-col items-center space-y-4">
+            <div className="bg-[#160F1C] border border-white/10 rounded-xl p-4 flex flex-col items-center space-y-4">
               <div className="flex items-center justify-center gap-3">
                 {Array.from({ length: METER_BEATS[meter] }).map((_, idx) => {
                   const beatNum = idx + 1;
@@ -709,10 +709,10 @@ export default function InstrumentStudio({
                         isCurrent
                           ? isFirst
                             ? 'bg-emerald-400 border-emerald-200 scale-125 shadow-lg shadow-emerald-400/40'
-                            : 'bg-[#A238FF] border-[#C884FF] scale-110'
+                            : 'bg-[#B84A69] border-[#F0B6C2] scale-110'
                           : isFirst
-                            ? 'bg-[#18161E] border-emerald-500/40'
-                            : 'bg-[#18161E] border-white/15'
+                            ? 'bg-[#221729] border-emerald-500/40'
+                            : 'bg-[#221729] border-white/15'
                       }`}
                     />
                   );
@@ -726,14 +726,14 @@ export default function InstrumentStudio({
                   max={180}
                   value={bpm}
                   onChange={(e) => setBpm(Number(e.target.value))}
-                  className="w-full accent-[#A238FF] cursor-pointer"
+                  className="w-full accent-[#B84A69] cursor-pointer"
                   aria-label="سرعت مترونوم BPM"
                 />
                 <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono">
                   <button
                     type="button"
                     onClick={() => setBpm((v) => Math.max(40, v - 5))}
-                    className="px-2 py-0.5 rounded bg-[#18161E] border border-white/10 hover:text-white cursor-pointer"
+                    className="px-2 py-0.5 rounded bg-[#221729] border border-white/10 hover:text-white cursor-pointer"
                   >
                     -۵
                   </button>
@@ -745,7 +745,7 @@ export default function InstrumentStudio({
                         onClick={() => setBpm(presetBpm)}
                         className={`px-2 py-0.5 rounded border cursor-pointer ${
                           bpm === presetBpm
-                            ? 'border-[#A238FF] text-[#C884FF]'
+                            ? 'border-[#B84A69] text-[#F0B6C2]'
                             : 'border-white/10 text-slate-400 hover:text-white'
                         }`}
                       >
@@ -756,7 +756,7 @@ export default function InstrumentStudio({
                   <button
                     type="button"
                     onClick={() => setBpm((v) => Math.min(180, v + 5))}
-                    className="px-2 py-0.5 rounded bg-[#18161E] border border-white/10 hover:text-white cursor-pointer"
+                    className="px-2 py-0.5 rounded bg-[#221729] border border-white/10 hover:text-white cursor-pointer"
                   >
                     +۵
                   </button>
@@ -764,14 +764,14 @@ export default function InstrumentStudio({
               </div>
 
               <div className="w-full flex items-center justify-between gap-2 pt-1">
-                <div className="flex bg-[#18161E] p-1 rounded-full border border-white/10 text-[11px] font-mono gap-1">
+                <div className="flex bg-[#221729] p-1 rounded-full border border-white/10 text-[11px] font-mono gap-1">
                   {(['4/4', '6/8', '3/4', '2/4'] as MeterOption[]).map((m) => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => setMeter(m)}
                       className={`px-2.5 py-1 rounded-full cursor-pointer transition ${
-                        meter === m ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+                        meter === m ? 'bg-[#B84A69] text-white' : 'text-slate-400 hover:text-white'
                       }`}
                     >
                       {m}
@@ -785,7 +785,7 @@ export default function InstrumentStudio({
                   className={`px-5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                     isMetronomeOn
                       ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                      : 'bg-[#A238FF] hover:bg-[#8E24F0] text-white'
+                      : 'bg-[#B84A69] hover:bg-[#A03A58] text-white'
                   }`}
                 >
                   {isMetronomeOn ? (
@@ -809,9 +809,9 @@ export default function InstrumentStudio({
           </div>
 
           {/* Instrument Coach Tips + Tuner Drawer Toggle */}
-          <div className="bg-[#18161E] border border-white/10 rounded-2xl p-5 space-y-4 text-right">
+          <div className="bg-[#221729] border border-white/10 rounded-2xl p-5 space-y-4 text-right">
             <div>
-              <span className="text-[11px] font-semibold text-[#C884FF] block">
+              <span className="text-[11px] font-semibold text-[#F0B6C2] block">
                 معیارهای داوری هوش مصنوعی برای {activePreset.name}:
               </span>
               <p className="text-xs text-slate-300 leading-relaxed mt-1.5">{activePreset.coachFocus}</p>
@@ -820,7 +820,7 @@ export default function InstrumentStudio({
             <button
               type="button"
               onClick={() => setShowTuner((v) => !v)}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#0F0D13] hover:bg-white/5 border border-white/15 text-xs font-bold text-white flex items-center justify-between transition cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-[#160F1C] hover:bg-white/5 border border-white/15 text-xs font-bold text-white flex items-center justify-between transition cursor-pointer"
             >
               <span className="flex items-center gap-2">
                 <Music className="w-4 h-4 text-emerald-400" />

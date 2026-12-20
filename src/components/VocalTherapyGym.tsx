@@ -218,9 +218,9 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
         return {
           title: 'بازدَم یکنواخت',
           desc: 'هوا را با صدای ملایم «سسسس» به‌صورت کنترل‌شده و پیوسته خارج کنید.',
-          color: 'text-[#C884FF] bg-[#A238FF]/15 border-[#A238FF]/30',
+          color: 'text-[#F0B6C2] bg-[#B84A69]/15 border-[#B84A69]/30',
           circleScale: 0.95,
-          colorCode: '#A238FF',
+          colorCode: '#B84A69',
         };
       case 'recover':
         return {
@@ -234,9 +234,9 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
         return {
           title: 'استودیوی تنفس آماده است',
           desc: 'الگوی تنفس را انتخاب کرده و دکمه شروع را بزنید.',
-          color: 'text-[#C884FF] bg-[#A238FF]/15 border-[#A238FF]/30',
+          color: 'text-[#F0B6C2] bg-[#B84A69]/15 border-[#B84A69]/30',
           circleScale: 1.0,
-          colorCode: '#A238FF',
+          colorCode: '#B84A69',
         };
     }
   };
@@ -246,19 +246,19 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
   return (
     <div className="space-y-6">
       {/* Sub-mode switcher: Breathing vs Live Pitch Monitor */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#18161E] border border-white/10 rounded-2xl p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#221729] border border-white/10 rounded-2xl p-4">
         <div className="text-right">
           <h3 className="text-sm font-bold text-white">باشگاه آماده‌سازی حنجره و تیونر آواز</h3>
           <p className="text-xs text-slate-400 mt-0.5">
             بین تمرین تنفس دیافراگمی و تیونر زنده سنجش گام آواز جابه‌جا شوید.
           </p>
         </div>
-        <div className="flex bg-[#0F0D13] p-1 rounded-full border border-white/10 text-xs font-semibold gap-1">
+        <div className="flex bg-[#160F1C] p-1 rounded-full border border-white/10 text-xs font-semibold gap-1">
           <button
             type="button"
             onClick={() => setSubMode('breath')}
             className={`px-4 py-2 rounded-full flex items-center gap-1.5 transition whitespace-nowrap shrink-0 cursor-pointer ${
-              subMode === 'breath' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+              subMode === 'breath' ? 'bg-[#B84A69] text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
             <Wind className="w-3.5 h-3.5" />
@@ -272,7 +272,7 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
               setSubMode('pitch');
             }}
             className={`px-4 py-2 rounded-full flex items-center gap-1.5 transition whitespace-nowrap shrink-0 cursor-pointer ${
-              subMode === 'pitch' ? 'bg-[#A238FF] text-white' : 'text-slate-400 hover:text-white'
+              subMode === 'pitch' ? 'bg-[#B84A69] text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
             <Music className="w-3.5 h-3.5" />
@@ -286,11 +286,11 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
       ) : (
         <div id="vocal-therapy-root" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* LEFT COLUMN: Controls & Exercise Selectors */}
-          <div className="lg:col-span-5 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
+          <div className="lg:col-span-5 bg-[#221729] border border-white/10 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
             <SectionWatermark variant="breath" />
         <div className="space-y-5 text-right">
           <div>
-            <span className="text-[11px] font-semibold text-[#C884FF] block">
+            <span className="text-[11px] font-semibold text-[#F0B6C2] block">
               آموزش ریه‌سازی و بهداشت تنفس
             </span>
             <h3 className="text-base font-bold text-white mt-1">تنظیمات الگوی تنفس تارهای صوتی</h3>
@@ -315,13 +315,13 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
                     isActive ? 'opacity-50 cursor-not-allowed' : ''
                   } ${
                     isSelected
-                      ? 'bg-[#A238FF]/10 border-[#A238FF]'
-                      : 'bg-[#0F0D13] border-white/10 hover:border-white/20'
+                      ? 'bg-[#B84A69]/10 border-[#B84A69]'
+                      : 'bg-[#160F1C] border-white/10 hover:border-white/20'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <h4 className="text-xs font-bold text-white">{ex.title}</h4>
-                    <span className="text-[11px] font-mono text-[#C884FF] tabular-nums shrink-0">
+                    <span className="text-[11px] font-mono text-[#F0B6C2] tabular-nums shrink-0">
                       {ex.inhale}د - {ex.hold}ح - {ex.exhale}ب
                     </span>
                   </div>
@@ -331,7 +331,7 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
             })}
           </div>
 
-          <div className="flex items-center justify-between bg-[#0F0D13] p-3.5 rounded-xl border border-white/10">
+          <div className="flex items-center justify-between bg-[#160F1C] p-3.5 rounded-xl border border-white/10">
             <div className="text-right">
               <span className="text-xs text-white font-bold block">راهنمای آوایی تغییر مرحله</span>
               <span className="text-[11px] text-slate-400">پخش زنگ ملایم هنگام تغییر دم و بازدم</span>
@@ -341,8 +341,8 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
               onClick={() => setSoundEnabled(!soundEnabled)}
               className={`p-2.5 rounded-lg border transition cursor-pointer ${
                 soundEnabled
-                  ? 'text-[#C884FF] bg-[#A238FF]/15 border-[#A238FF]/30'
-                  : 'text-slate-500 bg-[#18161E] border-white/10'
+                  ? 'text-[#F0B6C2] bg-[#B84A69]/15 border-[#B84A69]/30'
+                  : 'text-slate-500 bg-[#221729] border-white/10'
               }`}
               title={soundEnabled ? 'قطع صدای راهنما' : 'فعال‌سازی صدای راهنما'}
             >
@@ -357,7 +357,7 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
       </div>
 
       {/* RIGHT COLUMN: Interactive breathing visual circle */}
-      <div className="lg:col-span-7 bg-[#18161E] border border-white/10 rounded-2xl p-6 flex flex-col items-center justify-center min-h-[460px] relative overflow-hidden">
+      <div className="lg:col-span-7 bg-[#221729] border border-white/10 rounded-2xl p-6 flex flex-col items-center justify-center min-h-[460px] relative overflow-hidden">
         <div className="flex flex-col items-center justify-center space-y-8 w-full max-w-sm text-center">
           <div className="space-y-1">
             <h4 className="text-base font-bold text-white">دایره تنفس هم‌گام</h4>
@@ -388,7 +388,7 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
                 duration: Math.max(secondsLeft, 0.8),
                 ease: 'easeInOut',
               }}
-              className="w-32 h-32 rounded-full border-4 flex flex-col items-center justify-center z-10 transition-colors duration-700 bg-[#0F0D13]"
+              className="w-32 h-32 rounded-full border-4 flex flex-col items-center justify-center z-10 transition-colors duration-700 bg-[#160F1C]"
               style={{
                 borderColor: activeDetails.colorCode,
                 boxShadow: `0 0 28px ${activeDetails.colorCode}33`,
@@ -424,7 +424,7 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
               <button
                 type="button"
                 onClick={handleReset}
-                className="bg-[#0F0D13] hover:bg-white/5 border border-white/15 text-slate-300 p-3 rounded-full transition cursor-pointer"
+                className="bg-[#160F1C] hover:bg-white/5 border border-white/15 text-slate-300 p-3 rounded-full transition cursor-pointer"
                 title="بازنشانی تمرین"
               >
                 <RefreshCw className="w-4 h-4" />
@@ -437,7 +437,7 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
               className={`px-8 py-3 rounded-full text-xs font-bold transition flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
                   ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                  : 'bg-[#A238FF] hover:bg-[#8E24F0] text-white'
+                  : 'bg-[#B84A69] hover:bg-[#A03A58] text-white'
               }`}
             >
               {isActive ? (
@@ -454,7 +454,7 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
             </button>
 
             {isActive && (
-              <div className="bg-[#0F0D13] px-3.5 py-2 border border-white/10 rounded-xl text-xs font-mono text-[#C884FF] flex flex-col items-center">
+              <div className="bg-[#160F1C] px-3.5 py-2 border border-white/10 rounded-xl text-xs font-mono text-[#F0B6C2] flex flex-col items-center">
                 <span className="text-[10px] text-slate-400">دورها</span>
                 <span className="font-bold text-sm tabular-nums">{rounds}</span>
               </div>
