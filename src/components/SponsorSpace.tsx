@@ -10,10 +10,9 @@ import { DEFAULT_SITE_CONFIG, sanitizeSafeUrl, SiteConfig } from '../../shared/s
 
 interface SponsorSpaceProps {
   siteConfig?: SiteConfig;
-  onOpenShare?: () => void;
 }
 
-export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenShare }: SponsorSpaceProps) {
+export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG }: SponsorSpaceProps) {
   const [linkCopied, setLinkCopied] = useState(false);
   const [showSponsorInfo, setShowSponsorInfo] = useState(false);
 
@@ -23,10 +22,6 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
   const sponsorTitle = siteConfig.adSponsorTitle || DEFAULT_SITE_CONFIG.adSponsorTitle;
 
   const handleInviteFriends = async () => {
-    if (onOpenShare) {
-      onOpenShare();
-      return;
-    }
     const shareUrl = window.location.origin;
     const shareText = 'استودیوی رایگان سنجش و پرورش صدا و آواز «نوا» — صدات رو ضبط کن و از مربی هوشمند بازخورد دقیق بگیر:';
 

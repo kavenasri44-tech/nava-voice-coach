@@ -36,14 +36,6 @@ import {
   sanitizeWeeklyReport,
   WeeklyContentBundle,
 } from "./shared/adminAgent.ts";
-import {
-  applyStreakActivity,
-  mergeGuestTrialIntoNewAccount,
-  purchaseStreakFreeze,
-  sanitizeStreakState,
-  UserStreakState,
-  XpActivityType,
-} from "./shared/streak.ts";
 
 interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
@@ -266,39 +258,6 @@ async function ensureRadioSchema(db: D1Database) {
         created_at TEXT NOT NULL
       )`
     )
-    .run();
-
-  await db
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS user_streaks (
-        user_id TEXT PRIMARY KEY,
-        state_json TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      )`
-    )
-    .run();
-}
-
-async function readWorkerUserStreak(db: D1Database | undefined, userId: string): Promise<UserStreakState> {
-  if (!db) return sanitizeStreakState(null);
-  const row = await db
-    .prepare(`SELECT state_json FROM user_streaks WHERE user_id = ?`)
-    .bind(userId)
-    .first<{ state_json: string }>();
-  if (!row?.state_json) return sanitizeStreakState(null);
-  try {
-    return sanitizeStreakState(JSON.parse(row.state_json));
-  } catch {
-    return sanitizeStreakState(null);
-  }
-}
-
-async function writeWorkerUserStreak(db: D1Database, userId: string, state: UserStreakState): Promise<void> {
-  await db
-    .prepare(
-      `INSERT OR REPLACE INTO user_streaks (user_id, state_json, updated_at) VALUES (?, ?, ?)`
-    )
-    .bind(userId, JSON.stringify(state), new Date().toISOString())
     .run();
 }
 
@@ -1271,11 +1230,11 @@ export default {
         ).trim();
         await ensureRadioSchema(env.RADIO_DB);
         const row = await env.RADIO_DB.prepare(
-          `SELECT id, performer_name, title, author, farsi_category, score_overall, mime_type, storage_type, r2_key, status, user_id
+          `SELECT id, performer_name, title, author, farsi_category, score_overall, mime_type, storage_type, r2_key, status
            FROM radio_tracks WHERE id = ?`
         )
           .bind(id)
-          .first<D1RadioTrackRow & { user_id?: string | null }>();
+          .first<D1RadioTrackRow>();
 
         if (!row) {
           return Response.json({ error: "اثر مورد نظر یافت نشد." }, { status: 404 });
@@ -1284,16 +1243,6 @@ export default {
         await env.RADIO_DB.prepare(`UPDATE radio_tracks SET status = 'approved' WHERE id = ?`)
           .bind(id)
           .run();
-
-        if (row.status === "pending" && row.user_id) {
-          try {
-            const prevStreak = await readWorkerUserStreak(env.RADIO_DB, row.user_id);
-            const awarded = applyStreakActivity(prevStreak, { type: "radio_approved" });
-            await writeWorkerUserStreak(env.RADIO_DB, row.user_id, awarded.next);
-          } catch {
-            // Non-fatal
-          }
-        }
 
         // Trigger optional Telegram Channel auto-post only once upon Admin approval
         if (row.status === "pending" && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID) {
@@ -1458,9 +1407,6 @@ export default {
           .bind(id, displayName, email, phone, passwordHash, specialty, favoriteInstrument, now, now)
           .run();
 
-        const initialStreak = mergeGuestTrialIntoNewAccount(body.guestStreak);
-        await writeWorkerUserStreak(env.RADIO_DB, id, initialStreak);
-
         const token = await signUserSessionToken(id, secret);
         return Response.json(
           {
@@ -1478,7 +1424,6 @@ export default {
             },
             history: [],
             radioTracks: [],
-            streak: initialStreak,
           },
           { status: 201 }
         );
@@ -1529,7 +1474,6 @@ export default {
           .bind(row.id)
           .all<D1RadioTrackRow>();
 
-        const streak = await readWorkerUserStreak(env.RADIO_DB, row.id);
         return Response.json({
           token,
           user: toPublicWorkerUser(row),
@@ -1549,7 +1493,6 @@ export default {
             audioUrl: `/api/radio/audio/${t.id}`,
             createdAt: t.created_at,
           })),
-          streak,
         });
       } catch (err) {
         console.error("Worker user login failed:", err);
@@ -1584,7 +1527,6 @@ export default {
           .bind(userId)
           .all<D1RadioTrackRow>();
 
-        const streak = await readWorkerUserStreak(env.RADIO_DB, userId);
         return Response.json({
           user: toPublicWorkerUser(row),
           history: histRows.map(mapWorkerHistoryRow),
@@ -1603,7 +1545,6 @@ export default {
             audioUrl: `/api/radio/audio/${t.id}`,
             createdAt: t.created_at,
           })),
-          streak,
         });
       } catch (err) {
         console.error("Worker user me failed:", err);
@@ -1768,92 +1709,6 @@ export default {
       } catch (err) {
         console.error("Worker history delete failed:", err);
         return Response.json({ error: "خطا در پاک‌سازی تاریخچه حساب." }, { status: 500 });
-      }
-    }
-
-    if (url.pathname === "/api/auth/streak" && request.method === "GET") {
-      const userId = await getRequestUserId(request, env);
-      if (!userId) {
-        return Response.json({ error: "نشست کاربری معتبر نیست." }, { status: 401 });
-      }
-      if (!env.RADIO_DB) {
-        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
-      }
-      try {
-        await ensureRadioSchema(env.RADIO_DB);
-        const streak = await readWorkerUserStreak(env.RADIO_DB, userId);
-        return Response.json({ streak });
-      } catch (err) {
-        console.error("Worker streak get failed:", err);
-        return Response.json({ error: "خطا در دریافت اطلاعات استمرار و امتیاز." }, { status: 500 });
-      }
-    }
-
-    if (url.pathname === "/api/auth/streak/event" && request.method === "POST") {
-      const userId = await getRequestUserId(request, env);
-      if (!userId) {
-        return Response.json({ error: "لطفاً ابتدا وارد حساب کاربری شوید." }, { status: 401 });
-      }
-      if (!env.RADIO_DB) {
-        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
-      }
-      try {
-        const body = (await request.json()) as Record<string, unknown>;
-        const allowedTypes: XpActivityType[] = [
-          "analysis",
-          "breath",
-          "karaoke",
-          "instrument",
-          "share_site",
-        ];
-        const rawType = typeof body.type === "string" ? body.type : "";
-        if (!allowedTypes.includes(rawType as XpActivityType)) {
-          return Response.json({ error: "نوع فعالیت نامعتبر است." }, { status: 400 });
-        }
-        const score = Math.max(0, Math.min(100, Math.round(Number(body.score) || 0)));
-        const isWeeklyChallenge = Boolean(body.isWeeklyChallenge);
-        await ensureRadioSchema(env.RADIO_DB);
-        const prev = await readWorkerUserStreak(env.RADIO_DB, userId);
-        const result = applyStreakActivity(prev, {
-          type: rawType as XpActivityType,
-          score,
-          isWeeklyChallenge,
-        });
-        await writeWorkerUserStreak(env.RADIO_DB, userId, result.next);
-        return Response.json({
-          streak: result.next,
-          gainedXp: result.gainedXp,
-          questBonusXp: result.questBonusXp,
-          freezeUsed: result.freezeUsed,
-          freezeEarned: result.freezeEarned,
-          message: result.message,
-        });
-      } catch (err) {
-        console.error("Worker streak event failed:", err);
-        return Response.json({ error: "خطا در ثبت امتیاز و استمرار." }, { status: 500 });
-      }
-    }
-
-    if (url.pathname === "/api/auth/streak/freeze" && request.method === "POST") {
-      const userId = await getRequestUserId(request, env);
-      if (!userId) {
-        return Response.json({ error: "لطفاً ابتدا وارد حساب کاربری شوید." }, { status: 401 });
-      }
-      if (!env.RADIO_DB) {
-        return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
-      }
-      try {
-        await ensureRadioSchema(env.RADIO_DB);
-        const prev = await readWorkerUserStreak(env.RADIO_DB, userId);
-        const bought = purchaseStreakFreeze(prev);
-        if (!bought.ok) {
-          return Response.json({ error: bought.error || "امکان دریافت محافظ استمرار وجود ندارد." }, { status: 400 });
-        }
-        await writeWorkerUserStreak(env.RADIO_DB, userId, bought.next);
-        return Response.json({ streak: bought.next, message: "یک محافظ استمرار (Streak Freeze) فعال شد." });
-      } catch (err) {
-        console.error("Worker streak freeze failed:", err);
-        return Response.json({ error: "خطا در فعال‌سازی محافظ استمرار." }, { status: 500 });
       }
     }
 

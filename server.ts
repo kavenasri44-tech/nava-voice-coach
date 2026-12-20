@@ -44,15 +44,6 @@ import {
   sanitizeWeeklyReport,
   WeeklyContentBundle,
 } from './shared/adminAgent.ts';
-import {
-  applyStreakActivity,
-  createEmptyStreakState,
-  mergeGuestTrialIntoNewAccount,
-  purchaseStreakFreeze,
-  sanitizeStreakState,
-  UserStreakState,
-  XpActivityType,
-} from './shared/streak.ts';
 
 dotenv.config();
 
@@ -113,7 +104,6 @@ const USER_HISTORY_FILE = path.join(DATA_DIR, 'user-history.json');
 const SITE_CONFIG_FILE = path.join(DATA_DIR, 'site-config.json');
 const AGENT_STATE_FILE = path.join(DATA_DIR, 'admin-agent.json');
 const WEEKLY_CONTENT_FILE = path.join(DATA_DIR, 'weekly-content.json');
-const USER_STREAKS_FILE = path.join(DATA_DIR, 'user-streaks.json');
 const EPHEMERAL_ADMIN_SECRET = crypto.randomBytes(32).toString('hex');
 const EPHEMERAL_USER_SECRET = crypto.randomBytes(32).toString('hex');
 
@@ -220,33 +210,6 @@ async function readLocalWeeklyContent(): Promise<WeeklyContentBundle | null> {
 async function writeLocalWeeklyContent(bundle: WeeklyContentBundle) {
   await ensureLocalRadioStore();
   await fs.writeFile(WEEKLY_CONTENT_FILE, JSON.stringify(bundle, null, 2), 'utf8');
-}
-
-async function readLocalStreaksMap(): Promise<Record<string, UserStreakState>> {
-  await ensureLocalRadioStore();
-  try {
-    const raw = await fs.readFile(USER_STREAKS_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, UserStreakState>) : {};
-  } catch {
-    return {};
-  }
-}
-
-async function writeLocalStreaksMap(map: Record<string, UserStreakState>) {
-  await ensureLocalRadioStore();
-  await fs.writeFile(USER_STREAKS_FILE, JSON.stringify(map, null, 2), 'utf8');
-}
-
-async function readLocalUserStreak(userId: string): Promise<UserStreakState> {
-  const map = await readLocalStreaksMap();
-  return sanitizeStreakState(map[userId]);
-}
-
-async function writeLocalUserStreak(userId: string, state: UserStreakState) {
-  const map = await readLocalStreaksMap();
-  map[userId] = state;
-  await writeLocalStreaksMap(map);
 }
 
 function toPublicUser(user: StoredUser) {
@@ -920,18 +883,8 @@ async function startServer() {
       if (idx === -1) {
         return res.status(404).json({ error: 'اثر مورد نظر یافت نشد.' });
       }
-      const wasPending = (tracks[idx].status ?? 'approved') === 'pending';
       tracks[idx].status = 'approved';
       await writeLocalTracks(tracks);
-      if (wasPending && tracks[idx].userId) {
-        try {
-          const prevStreak = await readLocalUserStreak(tracks[idx].userId!);
-          const awarded = applyStreakActivity(prevStreak, { type: 'radio_approved' });
-          await writeLocalUserStreak(tracks[idx].userId!, awarded.next);
-        } catch {
-          // Non-fatal if streak update fails
-        }
-      }
       res.json({ ok: true, id: tracks[idx].id, status: 'approved' });
     } catch (err) {
       console.error('Admin approve failed:', err);
@@ -1013,8 +966,6 @@ async function startServer() {
 
       users.push(newUser);
       await writeLocalUsers(users);
-      const initialStreak = mergeGuestTrialIntoNewAccount(body.guestStreak);
-      await writeLocalUserStreak(newUser.id, initialStreak);
       const token = await signUserSessionToken(newUser.id, getUserSessionSecret());
 
       res.status(201).json({
@@ -1022,7 +973,6 @@ async function startServer() {
         user: toPublicUser(newUser),
         history: [],
         radioTracks: [],
-        streak: initialStreak,
       });
     } catch (err) {
       console.error('User registration failed:', err);
@@ -1074,13 +1024,11 @@ async function startServer() {
           createdAt: t.createdAt,
         }));
 
-      const streak = await readLocalUserStreak(user.id);
       res.json({
         token,
         user: toPublicUser(user),
         history,
         radioTracks,
-        streak,
       });
     } catch (err) {
       console.error('User login failed:', err);
@@ -1124,8 +1072,7 @@ async function startServer() {
           createdAt: t.createdAt,
         }));
 
-      const streak = await readLocalUserStreak(user.id);
-      res.json({ user: toPublicUser(user), history, radioTracks, streak });
+      res.json({ user: toPublicUser(user), history, radioTracks });
     } catch {
       res.status(500).json({ error: 'خطا در دریافت پروفایل کاربر.' });
     }
@@ -1234,77 +1181,6 @@ async function startServer() {
       res.json({ ok: true });
     } catch {
       res.status(500).json({ error: 'خطا در پاک‌سازی تاریخچه حساب.' });
-    }
-  });
-
-  app.get('/api/auth/streak', async (req, res) => {
-    const userId = await getRequestUserId(req);
-    if (!userId) {
-      return res.status(401).json({ error: 'نشست کاربری معتبر نیست.' });
-    }
-    try {
-      const streak = await readLocalUserStreak(userId);
-      res.json({ streak });
-    } catch {
-      res.status(500).json({ error: 'خطا در دریافت اطلاعات استمرار و امتیاز.' });
-    }
-  });
-
-  app.post('/api/auth/streak/event', async (req, res) => {
-    const userId = await getRequestUserId(req);
-    if (!userId) {
-      return res.status(401).json({ error: 'لطفاً ابتدا وارد حساب کاربری شوید.' });
-    }
-    try {
-      const body = req.body || {};
-      const allowedTypes: XpActivityType[] = [
-        'analysis',
-        'breath',
-        'karaoke',
-        'instrument',
-        'share_site',
-      ];
-      const rawType = typeof body.type === 'string' ? body.type : '';
-      if (!allowedTypes.includes(rawType as XpActivityType)) {
-        return res.status(400).json({ error: 'نوع فعالیت نامعتبر است.' });
-      }
-      const score = Math.max(0, Math.min(100, Math.round(Number(body.score) || 0)));
-      const isWeeklyChallenge = Boolean(body.isWeeklyChallenge);
-      const prev = await readLocalUserStreak(userId);
-      const result = applyStreakActivity(prev, {
-        type: rawType as XpActivityType,
-        score,
-        isWeeklyChallenge,
-      });
-      await writeLocalUserStreak(userId, result.next);
-      res.json({
-        streak: result.next,
-        gainedXp: result.gainedXp,
-        questBonusXp: result.questBonusXp,
-        freezeUsed: result.freezeUsed,
-        freezeEarned: result.freezeEarned,
-        message: result.message,
-      });
-    } catch {
-      res.status(500).json({ error: 'خطا در ثبت امتیاز و استمرار.' });
-    }
-  });
-
-  app.post('/api/auth/streak/freeze', async (req, res) => {
-    const userId = await getRequestUserId(req);
-    if (!userId) {
-      return res.status(401).json({ error: 'لطفاً ابتدا وارد حساب کاربری شوید.' });
-    }
-    try {
-      const prev = await readLocalUserStreak(userId);
-      const bought = purchaseStreakFreeze(prev);
-      if (!bought.ok) {
-        return res.status(400).json({ error: bought.error || 'امکان دریافت محافظ استمرار وجود ندارد.' });
-      }
-      await writeLocalUserStreak(userId, bought.next);
-      res.json({ streak: bought.next, message: 'یک محافظ استمرار (Streak Freeze) فعال شد.' });
-    } catch {
-      res.status(500).json({ error: 'خطا در فعال‌سازی محافظ استمرار.' });
     }
   });
 

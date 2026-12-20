@@ -14,20 +14,14 @@ import {
   Award,
 } from 'lucide-react';
 import { AnalysisHistoryEntry, RadioBroadcastTrack, UserProfile, UserSpecialty } from '../types';
-import { UserStreakState } from '../../shared/streak';
 import SectionWatermark from './SectionWatermark';
 import ProgressReport from './ProgressReport';
-import StreakProfileCard from './StreakProfileCard';
 
 interface UserProfilePanelProps {
   user: UserProfile;
   token: string;
   history: AnalysisHistoryEntry[];
   radioTracks: RadioBroadcastTrack[];
-  streak: UserStreakState;
-  onBuyFreeze: () => void;
-  isBuyingFreeze?: boolean;
-  onOpenShare: () => void;
   onProfileUpdated: (updated: UserProfile) => void;
   onRefreshAccount: () => Promise<void>;
   onClearHistory: () => void;
@@ -47,10 +41,6 @@ export default function UserProfilePanel({
   token,
   history,
   radioTracks,
-  streak,
-  onBuyFreeze,
-  isBuyingFreeze = false,
-  onOpenShare,
   onProfileUpdated,
   onRefreshAccount,
   onClearHistory,
@@ -377,13 +367,6 @@ export default function UserProfilePanel({
           </div>
         </div>
       </div>
-
-      <StreakProfileCard
-        streak={streak}
-        onBuyFreeze={onBuyFreeze}
-        isBuyingFreeze={isBuyingFreeze}
-        onOpenShare={onOpenShare}
-      />
 
       <ProgressReport history={history} onClearHistory={onClearHistory} />
     </div>

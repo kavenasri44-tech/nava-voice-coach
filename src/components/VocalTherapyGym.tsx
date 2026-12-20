@@ -6,17 +6,12 @@ import SectionWatermark from './SectionWatermark';
 
 type BreathPhase = 'inhale' | 'hold' | 'exhale' | 'recover' | 'idle';
 
-interface VocalTherapyGymProps {
-  onBreathComplete?: () => void;
-}
-
-export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymProps) {
+export default function VocalTherapyGym() {
   const [subMode, setSubMode] = useState<'breath' | 'pitch'>('breath');
   const [phase, setPhase] = useState<BreathPhase>('idle');
   const [isActive, setIsActive] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(4);
   const [rounds, setRounds] = useState(0);
-  const breathAwardedRef = useRef(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [selectedEx, setSelectedEx] = useState<'calm' | 'power' | 'stamina'>('calm');
 
@@ -154,14 +149,7 @@ export default function VocalTherapyGym({ onBreathComplete }: VocalTherapyGymPro
           } else if (phase === 'exhale') {
             nextPhase = 'recover';
             nextTime = currentEx.recover;
-            setRounds((r) => {
-              const nextR = r + 1;
-              if (nextR >= 2 && !breathAwardedRef.current) {
-                breathAwardedRef.current = true;
-                onBreathComplete?.();
-              }
-              return nextR;
-            });
+            setRounds((r) => r + 1);
           }
 
           setPhase(nextPhase);
