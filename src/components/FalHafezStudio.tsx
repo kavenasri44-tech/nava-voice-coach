@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Feather, Mic, Download, Share2, Check, RefreshCw, BookOpen } from 'lucide-react';
+import { Feather, Mic, Download, Share2, Check, RefreshCw, BookOpen, Calendar } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { HAFEZ_FALS, HafezFal } from '../data/hafezData';
 import {
@@ -31,6 +31,15 @@ export default function FalHafezStudio({
       : HAFEZ_FALS;
     const picked = pool[Math.floor(Math.random() * pool.length)];
     setCurrentFal(picked);
+  };
+
+  const drawDailyFal = () => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    let hash = 0;
+    for (let i = 0; i < todayKey.length; i++) {
+      hash = (hash * 31 + todayKey.charCodeAt(i)) >>> 0;
+    }
+    setCurrentFal(HAFEZ_FALS[hash % HAFEZ_FALS.length]);
   };
 
   const handlePractice = () => {
@@ -111,13 +120,13 @@ export default function FalHafezStudio({
         <div className="relative z-10 space-y-2 max-w-xl mx-auto">
           <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#E9BE82]">
             <BookOpen className="w-4 h-4" />
-            <span>فال حافظ صوتی</span>
+            <span>فال حافظ صوتی · {HAFEZ_FALS.length.toLocaleString('fa-IR')} غزل منتخب</span>
           </div>
           <h3 className="font-poem text-3xl sm:text-4xl font-bold text-[#FAF3EA]">
             نیت کن، دیوان را بگشا
           </h3>
           <p className="text-xs sm:text-sm text-[#D8CAD6] leading-relaxed">
-            یک آرزو در دل بگیر، فالت را ببین و اگر دوست داشتی، همان غزل را با صدای خودت دکلمه کن یا کارت استوری‌اش را با عزیزانت شریک شو.
+            یک آرزو در دل بگیر، فالت را ببین و اگر دوست داشتی، همان بیت را با صدای خودت بخوان یا کارت استوری‌اش را با عزیزانت شریک شو.
           </p>
         </div>
 
@@ -131,23 +140,34 @@ export default function FalHafezStudio({
             className="w-full bg-[#160F1C]/85 border border-[#F3E6DA]/15 focus:border-[#E9BE82]/60 rounded-full px-5 py-3 text-xs sm:text-sm text-[#FAF3EA] placeholder-[#9E8D9B] text-center outline-none transition"
           />
 
-          <button
-            type="button"
-            onClick={drawFal}
-            className="px-7 py-3 rounded-full bg-gradient-to-l from-[#B84A69] to-[#9E3B59] hover:from-[#CF627F] hover:to-[#B84A69] text-[#FAF3EA] text-sm font-bold transition inline-flex items-center gap-2 whitespace-nowrap cursor-pointer shadow-lg shadow-[#B84A69]/25"
-          >
-            {currentFal ? (
-              <>
-                <RefreshCw className="w-4 h-4" />
-                <span>گرفتن فال دیگر</span>
-              </>
-            ) : (
-              <>
-                <Feather className="w-4 h-4 text-[#E9BE82]" />
-                <span>نیت کردم، فال من را بگیر</span>
-              </>
-            )}
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={drawFal}
+              className="px-7 py-3 rounded-full bg-gradient-to-l from-[#B84A69] to-[#9E3B59] hover:from-[#CF627F] hover:to-[#B84A69] text-[#FAF3EA] text-sm font-bold transition inline-flex items-center gap-2 whitespace-nowrap cursor-pointer shadow-lg shadow-[#B84A69]/25"
+            >
+              {currentFal ? (
+                <>
+                  <RefreshCw className="w-4 h-4" />
+                  <span>گرفتن فال دیگر</span>
+                </>
+              ) : (
+                <>
+                  <Feather className="w-4 h-4 text-[#E9BE82]" />
+                  <span>نیت کردم، فال من را بگیر</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={drawDailyFal}
+              className="px-5 py-3 rounded-full bg-[#160F1C]/85 hover:bg-[#33243B] border border-[#E9BE82]/35 text-[#E9BE82] text-xs sm:text-sm font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Calendar className="w-4 h-4" />
+              <span>فال امروز</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -200,7 +220,7 @@ export default function FalHafezStudio({
                   className="mt-2 px-4 py-2 rounded-full bg-[#B84A69]/25 hover:bg-[#B84A69]/40 border border-[#E2859B]/45 text-[#FAF3EA] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
                 >
                   <Mic className="w-3.5 h-3.5 text-[#E9BE82]" />
-                  <span>دکلمه این غزل در استودیو</span>
+                  <span>این بیت را با صدای خودت بخوان</span>
                 </button>
               </div>
             </div>

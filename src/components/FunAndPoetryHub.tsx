@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, Palette, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import FalHafezStudio from './FalHafezStudio';
@@ -22,6 +22,10 @@ export default function FunAndPoetryHub({
   onShareBonus,
 }: FunAndPoetryHubProps) {
   const [mode, setMode] = useState<FunHubMode>(initialMode);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
 
   const modes: Array<{ id: FunHubMode; label: string; icon: React.ReactNode }> = [
     { id: 'hafez', label: 'فال حافظ صوتی', icon: <BookOpen className="w-4 h-4" /> },

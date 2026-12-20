@@ -1,35 +1,52 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download, SlidersHorizontal, User, ShieldCheck, Megaphone, Share2, Sparkles, Palette } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import VoiceRecorder from './components/VoiceRecorder';
-import AnalysisDashboard from './components/AnalysisDashboard';
 import PracticeTexts, {
   PracticeSectionFilter,
   getFilteredPracticeTexts,
   getSectionFilterLabel,
 } from './components/PracticeTexts';
-import VoiceCoachChat from './components/VoiceCoachChat';
-import WeeklyChallenge from './components/WeeklyChallenge';
-import VocalTherapyGym from './components/VocalTherapyGym';
-import RadioStation from './components/RadioStation';
-import KaraokeStudio from './components/KaraokeStudio';
-import InstrumentStudio from './components/InstrumentStudio';
 import BrandShowcase, { UserPracticeStats } from './components/BrandShowcase';
 import SponsorSpace from './components/SponsorSpace';
 import AdBannerSlot from './components/AdBannerSlot';
-import AuthModal, { AuthSuccessPayload } from './components/AuthModal';
-import UserProfilePanel from './components/UserProfilePanel';
-import AdminDashboard from './components/AdminDashboard';
+import type { AuthSuccessPayload } from './components/AuthModal';
 import NavaLogo from './components/NavaLogo';
 import PWAInstallButton from './components/PWAInstallButton';
+import PWAUpdateBanner from './components/PWAUpdateBanner';
 import OfflineIndicator from './components/OfflineIndicator';
-import ProgressReport from './components/ProgressReport';
-import LogoKitModal from './components/LogoKitModal';
 import StreakBar from './components/StreakBar';
-import ShareSiteModal from './components/ShareSiteModal';
 import PoeticAtmosphere from './components/PoeticAtmosphere';
 import PoeticVerseRibbon from './components/PoeticVerseRibbon';
-import FunAndPoetryHub, { FunHubMode } from './components/FunAndPoetryHub';
+import type { FunHubMode } from './components/FunAndPoetryHub';
+
+const AnalysisDashboard = lazy(() => import('./components/AnalysisDashboard'));
+const VoiceCoachChat = lazy(() => import('./components/VoiceCoachChat'));
+const WeeklyChallenge = lazy(() => import('./components/WeeklyChallenge'));
+const VocalTherapyGym = lazy(() => import('./components/VocalTherapyGym'));
+const RadioStation = lazy(() => import('./components/RadioStation'));
+const KaraokeStudio = lazy(() => import('./components/KaraokeStudio'));
+const InstrumentStudio = lazy(() => import('./components/InstrumentStudio'));
+const AuthModal = lazy(() => import('./components/AuthModal'));
+const UserProfilePanel = lazy(() => import('./components/UserProfilePanel'));
+const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
+const ProgressReport = lazy(() => import('./components/ProgressReport'));
+const LogoKitModal = lazy(() => import('./components/LogoKitModal'));
+const ShareSiteModal = lazy(() => import('./components/ShareSiteModal'));
+const FunAndPoetryHub = lazy(() => import('./components/FunAndPoetryHub'));
+
+function TabLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="bg-[#221729]/70 border border-[#F3E6DA]/10 rounded-3xl p-8 sm:p-10 flex flex-col items-center justify-center gap-3 min-h-[220px]"
+    >
+      <div className="w-8 h-8 rounded-full border-2 border-[#E9BE82]/30 border-t-[#E9BE82] animate-spin" />
+      <p className="text-xs text-[#C9B9C8]">در حال آماده‌سازی بخش...</p>
+    </div>
+  );
+}
 import {
   TELEGRAM_CHANNEL_URL,
   TELEGRAM_SUPPORT_HANDLE,
@@ -661,11 +678,13 @@ export default function App() {
       {/* MAIN LAYOUT WRAPPER */}
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 space-y-7">
         {activeTab === 'admin' ? (
-          <AdminDashboard
-            onBackToStudio={() => setActiveTab('practice')}
-            onSiteConfigUpdated={setSiteConfig}
-            onWeeklyContentPublished={setWeeklyContent}
-          />
+          <Suspense fallback={<TabLoadingFallback />}>
+            <AdminDashboard
+              onBackToStudio={() => setActiveTab('practice')}
+              onSiteConfigUpdated={setSiteConfig}
+              onWeeklyContentPublished={setWeeklyContent}
+            />
+          </Suspense>
         ) : (
           <>
             {siteConfig.announcementEnabled && siteConfig.announcementText && (
@@ -854,55 +873,57 @@ export default function App() {
                     onRequireAuth={() => setIsAuthModalOpen(true)}
                   />
 
-                  <AnimatePresence mode="wait">
-                    {isAnalyzing && (
-                      <motion.div
-                        key="loading-analysis"
-                        initial={{ opacity: 0, scale: 0.98 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.98 }}
-                      >
-                        <AnalysisDashboard
-                          analysis={{} as AnalysisResult}
-                          isLoading={true}
-                          onRetake={handleReset}
-                        />
-                      </motion.div>
-                    )}
+                  <Suspense fallback={<TabLoadingFallback />}>
+                    <AnimatePresence mode="wait">
+                      {isAnalyzing && (
+                        <motion.div
+                          key="loading-analysis"
+                          initial={{ opacity: 0, scale: 0.98 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.98 }}
+                        >
+                          <AnalysisDashboard
+                            analysis={{} as AnalysisResult}
+                            isLoading={true}
+                            onRetake={handleReset}
+                          />
+                        </motion.div>
+                      )}
 
-                    {analysis && !isAnalyzing && (
-                      <motion.div
-                        key="ready-analysis"
-                        initial={{ opacity: 0, y: 15 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -15 }}
-                      >
-                        <AnalysisDashboard
-                          analysis={analysis}
-                          isLoading={false}
-                          selectedText={selectedText}
-                          recording={lastRecording}
-                          defaultPerformerName={currentUser?.displayName}
-                          userToken={authToken}
-                          onRadioSubmitted={(track) => setUserRadioTracks((prev) => [track, ...prev])}
-                          onRetake={handleReset}
-                          onOpenRadio={() => navigateToStudio('radio')}
-                        />
-                      </motion.div>
-                    )}
+                      {analysis && !isAnalyzing && (
+                        <motion.div
+                          key="ready-analysis"
+                          initial={{ opacity: 0, y: 15 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -15 }}
+                        >
+                          <AnalysisDashboard
+                            analysis={analysis}
+                            isLoading={false}
+                            selectedText={selectedText}
+                            recording={lastRecording}
+                            defaultPerformerName={currentUser?.displayName}
+                            userToken={authToken}
+                            onRadioSubmitted={(track) => setUserRadioTracks((prev) => [track, ...prev])}
+                            onRetake={handleReset}
+                            onOpenRadio={() => navigateToStudio('radio')}
+                          />
+                        </motion.div>
+                      )}
 
-                    {analysisError && !isAnalyzing && (
-                      <motion.div
-                        key="error-analysis"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        className="bg-rose-500/10 border border-rose-500/25 rounded-xl p-5 text-rose-300 text-xs text-right leading-relaxed flex items-center gap-2 justify-center"
-                      >
-                        <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                        <span>{analysisError}</span>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                      {analysisError && !isAnalyzing && (
+                        <motion.div
+                          key="error-analysis"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          className="bg-rose-500/10 border border-rose-500/25 rounded-xl p-5 text-rose-300 text-xs text-right leading-relaxed flex items-center gap-2 justify-center"
+                        >
+                          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                          <span>{analysisError}</span>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </Suspense>
                 </div>
               </div>
 
@@ -915,10 +936,12 @@ export default function App() {
                 extraTexts={weeklyPracticeItems}
               />
 
-              <ProgressReport
-                history={analysisHistory}
-                onClearHistory={handleClearHistory}
-              />
+              <Suspense fallback={null}>
+                <ProgressReport
+                  history={analysisHistory}
+                  onClearHistory={handleClearHistory}
+                />
+              </Suspense>
             </motion.div>
           ) : activeTab === 'instrument' ? (
             <motion.div
@@ -929,76 +952,78 @@ export default function App() {
               transition={{ duration: 0.25 }}
               className="space-y-6"
             >
-              <InstrumentStudio
-                onRecordingComplete={(blob, base64, mimeType, duration, piece) => {
-                  recordStreakActivity('instrument');
-                  handleRecordingComplete(blob, base64, mimeType, duration, piece);
-                }}
-                onReset={handleReset}
-                onOpenCoach={() => {
-                  setPreferredCoachId('coach-4');
-                  navigateToStudio('coach');
-                }}
-                isAuthenticated={isAuthenticated}
-                guestTrialUsed={guestTrialUsed}
-                onRequireAuth={() => setIsAuthModalOpen(true)}
-              />
+              <Suspense fallback={<TabLoadingFallback />}>
+                <InstrumentStudio
+                  onRecordingComplete={(blob, base64, mimeType, duration, piece) => {
+                    recordStreakActivity('instrument');
+                    handleRecordingComplete(blob, base64, mimeType, duration, piece);
+                  }}
+                  onReset={handleReset}
+                  onOpenCoach={() => {
+                    setPreferredCoachId('coach-4');
+                    navigateToStudio('coach');
+                  }}
+                  isAuthenticated={isAuthenticated}
+                  guestTrialUsed={guestTrialUsed}
+                  onRequireAuth={() => setIsAuthModalOpen(true)}
+                />
 
-              <AnimatePresence mode="wait">
-                {isAnalyzing && (
-                  <motion.div
-                    key="loading-instrument-analysis"
-                    initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.98 }}
-                  >
-                    <AnalysisDashboard
-                      analysis={{} as AnalysisResult}
-                      isLoading={true}
-                      selectedText={selectedText}
-                      onRetake={handleReset}
-                    />
-                  </motion.div>
-                )}
+                <AnimatePresence mode="wait">
+                  {isAnalyzing && (
+                    <motion.div
+                      key="loading-instrument-analysis"
+                      initial={{ opacity: 0, scale: 0.98 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.98 }}
+                    >
+                      <AnalysisDashboard
+                        analysis={{} as AnalysisResult}
+                        isLoading={true}
+                        selectedText={selectedText}
+                        onRetake={handleReset}
+                      />
+                    </motion.div>
+                  )}
 
-                {analysis && !isAnalyzing && (
-                  <motion.div
-                    key="ready-instrument-analysis"
-                    initial={{ opacity: 0, y: 15 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -15 }}
-                  >
-                    <AnalysisDashboard
-                      analysis={analysis}
-                      isLoading={false}
-                      selectedText={selectedText}
-                      recording={lastRecording}
-                      defaultPerformerName={currentUser?.displayName}
-                      userToken={authToken}
-                      onRadioSubmitted={(track) => setUserRadioTracks((prev) => [track, ...prev])}
-                      onRetake={handleReset}
-                      onOpenRadio={() => navigateToStudio('radio')}
-                    />
-                  </motion.div>
-                )}
+                  {analysis && !isAnalyzing && (
+                    <motion.div
+                      key="ready-instrument-analysis"
+                      initial={{ opacity: 0, y: 15 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -15 }}
+                    >
+                      <AnalysisDashboard
+                        analysis={analysis}
+                        isLoading={false}
+                        selectedText={selectedText}
+                        recording={lastRecording}
+                        defaultPerformerName={currentUser?.displayName}
+                        userToken={authToken}
+                        onRadioSubmitted={(track) => setUserRadioTracks((prev) => [track, ...prev])}
+                        onRetake={handleReset}
+                        onOpenRadio={() => navigateToStudio('radio')}
+                      />
+                    </motion.div>
+                  )}
 
-                {analysisError && !isAnalyzing && (
-                  <motion.div
-                    key="error-instrument-analysis"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="bg-rose-500/10 border border-rose-500/25 rounded-xl p-5 text-rose-300 text-xs text-right leading-relaxed flex items-center gap-2 justify-center"
-                  >
-                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                    <span>{analysisError}</span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                  {analysisError && !isAnalyzing && (
+                    <motion.div
+                      key="error-instrument-analysis"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="bg-rose-500/10 border border-rose-500/25 rounded-xl p-5 text-rose-300 text-xs text-right leading-relaxed flex items-center gap-2 justify-center"
+                    >
+                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span>{analysisError}</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
-              <ProgressReport
-                history={analysisHistory}
-                onClearHistory={handleClearHistory}
-              />
+                <ProgressReport
+                  history={analysisHistory}
+                  onClearHistory={handleClearHistory}
+                />
+              </Suspense>
             </motion.div>
           ) : activeTab === 'karaoke' ? (
             <motion.div
@@ -1008,17 +1033,19 @@ export default function App() {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.25 }}
             >
-              <KaraokeStudio
-                selectedText={selectedText}
-                onRecordingComplete={(blob, base64, mimeType, duration, piece) => {
-                  recordStreakActivity('karaoke');
-                  navigateToStudio('practice');
-                  handleRecordingComplete(blob, base64, mimeType, duration, piece);
-                }}
-                isAuthenticated={isAuthenticated}
-                guestTrialUsed={guestTrialUsed}
-                onRequireAuth={() => setIsAuthModalOpen(true)}
-              />
+              <Suspense fallback={<TabLoadingFallback />}>
+                <KaraokeStudio
+                  selectedText={selectedText}
+                  onRecordingComplete={(blob, base64, mimeType, duration, piece) => {
+                    recordStreakActivity('karaoke');
+                    navigateToStudio('practice');
+                    handleRecordingComplete(blob, base64, mimeType, duration, piece);
+                  }}
+                  isAuthenticated={isAuthenticated}
+                  guestTrialUsed={guestTrialUsed}
+                  onRequireAuth={() => setIsAuthModalOpen(true)}
+                />
+              </Suspense>
             </motion.div>
           ) : activeTab === 'coach' ? (
             <motion.div
@@ -1028,7 +1055,9 @@ export default function App() {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.25 }}
             >
-              <VoiceCoachChat initialCoachId={preferredCoachId} />
+              <Suspense fallback={<TabLoadingFallback />}>
+                <VoiceCoachChat initialCoachId={preferredCoachId} />
+              </Suspense>
             </motion.div>
           ) : activeTab === 'challenge' ? (
             <motion.div
@@ -1038,32 +1067,36 @@ export default function App() {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.25 }}
             >
-              <WeeklyChallenge
-                featuredChallenge={featuredWeeklyChallenge}
-                weeklyTip={weeklyContent?.weeklyTip || ''}
-                onSelectChallengeText={(text) => {
-                  setSelectedText(text);
-                  navigateToStudio('practice');
-                }}
-              />
+              <Suspense fallback={<TabLoadingFallback />}>
+                <WeeklyChallenge
+                  featuredChallenge={featuredWeeklyChallenge}
+                  weeklyTip={weeklyContent?.weeklyTip || ''}
+                  onSelectChallengeText={(text) => {
+                    setSelectedText(text);
+                    navigateToStudio('practice');
+                  }}
+                />
+              </Suspense>
             </motion.div>
           ) : activeTab === 'fun' ? (
             <motion.div
-              key={`fun-tab-${funMode}`}
+              key="fun-tab"
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.25 }}
             >
-              <FunAndPoetryHub
-                defaultName={currentUser?.displayName || ''}
-                initialMode={funMode}
-                onPracticeGhazal={(text) => {
-                  setSelectedText(text);
-                  navigateToStudio('practice');
-                }}
-                onShareBonus={() => recordStreakActivity('share_site')}
-              />
+              <Suspense fallback={<TabLoadingFallback />}>
+                <FunAndPoetryHub
+                  defaultName={currentUser?.displayName || ''}
+                  initialMode={funMode}
+                  onPracticeGhazal={(text) => {
+                    setSelectedText(text);
+                    navigateToStudio('practice');
+                  }}
+                  onShareBonus={() => recordStreakActivity('share_site')}
+                />
+              </Suspense>
             </motion.div>
           ) : activeTab === 'breath' ? (
             <motion.div
@@ -1073,7 +1106,9 @@ export default function App() {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.25 }}
             >
-              <VocalTherapyGym onBreathComplete={() => recordStreakActivity('breath')} />
+              <Suspense fallback={<TabLoadingFallback />}>
+                <VocalTherapyGym onBreathComplete={() => recordStreakActivity('breath')} />
+              </Suspense>
             </motion.div>
           ) : activeTab === 'profile' && currentUser && authToken ? (
             <motion.div
@@ -1083,21 +1118,23 @@ export default function App() {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.25 }}
             >
-              <UserProfilePanel
-                user={currentUser}
-                token={authToken}
-                history={analysisHistory}
-                radioTracks={userRadioTracks}
-                streak={streakState}
-                onBuyFreeze={handleBuyStreakFreeze}
-                isBuyingFreeze={isBuyingFreeze}
-                onOpenShare={() => setIsShareModalOpen(true)}
-                onProfileUpdated={setCurrentUser}
-                onRefreshAccount={handleRefreshAccount}
-                onClearHistory={handleClearHistory}
-                onLogout={handleLogoutUser}
-                onOpenRadio={() => navigateToStudio('radio')}
-              />
+              <Suspense fallback={<TabLoadingFallback />}>
+                <UserProfilePanel
+                  user={currentUser}
+                  token={authToken}
+                  history={analysisHistory}
+                  radioTracks={userRadioTracks}
+                  streak={streakState}
+                  onBuyFreeze={handleBuyStreakFreeze}
+                  isBuyingFreeze={isBuyingFreeze}
+                  onOpenShare={() => setIsShareModalOpen(true)}
+                  onProfileUpdated={setCurrentUser}
+                  onRefreshAccount={handleRefreshAccount}
+                  onClearHistory={handleClearHistory}
+                  onLogout={handleLogoutUser}
+                  onOpenRadio={() => navigateToStudio('radio')}
+                />
+              </Suspense>
             </motion.div>
           ) : (
             <motion.div
@@ -1107,7 +1144,9 @@ export default function App() {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.25 }}
             >
-              <RadioStation />
+              <Suspense fallback={<TabLoadingFallback />}>
+                <RadioStation />
+              </Suspense>
             </motion.div>
           )}
         </AnimatePresence>
@@ -1187,23 +1226,31 @@ export default function App() {
         </div>
       </footer>
 
-      <AuthModal
-        isOpen={isAuthModalOpen}
-        guestStreak={streakState}
-        onClose={() => setIsAuthModalOpen(false)}
-        onAuthSuccess={handleAuthSuccess}
-      />
-      <ShareSiteModal
-        isOpen={isShareModalOpen}
-        onClose={() => setIsShareModalOpen(false)}
-        userId={currentUser?.id}
-        displayName={currentUser?.displayName}
-        alreadySharedToday={
-          streakState.daily.dateKey === getTodayDateKey() && streakState.daily.shareDone
-        }
-        onShared={() => recordStreakActivity('share_site')}
-      />
-      <LogoKitModal isOpen={isLogoModalOpen} onClose={() => setIsLogoModalOpen(false)} />
+      <Suspense fallback={null}>
+        {isAuthModalOpen && (
+          <AuthModal
+            isOpen={isAuthModalOpen}
+            guestStreak={streakState}
+            onClose={() => setIsAuthModalOpen(false)}
+            onAuthSuccess={handleAuthSuccess}
+          />
+        )}
+        {isShareModalOpen && (
+          <ShareSiteModal
+            isOpen={isShareModalOpen}
+            onClose={() => setIsShareModalOpen(false)}
+            userId={currentUser?.id}
+            displayName={currentUser?.displayName}
+            alreadySharedToday={
+              streakState.daily.dateKey === getTodayDateKey() && streakState.daily.shareDone
+            }
+            onShared={() => recordStreakActivity('share_site')}
+          />
+        )}
+        {isLogoModalOpen && (
+          <LogoKitModal isOpen={isLogoModalOpen} onClose={() => setIsLogoModalOpen(false)} />
+        )}
+      </Suspense>
       <AnimatePresence>
         {xpToast && (
           <motion.div
@@ -1220,6 +1267,7 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
+      <PWAUpdateBanner />
       <OfflineIndicator />
     </div>
   );
