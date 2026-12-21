@@ -22,7 +22,7 @@ export default function ShareSiteModal({
 }: ShareSiteModalProps) {
   const [copiedKey, setCopiedKey] = useState<'link' | 'text' | null>(null);
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://nava-voice-coach.kave-nasri44.workers.dev';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://studionava.ir';
   const refCode = userId ? userId.slice(0, 8) : '';
   const shareUrl = refCode ? `${origin}/?ref=${encodeURIComponent(refCode)}` : origin;
   const senderPrefix = displayName ? `من (${displayName}) ` : 'من ';

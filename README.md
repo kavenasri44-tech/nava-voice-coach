@@ -9,7 +9,7 @@
 <p align="center">
   پلتفرم تخصصی تمرین، ضبط و ارزیابی صدا، آواز، دکلمه، گویندگی و نوازندگی ساز به زبان فارسی
   <br />
-  <a href="https://nava-voice-coach.kave-nasri44.workers.dev/">مشاهده نسخه آنلاین</a>
+  <a href="https://studionava.ir/">مشاهده نسخه آنلاین</a>
   ·
   <a href="https://t.me/+0MZoMlulyj8zZGM0">کانال رسمی تلگرام</a>
   ·

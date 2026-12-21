@@ -64,7 +64,7 @@ function wrapTextLines(
 }
 
 export function buildShareMetadata(payload: RadioCardPayload) {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://nava-voice-coach.kave-nasri44.workers.dev';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://studionava.ir';
   const shareUrl = payload.id ? `${origin}/?station=${encodeURIComponent(payload.id)}` : origin;
   const caption = [
     `🎙️ اثر برگزیده در رادیو نوا (+۹۰)`,

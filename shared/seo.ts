@@ -13,7 +13,7 @@ function escapeXml(value: string): string {
 }
 
 function normalizeOrigin(origin: string): string {
-  return (origin || 'https://nava-voice-coach.kave-nasri44.workers.dev').replace(/\/+$/, '');
+  return (origin || 'https://studionava.ir').replace(/\/+$/, '');
 }
 
 function formatLastMod(iso?: string): string | null {
