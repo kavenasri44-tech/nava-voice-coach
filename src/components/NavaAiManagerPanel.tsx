@@ -1925,6 +1925,17 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     </span>
                   </div>
                   <p className="text-xs text-[#AAA0B4] leading-6">{spec.description}</p>
+                  {id === 'instagram' && (
+                    <a
+                      href="https://www.instagram.com/studio4nava/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#D66BA6]/15 border border-[#D66BA6]/35 text-[11px] font-bold text-[#F0A7C8] hover:bg-[#D66BA6]/25 transition"
+                      dir="ltr"
+                    >
+                      <span>@studio4nava</span>
+                    </a>
+                  )}
                   <p className="text-[11px] text-[#F0A7C8]">{integration?.fallbackMode}</p>
                 </div>
                 <div className="space-y-2">
@@ -2576,6 +2587,15 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           {ch.label}: {ch.ok ? 'متصل' : 'خروجی آماده انتشار دستی'}
                         </span>
                       ))}
+                      <a
+                        href="https://www.instagram.com/studio4nava/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-0.5 rounded-full border border-[#D66BA6]/40 bg-[#D66BA6]/15 text-[#F0A7C8] font-bold hover:bg-[#D66BA6]/25 transition"
+                        dir="ltr"
+                      >
+                        @studio4nava
+                      </a>
                     </div>
                   </div>
 

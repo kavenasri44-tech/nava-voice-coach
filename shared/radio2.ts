@@ -585,3 +585,730 @@ export function resolveCurrentSchedulePlayback(
     nextUp: { slot: upcomingSlot, episode: null },
   };
 }
+
+// ============================================================================
+// NAVA RADIO INTELLIGENCE — Discovery, License Gate, AI Studios, QC & Scheduler
+// ============================================================================
+
+export const OFFICIAL_INSTAGRAM_HANDLE = 'studio4nava';
+export const OFFICIAL_INSTAGRAM_URL = 'https://www.instagram.com/studio4nava/';
+
+export type RadioIntelSourceKind =
+  | 'historical_archive'
+  | 'public_domain_hub'
+  | 'university_archive'
+  | 'library_archive'
+  | 'artist_teacher_site'
+  | 'creative_commons'
+  | 'education_publisher';
+
+export type RadioIntelContentKind =
+  | 'music'
+  | 'educational'
+  | 'talk_show'
+  | 'podcast'
+  | 'history_culture'
+  | 'user_highlight'
+  | 'artist_exclusive';
+
+export type RadioIntelLicenseType =
+  | 'public_domain'
+  | 'cc0'
+  | 'cc-by'
+  | 'cc-by-sa'
+  | 'cc-by-nc'
+  | 'cc-by-nd'
+  | 'cc-by-nc-nd'
+  | 'written_permission'
+  | 'ai_original'
+  | 'copyrighted'
+  | 'unknown';
+
+export type RadioIntelRightStatus =
+  | 'public_domain'
+  | 'licensed'
+  | 'permission_granted'
+  | 'ai_original'
+  | 'restricted'
+  | 'unknown';
+
+export type RadioIntelApprovalStatus = 'pending' | 'approved' | 'rejected' | 'blocked';
+
+export type RadioDaypart = 'morning' | 'afternoon' | 'evening' | 'night';
+
+export type RadioSchedulePlanKind = 'daily' | 'weekly' | 'two_hour';
+
+export interface RadioIntelSource {
+  id: string;
+  name: string;
+  url: string;
+  kind: RadioIntelSourceKind;
+  description: string;
+  requiresPerFileCheck: boolean;
+  verifiedStatus: 'cataloged' | 'verified' | 'paused' | 'blocked';
+  notes: string;
+  lastCheckedAt: string | null;
+  createdAt: string;
+}
+
+export interface RadioIntelLicense {
+  id: string;
+  contentId: string | null;
+  workTitle: string;
+  composer: string;
+  lyricist: string;
+  performer: string;
+  releaseYear: string;
+  recordingYear: string;
+  rightsHolder: string;
+  licenseType: RadioIntelLicenseType;
+  compositionRights: RadioIntelRightStatus;
+  lyricsRights: RadioIntelRightStatus;
+  performanceRights: RadioIntelRightStatus;
+  recordingRights: RadioIntelRightStatus;
+  publicDomainWork: boolean;
+  publicDomainRecording: boolean;
+  streamingAllowed: boolean;
+  commercialUseAllowed: boolean;
+  editingAllowed: boolean;
+  podcastAllowed: boolean;
+  attributionRequired: boolean;
+  attributionText: string;
+  sourceUrl: string;
+  geoRestrictions: string;
+  expiresAt: string | null;
+  permissionDocumented: boolean;
+  permissionGrantedAt: string | null;
+  permissionNotes: string;
+  complianceStatus: 'compliant' | 'review_required' | 'blocked';
+  complianceWarnings: string[];
+  complianceBlockers: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RadioIntelContent {
+  id: string;
+  sourceId: string | null;
+  licenseId: string | null;
+  title: string;
+  kind: RadioIntelContentKind;
+  topic: string;
+  creatorName: string;
+  contactPageUrl: string;
+  audioUrl: string | null;
+  processedAudioUrl: string | null;
+  mimeType: string;
+  durationSeconds: number;
+  summary: string;
+  sourcesCited: string[];
+  isTeacherSubmission: boolean;
+  permissionRequested: boolean;
+  permissionGranted: boolean;
+  permissionNote: string;
+  qualityStatus: 'unchecked' | 'passed' | 'failed';
+  status: 'discovered' | 'review_required' | 'approved' | 'rejected' | 'published';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RadioIntelSpeaker {
+  id: string;
+  name: string;
+  roleTitle: string;
+  tone: string;
+  geminiVoice: 'Kore' | 'Zephyr' | 'Puck' | 'Charon' | 'Fenrir';
+  bio: string;
+  isFictionalAiPersona: boolean;
+  createdAt: string;
+}
+
+export interface RadioIntelScript {
+  id: string;
+  mode: 'educational' | 'talk_show';
+  topicId: string;
+  formatId: string;
+  title: string;
+  speakers: string[];
+  outline: string;
+  scriptText: string;
+  researchNotes: string;
+  sourcesCited: string[];
+  uncertainClaims: string[];
+  coverPrompt: string;
+  description: string;
+  audioUrl: string | null;
+  durationSeconds: number;
+  qualityCheckId: string | null;
+  approvalId: string | null;
+  status: 'draft' | 'script_ready' | 'audio_ready' | 'approved' | 'rejected' | 'published';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RadioIntelQualityCheck {
+  id: string;
+  targetType: 'content' | 'script' | 'episode';
+  targetId: string;
+  targetTitle: string;
+  presetId: string;
+  durationSeconds: number;
+  sampleRate: number;
+  channels: number;
+  rmsDb: number;
+  peakDb: number;
+  noiseFloorDb: number;
+  estimatedSnrDb: number;
+  clippingRatioPct: number;
+  silenceRatioPct: number;
+  passed: boolean;
+  issues: string[];
+  recommendations: string[];
+  checkedAt: string;
+}
+
+export interface RadioIntelProgram {
+  id: string;
+  title: string;
+  planKind: RadioSchedulePlanKind;
+  daypart: RadioDaypart;
+  dayOfWeek: number;
+  startMinute: number;
+  durationMinutes: number;
+  contentKind: RadioIntelContentKind;
+  itemRefId: string | null;
+  itemTitle: string;
+  isFallback: boolean;
+  licenseVerified: boolean;
+  qualityVerified: boolean;
+  createdAt: string;
+}
+
+export interface RadioIntelPlayHistory {
+  id: string;
+  itemRefId: string;
+  itemTitle: string;
+  contentKind: RadioIntelContentKind;
+  playedAt: string;
+  durationSeconds: number;
+}
+
+export interface RadioIntelApproval {
+  id: string;
+  targetType: 'content' | 'script' | 'license' | 'program';
+  targetId: string;
+  title: string;
+  summary: string;
+  licenseStatus: 'compliant' | 'review_required' | 'blocked';
+  qualityStatus: 'unchecked' | 'passed' | 'failed';
+  status: RadioIntelApprovalStatus;
+  decisionNote: string;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export interface RadioIntelStore {
+  sources: RadioIntelSource[];
+  content: RadioIntelContent[];
+  licenses: RadioIntelLicense[];
+  speakers: RadioIntelSpeaker[];
+  scripts: RadioIntelScript[];
+  qualityChecks: RadioIntelQualityCheck[];
+  programs: RadioIntelProgram[];
+  playHistory: RadioIntelPlayHistory[];
+  approvals: RadioIntelApproval[];
+}
+
+export interface RadioComplianceResult {
+  allowedForBroadcast: boolean;
+  allowedCommercial: boolean;
+  allowedEditing: boolean;
+  requiresHumanReview: boolean;
+  status: 'compliant' | 'review_required' | 'blocked';
+  warnings: string[];
+  blockers: string[];
+}
+
+export const INITIAL_ARCHIVE_SOURCES: ReadonlyArray<{
+  id: string;
+  name: string;
+  url: string;
+  kind: RadioIntelSourceKind;
+  description: string;
+  notes: string;
+}> = [
+  {
+    id: 'src_internet_archive',
+    name: 'آرشیو اینترنت',
+    url: 'https://archive.org/details/audio',
+    kind: 'historical_archive',
+    description: 'مجموعه‌های تاریخی صوتی و ضبط‌های قدیمی که وضعیت مجوز هر فایل باید جداگانه بررسی شود.',
+    notes: 'پیش از هر پخش، مالکیت عمومی یا مجوز دقیق فایل و ضبط را تایید کنید.',
+  },
+  {
+    id: 'src_wikimedia_commons',
+    name: 'ویکی‌مدیا کامنز',
+    url: 'https://commons.wikimedia.org/wiki/Category:Audio_files_of_music',
+    kind: 'creative_commons',
+    description: 'فایل‌های صوتی و آموزشی دارای برچسب‌های مجوز آزاد و مالکیت عمومی همراه لینک منبع.',
+    notes: 'نوع دقیق مجوز و الزام ذکر نام پدیدآورنده را در هر پرونده ثبت کنید.',
+  },
+  {
+    id: 'src_musopen',
+    name: 'موسوپن',
+    url: 'https://musopen.org/music/',
+    kind: 'public_domain_hub',
+    description: 'مرجع ضبط‌های کلاسیک در مالکیت عمومی و دارای مجوز بازنشر آزاد.',
+    notes: 'همیشه تفاوت بین مالکیت عمومی اثر و مالکیت عمومی ضبط را کنترل کنید.',
+  },
+  {
+    id: 'src_fma',
+    name: 'آرشیو موسیقی آزاد',
+    url: 'https://freemusicarchive.org/',
+    kind: 'creative_commons',
+    description: 'مجموعه‌ای از آثار مستقل با مجوزهای متنوع کریتیو کامنز.',
+    notes: 'آثار دارای محدودیت غیرتجاری یا عدم تغییر برای استفاده تجاری یا ویرایش مجاز نیستند.',
+  },
+  {
+    id: 'src_librivox',
+    name: 'لیبری‌واکس',
+    url: 'https://librivox.org/',
+    kind: 'library_archive',
+    description: 'کتاب‌های صوتی و متون کلاسیک خوانش‌شده در مالکیت عمومی.',
+    notes: 'فایل‌ها با بررسی تاریخ و مجوز برای برنامه‌های تاریخ و ادبیات موسیقی مناسب‌اند.',
+  },
+  {
+    id: 'src_loc_national_jukebox',
+    name: 'آرشیو کتابخانه کنگره',
+    url: 'https://www.loc.gov/collections/national-jukebox/',
+    kind: 'library_archive',
+    description: 'ضبط‌های تاریخی و اسناد صوتی دانشگاهی و کتابخانه‌ای با توضیح حقوقی.',
+    notes: 'محدودیت‌های جغرافیایی و شرایط بازنشر هر اثر را بررسی کنید.',
+  },
+  {
+    id: 'src_europeana_sounds',
+    name: 'آرشیو صوتی یوروپیانا',
+    url: 'https://www.europeana.eu/en/collections/topic/186-music',
+    kind: 'university_archive',
+    description: 'میراث صوتی موزه‌ها، دانشگاه‌ها و کتابخانه‌های معتبر بین‌المللی.',
+    notes: 'فقط مواردی که برچسب صریح پخش عمومی دارند پذیرفته شوند.',
+  },
+  {
+    id: 'src_teacher_direct',
+    name: 'ثبت مستقیم استادان و آموزشگاه‌ها',
+    url: 'https://studionava.ir/',
+    kind: 'artist_teacher_site',
+    description: 'پرتال ثبت همکاری با استادان موسیقی، خوانندگان و تولیدکنندگان آموزشی با اجازه کتبی.',
+    notes: 'هیچ اثری بدون ثبت اجازه کتبی و نام صاحب اثر منتشر نمی‌شود.',
+  },
+];
+
+export const EDUCATIONAL_TOPICS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'singing', label: 'خوانندگی' },
+  { id: 'breathing', label: 'تنفس در آواز' },
+  { id: 'warmup', label: 'گرم کردن صدا' },
+  { id: 'voice_control', label: 'کنترل صدا' },
+  { id: 'ear_training', label: 'تربیت شنیداری' },
+  { id: 'rhythm', label: 'ریتم‌شناسی' },
+  { id: 'basic_composition', label: 'آهنگ‌سازی مقدماتی' },
+  { id: 'music_theory', label: 'تئوری موسیقی' },
+  { id: 'instruments', label: 'معرفی سازها' },
+  { id: 'guitar', label: 'آموزش گیتار' },
+  { id: 'piano', label: 'آموزش پیانو' },
+  { id: 'violin', label: 'آموزش ویولن' },
+  { id: 'iranian_music', label: 'موسیقی ایرانی' },
+  { id: 'classical', label: 'موسیقی کلاسیک' },
+  { id: 'jazz', label: 'موسیقی جاز' },
+  { id: 'pop', label: 'موسیقی پاپ' },
+  { id: 'world_styles', label: 'سبک‌های موسیقی جهان' },
+  { id: 'history', label: 'تاریخ موسیقی' },
+  { id: 'notable_artists', label: 'معرفی هنرمندان مطرح' },
+];
+
+export const TALK_SHOW_FORMATS: ReadonlyArray<{ id: string; label: string; description: string }> = [
+  { id: 'gap_music', label: 'گپ موسیقایی', description: 'گفت‌وگوی صمیمی و پرکشش درباره دنیای موسیقی و اجرا.' },
+  { id: 'master_student', label: 'استاد و هنرجو', description: 'پرسش‌های واقعی هنرجویان و پاسخ آموزشی گام‌به‌گام.' },
+  { id: 'debate', label: 'مناظره موسیقایی', description: 'نگاه دو دیدگاه متفاوت و محترمانه به یک موضوع تخصصی.' },
+  { id: 'behind_the_music', label: 'پشت پرده موسیقی', description: 'بررسی داستان ساخت آثار، آرایش صدا و فضای تاریخی.' },
+  { id: 'qa', label: 'پرسش و پاسخ موسیقی', description: 'پاسخ دقیق به پرسش‌های پرتکرار آواز، ساز و تمرین.' },
+  { id: 'roundtable', label: 'میزگرد نوا', description: 'هم‌اندیشی چند مجری با تخصص‌های مکمل.' },
+  { id: 'music_tech', label: 'موسیقی و تکنولوژی', description: 'تلاقی ضبط مدرن، هوش مصنوعی و خلاقیت انسانی.' },
+];
+
+export const DEFAULT_RADIO_SPEAKERS: ReadonlyArray<RadioIntelSpeaker> = [
+  {
+    id: 'spk_ava',
+    name: 'آوا',
+    roleTitle: 'مجری اصلی و راهنمای آواز',
+    tone: 'گرم، روشن و آموزشی',
+    geminiVoice: 'Kore',
+    bio: 'شخصیت مصنوعی اصلی رادیو نوا برای معرفی مفاهیم آواز، تنفس و تربیت شنیداری.',
+    isFictionalAiPersona: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'spk_radin',
+    name: 'رادین',
+    roleTitle: 'کارشناس تاریخ و تحلیل موسیقی',
+    tone: 'آرام، دقیق و پژوهشگر',
+    geminiVoice: 'Charon',
+    bio: 'شخصیت مصنوعی متخصص تاریخ موسیقی، دستگاه‌ها و داستان آثار کلاسیک.',
+    isFictionalAiPersona: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'spk_negar',
+    name: 'نگار',
+    roleTitle: 'هنرجوی کنجکاو و مجری گفت‌وگو',
+    tone: 'پرانرژی، صمیمی و پرسشگر',
+    geminiVoice: 'Zephyr',
+    bio: 'شخصیت مصنوعی نماینده شنوندگان برای طرح پرسش‌های کاربردی و شفاف.',
+    isFictionalAiPersona: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'spk_parsa',
+    name: 'پارسا',
+    roleTitle: 'متخصص ریتم و فناوری صدا',
+    tone: 'پویا، شفاف و مدرن',
+    geminiVoice: 'Puck',
+    bio: 'شخصیت مصنوعی برای بررسی ریتم، ضبط خانگی و فناوری‌های نوین موسیقی.',
+    isFictionalAiPersona: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
+];
+
+export const AUDIO_PROCESSING_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  targetRmsDb: number;
+  maxPeakDb: number;
+  minSnrDb: number;
+  maxClippingPct: number;
+  maxSilencePct: number;
+  eqNote: string;
+}> = [
+  {
+    id: 'speech_warm',
+    label: 'گفتار گرم رادیویی',
+    targetRmsDb: -16,
+    maxPeakDb: -1,
+    minSnrDb: 18,
+    maxClippingPct: 0.5,
+    maxSilencePct: 55,
+    eqNote: 'کاهش فرکانس‌های بم ناخواسته زیر ۸۰ هرتز، تقویت ملایم وضوح گفتار و یکسان‌سازی بلندی صدا.',
+  },
+  {
+    id: 'education_clear',
+    label: 'آموزش شفاف',
+    targetRmsDb: -15,
+    maxPeakDb: -1,
+    minSnrDb: 20,
+    maxClippingPct: 0.3,
+    maxSilencePct: 48,
+    eqNote: 'فشرده‌سازی ملایم برای شنیدن جزئیات آموزشی روی تلفن همراه و هدفون.',
+  },
+  {
+    id: 'music_balanced',
+    label: 'موسیقی متعادل',
+    targetRmsDb: -14,
+    maxPeakDb: -0.5,
+    minSnrDb: 16,
+    maxClippingPct: 0.4,
+    maxSilencePct: 40,
+    eqNote: 'حفظ پویایی طبیعی سازها با سقف اوج ایمن برای جلوگیری از اعوجاج.',
+  },
+];
+
+export const RADIO_INTEL_CONTENT_LABELS: Record<RadioIntelContentKind, string> = {
+  music: 'موسیقی مجاز',
+  educational: 'برنامه آموزشی',
+  talk_show: 'گفت‌وگوی چندنفره',
+  podcast: 'پادکست',
+  history_culture: 'تاریخ و فرهنگ',
+  user_highlight: 'اثر منتخب کاربران',
+  artist_exclusive: 'برنامه اختصاصی هنرمند',
+};
+
+export const RADIO_INTEL_LICENSE_LABELS: Record<RadioIntelLicenseType, string> = {
+  public_domain: 'مالکیت عمومی',
+  cc0: 'کریتیو کامنز بدون شرط',
+  'cc-by': 'کریتیو کامنز با ذکر نام',
+  'cc-by-sa': 'کریتیو کامنز با ذکر نام و اشتراک مشابه',
+  'cc-by-nc': 'کریتیو کامنز غیرتجاری',
+  'cc-by-nd': 'کریتیو کامنز بدون تغییر',
+  'cc-by-nc-nd': 'کریتیو کامنز غیرتجاری و بدون تغییر',
+  written_permission: 'اجازه کتبی صاحب اثر',
+  ai_original: 'تولید اختصاصی هوش مصنوعی نوا',
+  copyrighted: 'دارای حق نشر محدود',
+  unknown: 'نامشخص — نیازمند بررسی انسانی',
+};
+
+export function isSafeExternalHttpUrl(raw: string): boolean {
+  const value = (raw || '').trim();
+  if (!value) return false;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function evaluateRadioLicenseCompliance(
+  input: Partial<RadioIntelLicense> & {
+    intendedCommercial?: boolean;
+    intendedEditing?: boolean;
+    freeDownloadOnly?: boolean;
+  }
+): RadioComplianceResult {
+  const warnings: string[] = [];
+  const blockers: string[] = [];
+  const licenseType = input.licenseType || 'unknown';
+  const intendedCommercial = Boolean(input.intendedCommercial ?? input.commercialUseAllowed);
+  const intendedEditing = Boolean(input.intendedEditing ?? input.editingAllowed);
+
+  // Rule 1: PD composition ≠ PD recording
+  if (input.publicDomainWork && !input.publicDomainRecording && input.recordingRights === 'unknown') {
+    warnings.push('مالکیت عمومی بودن اثر به معنای آزاد بودن ضبط صوتی نیست؛ حقوق اجرا و ضبط باید جداگانه تایید شود.');
+    blockers.push('حقوق ضبط صوتی این اثر مشخص نشده است.');
+  }
+
+  // Rule 2: Separate layers check
+  const rightLayers: Array<[string, RadioIntelRightStatus | undefined]> = [
+    ['آهنگسازی', input.compositionRights],
+    ['شعر یا متن', input.lyricsRights],
+    ['اجرا', input.performanceRights],
+    ['ضبط صوتی', input.recordingRights],
+  ];
+  for (const [label, status] of rightLayers) {
+    if (status === 'restricted') {
+      blockers.push(`بخش «${label}» دارای محدودیت حق نشر است.`);
+    } else if (!status || status === 'unknown') {
+      warnings.push(`وضعیت حقوقی بخش «${label}» هنوز بررسی نشده است.`);
+    }
+  }
+
+  // Rule 8: Free download ≠ broadcast license
+  if (input.freeDownloadOnly) {
+    blockers.push('قابلیت دانلود رایگان مجوز پخش رادیویی یا بازنشر محسوب نمی‌شود.');
+  }
+
+  // Rule 7: Unknown / copyrighted without written permission
+  if (licenseType === 'unknown') {
+    blockers.push('نوع مجوز نامشخص است و پرونده برای بررسی انسانی مسدود می‌شود.');
+  }
+  if (licenseType === 'copyrighted' && !input.permissionDocumented) {
+    blockers.push('اثر دارای حق نشر است و اجازه کتبی معتبر ثبت نشده است.');
+  }
+  if (licenseType === 'written_permission' && !input.permissionDocumented) {
+    blockers.push('برای استفاده از مجوز کتبی باید اطلاعات سند و تاریخ اجازه ثبت شود.');
+  }
+
+  // Rule 3–6: CC subtype checks
+  if ((licenseType === 'cc-by-nc' || licenseType === 'cc-by-nc-nd') && intendedCommercial) {
+    blockers.push('مجوز غیرتجاری برای استفاده تجاری یا همراه تبلیغات مجاز نیست.');
+  }
+  if ((licenseType === 'cc-by-nd' || licenseType === 'cc-by-nc-nd') && intendedEditing) {
+    blockers.push('مجوز بدون تغییر اجازه ویرایش، برش یا ترکیب در برنامه را نمی‌دهد.');
+  }
+  if (licenseType === 'cc-by-sa') {
+    warnings.push('در مجوز اشتراک مشابه باید شرایط یکسان برای بخش اقتباسی حفظ و ذکر شود.');
+  }
+  if (licenseType === 'cc-by' || licenseType === 'cc-by-sa' || licenseType === 'cc-by-nc' || licenseType === 'cc-by-nd' || licenseType === 'cc-by-nc-nd') {
+    if (!input.attributionText?.trim()) {
+      warnings.push('متن ذکر نام پدیدآورنده ثبت نشده است.');
+    }
+    if (!input.sourceUrl?.trim()) {
+      warnings.push('نشانی منبع اصلی برای ارجاع قانونی ثبت نشده است.');
+    }
+  }
+
+  // Streaming / expiry check
+  if (input.streamingAllowed === false) {
+    blockers.push('اجازه پخش آنلاین برای این فایل فعال نشده است.');
+  }
+  if (input.expiresAt) {
+    const exp = new Date(input.expiresAt).getTime();
+    if (Number.isFinite(exp) && exp < Date.now()) {
+      blockers.push('اعتبار زمانی این مجوز به پایان رسیده است.');
+    }
+  }
+
+  const allowedForBroadcast = blockers.length === 0;
+  const allowedCommercial =
+    allowedForBroadcast &&
+    licenseType !== 'cc-by-nc' &&
+    licenseType !== 'cc-by-nc-nd' &&
+    Boolean(input.commercialUseAllowed || licenseType === 'public_domain' || licenseType === 'cc0' || licenseType === 'ai_original');
+  const allowedEditing =
+    allowedForBroadcast &&
+    licenseType !== 'cc-by-nd' &&
+    licenseType !== 'cc-by-nc-nd' &&
+    Boolean(input.editingAllowed || licenseType === 'public_domain' || licenseType === 'cc0' || licenseType === 'ai_original');
+
+  const requiresHumanReview = blockers.length > 0 || warnings.length > 0;
+  const status: 'compliant' | 'review_required' | 'blocked' =
+    blockers.length > 0 ? 'blocked' : warnings.length > 0 ? 'review_required' : 'compliant';
+
+  return {
+    allowedForBroadcast,
+    allowedCommercial,
+    allowedEditing,
+    requiresHumanReview,
+    status,
+    warnings,
+    blockers,
+  };
+}
+
+export function resolveDaypart(startMinute: number): RadioDaypart {
+  const m = ((Math.floor(startMinute) % 1440) + 1440) % 1440;
+  if (m >= 300 && m < 720) return 'morning';
+  if (m >= 720 && m < 1020) return 'afternoon';
+  if (m >= 1020 && m < 1320) return 'evening';
+  return 'night';
+}
+
+export function buildSmartRadioSchedule(params: {
+  planKind: RadioSchedulePlanKind;
+  contents: RadioIntelContent[];
+  scripts: RadioIntelScript[];
+  playHistory: RadioIntelPlayHistory[];
+  startDayOfWeek?: number;
+  startMinute?: number;
+}): RadioIntelProgram[] {
+  const nowIso = new Date().toISOString();
+  const approvedItems: Array<{
+    id: string;
+    title: string;
+    kind: RadioIntelContentKind;
+    durationMinutes: number;
+    licenseVerified: boolean;
+    qualityVerified: boolean;
+  }> = [];
+
+  for (const c of params.contents) {
+    if (c.status === 'approved' || c.status === 'published') {
+      approvedItems.push({
+        id: c.id,
+        title: c.title,
+        kind: c.kind,
+        durationMinutes: Math.max(10, Math.min(60, Math.round((c.durationSeconds || 900) / 60))),
+        licenseVerified: true,
+        qualityVerified: c.qualityStatus === 'passed',
+      });
+    }
+  }
+  for (const s of params.scripts) {
+    if (s.status === 'approved' || s.status === 'published') {
+      approvedItems.push({
+        id: s.id,
+        title: s.title,
+        kind: s.mode === 'talk_show' ? 'talk_show' : 'educational',
+        durationMinutes: Math.max(10, Math.min(45, Math.round((s.durationSeconds || 900) / 60))),
+        licenseVerified: true,
+        qualityVerified: Boolean(s.qualityCheckId),
+      });
+    }
+  }
+
+  const recentSet = new Set(params.playHistory.slice(0, 10).map((h) => h.itemRefId));
+  const pool = approvedItems.sort((a, b) => Number(recentSet.has(a.id)) - Number(recentSet.has(b.id)));
+
+  const dayList =
+    params.planKind === 'weekly'
+      ? [0, 1, 2, 3, 4, 5, 6]
+      : [typeof params.startDayOfWeek === 'number' ? params.startDayOfWeek % 7 : new Date().getDay()];
+
+  const slotTemplates =
+    params.planKind === 'two_hour'
+      ? [
+          { startMinute: params.startMinute ?? 1080, durationMinutes: 25, preferred: 'music' as RadioIntelContentKind, label: 'گشایش با موسیقی مجاز' },
+          { startMinute: (params.startMinute ?? 1080) + 25, durationMinutes: 30, preferred: 'educational' as RadioIntelContentKind, label: 'آموزش تخصصی نوا' },
+          { startMinute: (params.startMinute ?? 1080) + 55, durationMinutes: 30, preferred: 'talk_show' as RadioIntelContentKind, label: 'گپ موسیقایی' },
+          { startMinute: (params.startMinute ?? 1080) + 85, durationMinutes: 20, preferred: 'history_culture' as RadioIntelContentKind, label: 'تاریخ و داستان موسیقی' },
+          { startMinute: (params.startMinute ?? 1080) + 105, durationMinutes: 15, preferred: 'user_highlight' as RadioIntelContentKind, label: 'جمع‌بندی و منتخب شنوندگان' },
+        ]
+      : [
+          { startMinute: 480, durationMinutes: 45, preferred: 'music' as RadioIntelContentKind, label: 'آغاز روز با موسیقی مجاز' },
+          { startMinute: 600, durationMinutes: 30, preferred: 'educational' as RadioIntelContentKind, label: 'کلاس صبحگاهی آواز و ساز' },
+          { startMinute: 780, durationMinutes: 45, preferred: 'talk_show' as RadioIntelContentKind, label: 'گپ نیمروز نوا' },
+          { startMinute: 960, durationMinutes: 30, preferred: 'podcast' as RadioIntelContentKind, label: 'پادکست تخصصی نوا' },
+          { startMinute: 1140, durationMinutes: 45, preferred: 'history_culture' as RadioIntelContentKind, label: 'شب‌های تاریخ و فرهنگ موسیقی' },
+          { startMinute: 1260, durationMinutes: 30, preferred: 'user_highlight' as RadioIntelContentKind, label: 'آثار منتخب جامعه نوا' },
+        ];
+
+  const usedIds = new Set<string>();
+  const output: RadioIntelProgram[] = [];
+  let seq = 1;
+
+  for (const day of dayList) {
+    let lastKind: RadioIntelContentKind | null = null;
+    for (const tpl of slotTemplates) {
+      const candidate =
+        pool.find((item) => item.kind === tpl.preferred && !usedIds.has(item.id)) ||
+        pool.find((item) => item.kind !== lastKind && !usedIds.has(item.id)) ||
+        pool.find((item) => !usedIds.has(item.id)) ||
+        null;
+
+      if (candidate) {
+        usedIds.add(candidate.id);
+        lastKind = candidate.kind;
+        output.push({
+          id: `prg_${Date.now()}_${seq++}`,
+          title: tpl.label,
+          planKind: params.planKind,
+          daypart: resolveDaypart(tpl.startMinute),
+          dayOfWeek: day,
+          startMinute: tpl.startMinute % 1440,
+          durationMinutes: tpl.durationMinutes,
+          contentKind: candidate.kind,
+          itemRefId: candidate.id,
+          itemTitle: candidate.title,
+          isFallback: false,
+          licenseVerified: candidate.licenseVerified,
+          qualityVerified: candidate.qualityVerified,
+          createdAt: nowIso,
+        });
+      } else {
+        lastKind = tpl.preferred;
+        output.push({
+          id: `prg_${Date.now()}_${seq++}`,
+          title: tpl.label,
+          planKind: params.planKind,
+          daypart: resolveDaypart(tpl.startMinute),
+          dayOfWeek: day,
+          startMinute: tpl.startMinute % 1440,
+          durationMinutes: tpl.durationMinutes,
+          contentKind: tpl.preferred,
+          itemRefId: null,
+          itemTitle: 'نوبت رزرو — نیازمند محتوای تاییدشده و مجاز',
+          isFallback: true,
+          licenseVerified: false,
+          qualityVerified: false,
+          createdAt: nowIso,
+        });
+      }
+    }
+  }
+
+  return output;
+}
+
