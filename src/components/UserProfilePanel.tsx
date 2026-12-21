@@ -135,74 +135,86 @@ export default function UserProfilePanel({
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#221729] border border-white/10 rounded-2xl p-6 sm:p-8 relative overflow-hidden space-y-6">
-        <SectionWatermark variant="coach" />
+      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl overflow-hidden relative">
+        {/* UserProfileHeader Cover Banner */}
+        <div
+          aria-hidden="true"
+          className="h-28 sm:h-36 w-full bg-gradient-to-l from-[#292131] via-[#9B6BE0]/25 to-[#D66BA6]/20 border-b border-[#382D42]"
+        />
 
-        {/* Profile Banner */}
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
-          <div className="flex items-center gap-4 text-right">
-            <LiteraryAvatar
-              avatarId={avatarId}
-              displayName={displayName || user.displayName}
-              size="xl"
-            />
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-extrabold text-white">{user.displayName}</h2>
-                <span className="text-[11px] font-semibold text-[#F0B6C2] bg-[#B84A69]/15 border border-[#B84A69]/30 px-2.5 py-0.5 rounded-full">
-                  {SPECIALTY_LABELS[user.specialty]}
-                </span>
+        <div className="px-5 sm:px-8 pb-6 sm:pb-8 space-y-6 relative z-10">
+          {/* Profile Banner */}
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12 sm:-mt-14 border-b border-[#382D42] pb-5">
+            <div className="flex flex-col sm:flex-row sm:items-end gap-4 text-right">
+              <div className="ring-4 ring-[#211B29] rounded-full w-fit">
+                <LiteraryAvatar
+                  avatarId={avatarId}
+                  displayName={displayName || user.displayName}
+                  size="xl"
+                />
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
-                {user.email && (
-                  <span dir="ltr" className="inline-flex items-center gap-1 font-mono">
-                    <Mail className="w-3.5 h-3.5 text-[#F0B6C2]" />
-                    {user.email}
+              <div className="space-y-1 pb-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-xl font-black text-[#F7F3FA]">{user.displayName}</h2>
+                  <span className="text-[11px] font-semibold text-[#F0A7C8]">
+                    · {SPECIALTY_LABELS[user.specialty]}
                   </span>
+                </div>
+                {user.bio && (
+                  <p className="text-xs text-[#CEC6D6] max-w-xl leading-relaxed line-clamp-2">
+                    {user.bio}
+                  </p>
                 )}
-                {user.phone && (
-                  <span dir="ltr" className="inline-flex items-center gap-1 font-mono">
-                    <Phone className="w-3.5 h-3.5 text-emerald-400" />
-                    {user.phone}
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-3 text-xs text-[#AAA0B4]">
+                  {user.email && (
+                    <span dir="ltr" className="inline-flex items-center gap-1 font-mono">
+                      <Mail className="w-3.5 h-3.5 text-[#D66BA6]" />
+                      {user.email}
+                    </span>
+                  )}
+                  {user.phone && (
+                    <span dir="ltr" className="inline-flex items-center gap-1 font-mono">
+                      <Phone className="w-3.5 h-3.5 text-emerald-400" />
+                      {user.phone}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {getAvatarMeta(avatarId) && (
+            <div className="flex flex-wrap items-center gap-2 pb-1">
+              {getAvatarMeta(avatarId) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const meta = getAvatarMeta(avatarId);
+                    if (meta) setSharingAvatar(meta);
+                  }}
+                  className="px-4 py-2 rounded-full bg-[#9B6BE0]/18 hover:bg-[#9B6BE0]/30 border border-[#9B6BE0]/45 text-xs font-bold text-[#F7F3FA] flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-[#F0A7C8]" />
+                  <span>اشتراک چهره</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => {
-                  const meta = getAvatarMeta(avatarId);
-                  if (meta) setSharingAvatar(meta);
-                }}
-                className="px-4 py-2 rounded-full bg-[#B84A69]/20 hover:bg-[#B84A69]/35 border border-[#E2859B]/45 text-xs font-bold text-[#FAF3EA] flex items-center gap-1.5 cursor-pointer"
+                onClick={handleRefresh}
+                disabled={isRefreshing}
+                className="px-4 py-2 rounded-full bg-[#15121B] hover:bg-[#292131] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] flex items-center gap-1.5 cursor-pointer"
               >
-                <Share2 className="w-3.5 h-3.5 text-[#E9BE82]" />
-                <span>اشتراک چهره</span>
+                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                <span>همگام‌سازی</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={isRefreshing}
-              className="px-4 py-2 rounded-full bg-[#160F1C] hover:bg-white/5 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span>همگام‌سازی</span>
-            </button>
-            <button
-              type="button"
-              onClick={onLogout}
-              className="px-4 py-2 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-bold text-rose-300 flex items-center gap-1.5 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>خروج از حساب</span>
-            </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="px-4 py-2 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-bold text-rose-300 flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>خروج از حساب</span>
+              </button>
+            </div>
           </div>
-        </div>
 
         {/* Summary KPI Strip */}
         <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-3 text-right">
@@ -403,10 +415,11 @@ export default function UserProfilePanel({
               )}
             </div>
 
-            <div className="text-[11px] text-slate-500 border-t border-white/10 pt-3">
+            <div className="text-[11px] text-[#AAA0B4] border-t border-[#382D42] pt-3">
               نام هنری پروفایل شما هنگام ارسال آثار +۹۰ به رادیو به‌صورت خودکار پیشنهاد می‌شود.
             </div>
           </div>
+        </div>
         </div>
       </div>
 

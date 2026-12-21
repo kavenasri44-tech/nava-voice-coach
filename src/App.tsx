@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
-import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download, SlidersHorizontal, User, Users, ShieldCheck, Megaphone, Share2, Sparkles, Palette } from 'lucide-react';
+import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
+import { Flame, Coffee, AlertCircle, ShieldCheck, Share2, Download, Megaphone, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import VoiceRecorder from './components/VoiceRecorder';
 import PracticeTexts, {
@@ -7,19 +7,29 @@ import PracticeTexts, {
   getFilteredPracticeTexts,
   getSectionFilterLabel,
 } from './components/PracticeTexts';
-import BrandShowcase, { UserPracticeStats } from './components/BrandShowcase';
+import type { UserPracticeStats } from './components/BrandShowcase';
 import SponsorSpace from './components/SponsorSpace';
 import AdBannerSlot from './components/AdBannerSlot';
 import type { AuthSuccessPayload } from './components/AuthModal';
-import NavaLogo from './components/NavaLogo';
-import PWAInstallButton from './components/PWAInstallButton';
 import PWAUpdateBanner from './components/PWAUpdateBanner';
 import OfflineIndicator from './components/OfflineIndicator';
 import StreakBar from './components/StreakBar';
 import PoeticAtmosphere from './components/PoeticAtmosphere';
 import PoeticVerseRibbon from './components/PoeticVerseRibbon';
-import LiteraryAvatar from './components/LiteraryAvatar';
 import type { FunHubMode } from './components/FunAndPoetryHub';
+import { AudioPlayerProvider, useAudioPlayer } from './context/AudioPlayerContext';
+import GlobalAudioPlayer from './components/GlobalAudioPlayer';
+import {
+  AppHeader,
+  AppNavTab,
+  MobileBottomNav,
+  NavigationSidebar,
+} from './components/AppShellChrome';
+import DiscoverySidebar from './components/DiscoverySidebar';
+import { DiscoverView, SocialHomeView } from './components/SocialHomeView';
+import PublicArtistProfile from './components/PublicArtistProfile';
+import CommunityComposerModal from './components/CommunityComposerModal';
+import type { CommunityCategoryFilter, CommunityPost } from '../shared/community';
 
 const AnalysisDashboard = lazy(() => import('./components/AnalysisDashboard'));
 const VoiceCoachChat = lazy(() => import('./components/VoiceCoachChat'));
@@ -42,10 +52,10 @@ function TabLoadingFallback() {
     <div
       role="status"
       aria-live="polite"
-      className="bg-[#221729]/70 border border-[#F3E6DA]/10 rounded-3xl p-8 sm:p-10 flex flex-col items-center justify-center gap-3 min-h-[220px]"
+      className="bg-[#211B29] border border-[#382D42] rounded-2xl p-8 sm:p-10 flex flex-col items-center justify-center gap-3 min-h-[220px]"
     >
-      <div className="w-8 h-8 rounded-full border-2 border-[#E9BE82]/30 border-t-[#E9BE82] animate-spin" />
-      <p className="text-xs text-[#C9B9C8]">در حال آماده‌سازی بخش...</p>
+      <div className="w-8 h-8 rounded-full border-2 border-[#9B6BE0]/30 border-t-[#9B6BE0] animate-spin" />
+      <p className="text-xs text-[#AAA0B4]">در حال آماده‌سازی بخش...</p>
     </div>
   );
 }
@@ -56,7 +66,7 @@ import {
   YOUTUBE_CHANNEL_URL,
 } from './config/community';
 import { PracticeText, AnalysisResult, AnalysisHistoryEntry, UserProfile, RadioBroadcastTrack } from './types';
-import { CORNER_WEEP_EXERCISES } from './data';
+import { CORNER_WEEP_EXERCISES, PRACTICE_TEXTS } from './data';
 import { DEFAULT_SITE_CONFIG, sanitizeSafeUrl, SiteConfig } from '../shared/siteConfig';
 import { DynamicPracticeItem, WeeklyContentBundle } from '../shared/adminAgent';
 import {
@@ -107,7 +117,7 @@ function toPracticeText(item: DynamicPracticeItem): PracticeText {
   };
 }
 
-type StudioTab = 'practice' | 'instrument' | 'karaoke' | 'coach' | 'challenge' | 'breath' | 'radio' | 'community' | 'fun' | 'profile' | 'admin';
+type StudioTab = AppNavTab;
 
 const STATS_STORAGE_KEY = 'nava_user_stats';
 const HISTORY_STORAGE_KEY = 'nava_analysis_history';
@@ -148,6 +158,15 @@ function loadUserStats(): UserPracticeStats {
 }
 
 export default function App() {
+  return (
+    <AudioPlayerProvider>
+      <NavaAppShell />
+    </AudioPlayerProvider>
+  );
+}
+
+function NavaAppShell() {
+  const { currentTrack, isPlaying, playTrack } = useAudioPlayer();
   const [activeTab, setActiveTab] = useState<StudioTab>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -155,8 +174,15 @@ export default function App() {
       if (params.get('community') === '1' || window.location.hash === '#community') return 'community';
       if (params.get('fun')) return 'fun';
       if (params.get('station')) return 'radio';
+      const tabParam = params.get('tab');
+      if (
+        tabParam &&
+        ['home', 'discover', 'community', 'karaoke', 'challenge', 'practice', 'coach', 'radio', 'profile', 'instrument', 'breath', 'fun'].includes(tabParam)
+      ) {
+        return tabParam as StudioTab;
+      }
     }
-    return 'practice';
+    return 'home';
   });
   const [funMode, setFunMode] = useState<FunHubMode>(() => {
     if (typeof window !== 'undefined') {
@@ -190,6 +216,12 @@ export default function App() {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isBuyingFreeze, setIsBuyingFreeze] = useState(false);
   const [xpToast, setXpToast] = useState<string | null>(null);
+  const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>([]);
+  const [loadingCommunity, setLoadingCommunity] = useState(true);
+  const [radioTracks, setRadioTracks] = useState<RadioBroadcastTrack[]>([]);
+  const [activeArtistId, setActiveArtistId] = useState<string | null>(null);
+  const [isComposerOpen, setIsComposerOpen] = useState(false);
+  const [discoverCategory, setDiscoverCategory] = useState<CommunityCategoryFilter>('all');
   const xpToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showXpToast = (message: string) => {
@@ -223,7 +255,114 @@ export default function App() {
         }
       })
       .catch(() => {});
+
+    fetch('/api/radio/tracks')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { tracks?: RadioBroadcastTrack[] } | null) => {
+        if (Array.isArray(data?.tracks)) {
+          setRadioTracks(data.tracks);
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const refreshCommunityPosts = useCallback(async (token?: string | null) => {
+    setLoadingCommunity(true);
+    try {
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch('/api/community/posts?tab=all&category=all&limit=24', { headers });
+      if (res.ok) {
+        const data = (await res.json()) as { posts?: CommunityPost[] };
+        if (Array.isArray(data.posts)) {
+          setCommunityPosts(data.posts);
+        }
+      }
+    } catch {
+      // Non-fatal network error
+    } finally {
+      setLoadingCommunity(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshCommunityPosts(authToken);
+  }, [authToken, refreshCommunityPosts]);
+
+  const handleGlobalLikePost = async (post: CommunityPost) => {
+    if (!authToken) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/community/posts/${encodeURIComponent(post.id)}/like`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      const data = (await res.json()) as { liked?: boolean; likesCount?: number };
+      if (res.ok && typeof data.liked === 'boolean') {
+        setCommunityPosts((prev) =>
+          prev.map((p) =>
+            p.id === post.id
+              ? {
+                  ...p,
+                  likedByMe: data.liked!,
+                  likesCount: typeof data.likesCount === 'number' ? data.likesCount : p.likesCount,
+                }
+              : p
+          )
+        );
+      }
+    } catch {
+      // Ignore transient error
+    }
+  };
+
+  const handleGlobalFollowAuthor = async (authorId: string) => {
+    if (!authToken) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/community/users/${encodeURIComponent(authorId)}/follow`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      const data = (await res.json()) as { following?: boolean };
+      if (res.ok && typeof data.following === 'boolean') {
+        setCommunityPosts((prev) =>
+          prev.map((p) =>
+            p.userId === authorId ? { ...p, followedByMe: data.following! } : p
+          )
+        );
+      }
+    } catch {
+      // Ignore transient error
+    }
+  };
+
+  const handleSharePost = async (post: CommunityPost) => {
+    const shareUrl = `${window.location.origin}/?community=1`;
+    const shareText = `اجرای «${post.title}» از ${post.author.displayName} را در نوا بشنو:`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: post.title, text: shareText, url: shareUrl });
+        return;
+      }
+      await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+      showXpToast('لینک اجرا در کلیپ‌بورد کپی شد.');
+    } catch {
+      // User dismissed share sheet
+    }
+  };
+
+  const handleOpenPublish = () => {
+    if (!authToken) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    setIsComposerOpen(true);
+  };
 
   const weeklyPracticeItems: PracticeText[] = weeklyContent
     ? weeklyContent.sectionItems.map(toPracticeText)
@@ -562,284 +701,155 @@ export default function App() {
 
   const navigateToStudio = (tab: StudioTab) => {
     setActiveTab(tab);
-    document.getElementById('studio-workspace')?.scrollIntoView({ behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const showDiscoverySidebar = activeTab === 'home' || activeTab === 'discover' || activeTab === 'community';
+
   return (
-    <div id="app-root" className="relative min-h-screen bg-transparent text-[#FAF3EA] font-sans antialiased text-right selection:bg-[#B84A69]/35 pb-12">
+    <div
+      id="app-root"
+      className={`relative min-h-screen bg-[#15121B] text-[#F7F3FA] font-sans antialiased text-right selection:bg-[#9B6BE0]/35 ${
+        currentTrack ? 'pb-36 md:pb-24' : 'pb-20 lg:pb-10'
+      }`}
+    >
       <PoeticAtmosphere />
 
-      {/* CLEAN 3-ZONE TOP BAR */}
-      <header className="border-b border-[#F3E6DA]/12 bg-[#160F1C]/82 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand Wordmark */}
-          <a
-            href="#app-root"
-            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-[#FAF3EA] hover:opacity-90 transition-opacity"
-          >
-            <NavaLogo size="sm" />
-            <span className="font-poem text-2xl font-bold tracking-normal">نوا</span>
-          </a>
+      <AppHeader
+        activeTab={activeTab}
+        currentUser={currentUser}
+        streak={streakState}
+        siteConfig={siteConfig}
+        communityPosts={communityPosts}
+        radioTracks={radioTracks}
+        practiceTexts={PRACTICE_TEXTS}
+        onNavigate={navigateToStudio}
+        onPublish={handleOpenPublish}
+        onOpenAuth={() => setIsAuthModalOpen(true)}
+        onSelectCoach={(coachId) => {
+          setPreferredCoachId(coachId);
+          navigateToStudio('coach');
+        }}
+        onSelectPracticeText={(txt) => {
+          setSelectedText(txt);
+          navigateToStudio('practice');
+        }}
+        onPlayTrack={(track) => playTrack(track)}
+      />
 
-          {/* Zone 2: Concise Navigation Links */}
-          <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-[#D8CAD6]">
-            <button
-              type="button"
-              onClick={() => navigateToStudio('practice')}
-              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'practice' ? 'text-white' : ''
-              }`}
-            >
-              ضبط و سنجش
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateToStudio('instrument')}
-              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'instrument' ? 'text-white' : ''
-              }`}
-            >
-              ساز و موسیقی
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateToStudio('karaoke')}
-              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'karaoke' ? 'text-white' : ''
-              }`}
-            >
-              کارائوکه
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateToStudio('coach')}
-              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'coach' ? 'text-white' : ''
-              }`}
-            >
-              مربی هوشمند
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateToStudio('breath')}
-              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'breath' ? 'text-white' : ''
-              }`}
-            >
-              تنفس و تیونر
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateToStudio('radio')}
-              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'radio' ? 'text-white' : ''
-              }`}
-            >
-              رادیو +۹۰
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateToStudio('community')}
-              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'community' ? 'text-white' : ''
-              }`}
-            >
-              جامعه نوا
-            </button>
-          </nav>
-
-          {/* Zone 3: User Account, In-App PWA Install & Primary Free CTA */}
-          <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton />
-            {currentUser ? (
-              <button
-                type="button"
-                onClick={() => navigateToStudio('profile')}
-                className={`py-1.5 pr-1.5 pl-3.5 rounded-full border text-xs font-bold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeTab === 'profile'
-                    ? 'bg-[#B84A69]/25 border-[#E2859B] text-[#FAF3EA]'
-                    : 'bg-[#221729] border-[#F3E6DA]/15 hover:border-[#E9BE82]/60 text-[#ECE1E8]'
-                }`}
-              >
-                {currentUser.avatarId ? (
-                  <LiteraryAvatar
-                    avatarId={currentUser.avatarId}
-                    displayName={currentUser.displayName}
-                    size="xs"
-                  />
-                ) : (
-                  <span className="w-6 h-6 rounded-full bg-[#160F1C] border border-white/10 flex items-center justify-center shrink-0">
-                    <User className="w-3.5 h-3.5 text-[#E9BE82]" />
-                  </span>
-                )}
-                <span className="max-w-[96px] truncate">{currentUser.displayName}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsAuthModalOpen(true)}
-                className="px-3.5 py-2 rounded-full bg-[#221729]/90 hover:bg-[#33243B] border border-[#F3E6DA]/15 text-xs font-bold text-[#ECE1E8] flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <User className="w-3.5 h-3.5 text-[#E9BE82]" />
-                <span>ورود / ثبت‌نام</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => navigateToStudio('practice')}
-              className="px-4 sm:px-5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-gradient-to-l from-[#B84A69] to-[#9E3B59] hover:from-[#E2859B] hover:to-[#B84A69] text-[#FAF3EA] shadow-sm shadow-[#B84A69]/25"
-            >
-              <Mic className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">شروع ضبط رایگان</span>
-              <span className="sm:hidden">ضبط</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* MAIN LAYOUT WRAPPER */}
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 space-y-7">
-        {activeTab === 'admin' ? (
-          <Suspense fallback={<TabLoadingFallback />}>
-            <AdminDashboard
-              onBackToStudio={() => setActiveTab('practice')}
-              onSiteConfigUpdated={setSiteConfig}
-              onWeeklyContentPublished={setWeeklyContent}
-            />
-          </Suspense>
-        ) : (
-          <>
-            {siteConfig.announcementEnabled && siteConfig.announcementText && (
-              <div className="bg-[#221729]/90 border border-[#E9BE82]/35 rounded-2xl px-4 py-3 flex items-center gap-2.5 text-xs text-[#ECE1E8]">
-                <Megaphone className="w-4 h-4 text-[#E9BE82] shrink-0" />
-                <span className="leading-relaxed">{siteConfig.announcementText}</span>
-              </div>
-            )}
-
-            {/* POETIC TWILIGHT HERO & QUICK ENTRY ROOMS */}
-            <BrandShowcase
-              onStartPractice={() => navigateToStudio('practice')}
-              onNavigateTab={navigateToStudio}
-              stats={userStats}
-            />
-
-            {/* INTERACTIVE POETIC COUPLET RIBBON */}
-            <PoeticVerseRibbon
-              onPracticeVerse={(verseText) => {
-                setSelectedText(verseText);
-                navigateToStudio('practice');
-              }}
-            />
-
-            <StreakBar
-              streak={streakState}
-              isAuthenticated={isAuthenticated}
-              onOpenProfileOrAuth={() => {
-                if (isAuthenticated) {
-                  navigateToStudio('profile');
-                } else {
-                  setIsAuthModalOpen(true);
-                }
-              }}
-              onOpenShare={() => setIsShareModalOpen(true)}
-              onBuyFreeze={handleBuyStreakFreeze}
-              isBuyingFreeze={isBuyingFreeze}
-            />
-
-            {/* Quiet inviting shortcuts to viral poetic & fun features */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setFunMode('hafez');
-                  navigateToStudio('fun');
-                }}
-                className="group bg-[#221729]/80 hover:bg-[#2E1E36] border border-[#F3E6DA]/10 hover:border-[#E9BE82]/45 rounded-2xl px-4 py-3.5 text-right flex items-center gap-3 transition cursor-pointer"
-              >
-                <BookOpen className="w-5 h-5 text-[#E9BE82] shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-[#FAF3EA]">فال حافظ صوتی</div>
-                  <div className="text-[11px] text-[#B9A7B8] truncate">نیت کن، غزل بخوان و کارت استوری بگیر</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setFunMode('art');
-                  navigateToStudio('fun');
-                }}
-                className="group bg-[#221729]/80 hover:bg-[#2E1E36] border border-[#F3E6DA]/10 hover:border-[#E2859B]/45 rounded-2xl px-4 py-3.5 text-right flex items-center gap-3 transition cursor-pointer"
-              >
-                <Palette className="w-5 h-5 text-[#F0B6C2] shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-[#FAF3EA]">تابلوی صدای من</div>
-                  <div className="text-[11px] text-[#B9A7B8] truncate">ساخت پوستر هنری از موج واقعی صدای تو</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setFunMode('vibe');
-                  navigateToStudio('fun');
-                }}
-                className="group bg-[#221729]/80 hover:bg-[#2E1E36] border border-[#F3E6DA]/10 hover:border-[#E9BE82]/45 rounded-2xl px-4 py-3.5 text-right flex items-center gap-3 transition cursor-pointer"
-              >
-                <Sparkles className="w-5 h-5 text-[#E9BE82] shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-[#FAF3EA]">حال‌وهوای صدای من</div>
-                  <div className="text-[11px] text-[#B9A7B8] truncate">تست شاد ۱۰ ثانیه‌ای با کارت شخصیت صوتی</div>
-                </div>
-              </button>
-            </div>
-
-            {/* RESPONSIVE TAB WORKSPACE SELECTOR */}
-            <div id="studio-workspace" className="scroll-mt-20 flex items-center justify-start md:justify-center border-b border-[#F3E6DA]/12 pb-4 overflow-x-auto scrollbar-thin">
-          <div className="bg-[#221729]/90 backdrop-blur-sm border border-[#F3E6DA]/14 p-1.5 rounded-full flex items-center gap-1 text-xs font-semibold shrink-0">
-            {(
-              [
-                { id: 'practice', label: 'ضبط و سنجش', icon: <BookOpen className="w-4 h-4" /> },
-                { id: 'fun', label: 'فال و هنر صدا', icon: <Sparkles className="w-4 h-4 text-[#E9BE82]" /> },
-                { id: 'instrument', label: 'ساز و موسیقی', icon: <SlidersHorizontal className="w-4 h-4 text-sky-300" /> },
-                { id: 'karaoke', label: 'استودیوی کارائوکه', icon: <Music2 className="w-4 h-4 text-[#F0B6C2]" /> },
-                { id: 'coach', label: 'مربی هوشمند', icon: <MessageSquare className="w-4 h-4" /> },
-                { id: 'breath', label: 'تنفس و تیونر آواز', icon: <Wind className="w-4 h-4 text-emerald-300" /> },
-                { id: 'radio', label: 'رادیو نوا (+۹۰)', icon: <Radio className="w-4 h-4 text-rose-300" /> },
-                { id: 'community', label: 'جامعه نوا', icon: <Users className="w-4 h-4 text-[#E9BE82]" /> },
-                { id: 'challenge', label: 'چالش هفتگی', icon: <Trophy className="w-4 h-4 text-[#E9BE82]" /> },
-              ] as const
-            ).map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`relative px-4 py-2 rounded-full transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                    isActive ? 'text-white' : 'text-[#D8CAD6] hover:text-white'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="studioActiveTab"
-                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-gradient-to-l from-[#B84A69] to-[#9E3B59]"
-                    />
-                  )}
-                  <span className="relative z-10 flex items-center gap-1.5">
-                    {tab.icon}
-                    <span>{tab.label}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+      {/* 4-ZONE RESPONSIVE LAYOUT */}
+      <div className="relative z-10 max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-5 flex items-start gap-5">
+        {/* Right Navigation Sidebar (Desktop) */}
+        <div className="hidden lg:block w-[228px] shrink-0">
+          <NavigationSidebar
+            activeTab={activeTab}
+            onNavigate={navigateToStudio}
+            onOpenShare={() => setIsShareModalOpen(true)}
+          />
         </div>
 
-        {/* WORKSPACE AREA */}
-        <AnimatePresence mode="wait">
-          {activeTab === 'practice' ? (
+        {/* Center Main Content */}
+        <main className="flex-1 min-w-0 space-y-6">
+          {activeTab === 'admin' ? (
+            <Suspense fallback={<TabLoadingFallback />}>
+              <AdminDashboard
+                onBackToStudio={() => navigateToStudio('home')}
+                onSiteConfigUpdated={setSiteConfig}
+                onWeeklyContentPublished={setWeeklyContent}
+              />
+            </Suspense>
+          ) : (
+            <>
+              {siteConfig.announcementEnabled && siteConfig.announcementText && (
+                <div className="bg-[#211B29] border border-[#9B6BE0]/35 rounded-2xl px-4 py-3 flex items-center gap-2.5 text-xs text-[#F7F3FA]">
+                  <Megaphone className="w-4 h-4 text-[#F0A7C8] shrink-0" />
+                  <span className="leading-relaxed">{siteConfig.announcementText}</span>
+                </div>
+              )}
+
+              {/* WORKSPACE AREA */}
+              <div id="studio-workspace" className="scroll-mt-20">
+                <AnimatePresence mode="wait">
+                  {activeTab === 'home' ? (
+                    <motion.div
+                      key="home-tab"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      transition={{ duration: 0.2 }}
+                      className="space-y-6"
+                    >
+                      <SocialHomeView
+                        communityPosts={communityPosts}
+                        loadingPosts={loadingCommunity}
+                        radioTracks={radioTracks}
+                        featuredChallenge={featuredWeeklyChallenge}
+                        weeklyTip={weeklyContent?.weeklyTip || ''}
+                        currentUserId={currentUser?.id}
+                        onStartStudio={() => navigateToStudio('practice')}
+                        onPublish={handleOpenPublish}
+                        onOpenDiscover={() => navigateToStudio('discover')}
+                        onOpenCommunity={() => navigateToStudio('community')}
+                        onOpenRadio={() => navigateToStudio('radio')}
+                        onOpenChallenge={() => navigateToStudio('challenge')}
+                        onOpenFun={(mode) => {
+                          setFunMode(mode);
+                          navigateToStudio('fun');
+                        }}
+                        onSelectCoach={(coachId) => {
+                          setPreferredCoachId(coachId);
+                          navigateToStudio('coach');
+                        }}
+                        onLikePost={handleGlobalLikePost}
+                        onFollowAuthor={handleGlobalFollowAuthor}
+                        onOpenArtist={setActiveArtistId}
+                        onSharePost={handleSharePost}
+                      />
+
+                      <PoeticVerseRibbon
+                        onPracticeVerse={(verseText) => {
+                          setSelectedText(verseText);
+                          navigateToStudio('practice');
+                        }}
+                      />
+
+                      <StreakBar
+                        streak={streakState}
+                        isAuthenticated={isAuthenticated}
+                        onOpenProfileOrAuth={() => {
+                          if (isAuthenticated) {
+                            navigateToStudio('profile');
+                          } else {
+                            setIsAuthModalOpen(true);
+                          }
+                        }}
+                        onOpenShare={() => setIsShareModalOpen(true)}
+                        onBuyFreeze={handleBuyStreakFreeze}
+                        isBuyingFreeze={isBuyingFreeze}
+                      />
+                    </motion.div>
+                  ) : activeTab === 'discover' ? (
+                    <motion.div
+                      key={`discover-tab-${discoverCategory}`}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <DiscoverView
+                        communityPosts={communityPosts}
+                        radioTracks={radioTracks}
+                        initialCategory={discoverCategory}
+                        currentUserId={currentUser?.id}
+                        onLikePost={handleGlobalLikePost}
+                        onFollowAuthor={handleGlobalFollowAuthor}
+                        onOpenArtist={setActiveArtistId}
+                        onOpenCommunity={() => navigateToStudio('community')}
+                        onSharePost={handleSharePost}
+                        onPublish={handleOpenPublish}
+                      />
+                    </motion.div>
+                  ) : activeTab === 'practice' ? (
             <motion.div
               key="practice-tab"
               initial={{ opacity: 0, y: 15 }}
@@ -1127,13 +1137,14 @@ export default function App() {
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}
-              transition={{ duration: 0.25 }}
+              transition={{ duration: 0.2 }}
             >
               <Suspense fallback={<TabLoadingFallback />}>
                 <CommunityHub
                   currentUser={currentUser}
                   authToken={authToken}
                   onRequireAuth={() => setIsAuthModalOpen(true)}
+                  onPostsChanged={setCommunityPosts}
                 />
               </Suspense>
             </motion.div>
@@ -1143,36 +1154,58 @@ export default function App() {
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}
-              transition={{ duration: 0.25 }}
+              transition={{ duration: 0.2 }}
             >
               <Suspense fallback={<TabLoadingFallback />}>
                 <VocalTherapyGym onBreathComplete={() => recordStreakActivity('breath')} />
               </Suspense>
             </motion.div>
-          ) : activeTab === 'profile' && currentUser && authToken ? (
+          ) : activeTab === 'profile' ? (
             <motion.div
               key="profile-tab"
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}
-              transition={{ duration: 0.25 }}
+              transition={{ duration: 0.2 }}
             >
               <Suspense fallback={<TabLoadingFallback />}>
-                <UserProfilePanel
-                  user={currentUser}
-                  token={authToken}
-                  history={analysisHistory}
-                  radioTracks={userRadioTracks}
-                  streak={streakState}
-                  onBuyFreeze={handleBuyStreakFreeze}
-                  isBuyingFreeze={isBuyingFreeze}
-                  onOpenShare={() => setIsShareModalOpen(true)}
-                  onProfileUpdated={setCurrentUser}
-                  onRefreshAccount={handleRefreshAccount}
-                  onClearHistory={handleClearHistory}
-                  onLogout={handleLogoutUser}
-                  onOpenRadio={() => navigateToStudio('radio')}
-                />
+                {currentUser && authToken ? (
+                  <UserProfilePanel
+                    user={currentUser}
+                    token={authToken}
+                    history={analysisHistory}
+                    radioTracks={userRadioTracks}
+                    streak={streakState}
+                    onBuyFreeze={handleBuyStreakFreeze}
+                    isBuyingFreeze={isBuyingFreeze}
+                    onOpenShare={() => setIsShareModalOpen(true)}
+                    onProfileUpdated={setCurrentUser}
+                    onRefreshAccount={handleRefreshAccount}
+                    onClearHistory={handleClearHistory}
+                    onLogout={handleLogoutUser}
+                    onOpenRadio={() => navigateToStudio('radio')}
+                  />
+                ) : (
+                  <div className="space-y-6">
+                    <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-right">
+                      <div className="space-y-1.5">
+                        <h2 className="text-xl font-black text-[#F7F3FA]">کتابخانه شخصی و پروفایل هنری</h2>
+                        <p className="text-xs text-[#AAA0B4] leading-relaxed max-w-xl">
+                          برای همگام‌سازی تمرین‌ها، انتشار اجرا، انتخاب آواتار مشاهیر و داشتن صفحه هنری عمومی، وارد حساب نوا شوید.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsAuthModalOpen(true)}
+                        className="px-5 py-2.5 rounded-full bg-[#9B6BE0] hover:bg-[#B184EE] text-[#15121B] text-xs font-extrabold flex items-center gap-2 shrink-0 cursor-pointer"
+                      >
+                        <User className="w-4 h-4" />
+                        <span>ورود / ثبت‌نام</span>
+                      </button>
+                    </div>
+                    <ProgressReport history={analysisHistory} onClearHistory={handleClearHistory} />
+                  </div>
+                )}
               </Suspense>
             </motion.div>
           ) : (
@@ -1181,23 +1214,48 @@ export default function App() {
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}
-              transition={{ duration: 0.25 }}
+              transition={{ duration: 0.2 }}
             >
               <Suspense fallback={<TabLoadingFallback />}>
                 <RadioStation />
               </Suspense>
             </motion.div>
           )}
-        </AnimatePresence>
+                </AnimatePresence>
+              </div>
 
-        {/* PRIMARY HORIZONTAL AD BANNER SLOT */}
-        <AdBannerSlot slotId="nava-ad-slot-leaderboard" variant="leaderboard" siteConfig={siteConfig} />
+              {/* PRIMARY HORIZONTAL AD BANNER SLOT */}
+              <AdBannerSlot slotId="nava-ad-slot-leaderboard" variant="leaderboard" siteConfig={siteConfig} />
 
-        {/* NON-INTRUSIVE AD / SPONSOR & SHARE GROWTH SECTION */}
-        <SponsorSpace siteConfig={siteConfig} onOpenShare={() => setIsShareModalOpen(true)} />
-          </>
+              {/* NON-INTRUSIVE AD / SPONSOR & SHARE GROWTH SECTION */}
+              <SponsorSpace siteConfig={siteConfig} onOpenShare={() => setIsShareModalOpen(true)} />
+            </>
+          )}
+        </main>
+
+        {/* Left Discovery Sidebar (Desktop xl on social views) */}
+        {showDiscoverySidebar && (
+          <div className="hidden xl:block w-[290px] shrink-0">
+            <DiscoverySidebar
+              featuredChallenge={featuredWeeklyChallenge}
+              weeklyTip={weeklyContent?.weeklyTip || ''}
+              communityPosts={communityPosts}
+              radioTracks={radioTracks}
+              currentTrackId={currentTrack?.id}
+              isPlaying={isPlaying}
+              onStartChallenge={() => navigateToStudio('challenge')}
+              onSelectCategory={(cat) => {
+                setDiscoverCategory(cat);
+                navigateToStudio('discover');
+              }}
+              onOpenArtist={setActiveArtistId}
+              onOpenCommunity={() => navigateToStudio('community')}
+              onOpenRadio={() => navigateToStudio('radio')}
+              onPlayTrack={(track, q) => playTrack(track, q)}
+            />
+          </div>
         )}
-      </main>
+      </div>
 
       {/* QUIET POETIC FOOTER */}
       <footer className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 border-t border-[#F3E6DA]/12 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#B9A7B8]">
@@ -1299,13 +1357,49 @@ export default function App() {
             transition={{ duration: 0.18 }}
             role="status"
             aria-live="polite"
-            className="fixed bottom-5 left-5 z-50 bg-[#221729]/95 backdrop-blur-md border border-[#E9BE82]/45 text-[#FAF3EA] text-xs font-bold px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2 max-w-xs"
+            className="fixed bottom-24 left-4 md:left-5 z-50 bg-[#211B29]/95 backdrop-blur-md border border-[#9B6BE0]/50 text-[#F7F3FA] text-xs font-bold px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2 max-w-xs"
           >
-            <Flame className="w-4 h-4 text-[#E9BE82] shrink-0" />
+            <Flame className="w-4 h-4 text-[#F0A7C8] shrink-0" />
             <span className="leading-relaxed">{xpToast}</span>
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Shell-level Artist Profile & Composer Modals */}
+      <PublicArtistProfile
+        artistId={activeArtistId}
+        authToken={authToken}
+        currentUserId={currentUser?.id}
+        onClose={() => setActiveArtistId(null)}
+        onRequireAuth={() => setIsAuthModalOpen(true)}
+        onFollowChanged={(artistId, following) => {
+          setCommunityPosts((prev) =>
+            prev.map((p) =>
+              p.userId === artistId ? { ...p, followedByMe: following } : p
+            )
+          );
+        }}
+      />
+
+      {authToken && (
+        <CommunityComposerModal
+          isOpen={isComposerOpen}
+          authToken={authToken}
+          onClose={() => setIsComposerOpen(false)}
+          onPublished={(newPost) => {
+            setCommunityPosts((prev) => [newPost, ...prev]);
+            showXpToast('اجرای شما با موفقیت در جامعه نوا منتشر شد.');
+            setActiveTab('community');
+          }}
+        />
+      )}
+
+      <GlobalAudioPlayer />
+      <MobileBottomNav
+        activeTab={activeTab}
+        onNavigate={navigateToStudio}
+        onPublish={handleOpenPublish}
+      />
       <PWAUpdateBanner />
       <OfflineIndicator />
     </div>

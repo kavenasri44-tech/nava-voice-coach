@@ -15,6 +15,8 @@ import {
   X,
   CheckCircle2,
   Sparkles,
+  Play,
+  Pause,
 } from 'lucide-react';
 import {
   COMMUNITY_CATEGORY_LABELS,
@@ -32,11 +34,14 @@ import { UserProfile } from '../types';
 import LiteraryAvatar from './LiteraryAvatar';
 import CommunityComposerModal from './CommunityComposerModal';
 import PublicArtistProfile from './PublicArtistProfile';
+import { PlayableTrack, useAudioPlayer, buildDeterministicWaveform } from '../context/AudioPlayerContext';
 
 interface CommunityHubProps {
   currentUser: UserProfile | null;
   authToken: string | null;
   onRequireAuth: () => void;
+  onPostsChanged?: (posts: CommunityPost[]) => void;
+  composerSignal?: number;
 }
 
 const FEED_TABS: readonly { id: CommunityFeedTab; label: string }[] = [
@@ -49,7 +54,10 @@ export default function CommunityHub({
   currentUser,
   authToken,
   onRequireAuth,
+  onPostsChanged,
+  composerSignal,
 }: CommunityHubProps) {
+  const { currentTrack, isPlaying, currentTime, duration, playTrack, seek } = useAudioPlayer();
   const [tab, setTab] = useState<CommunityFeedTab>('all');
   const [category, setCategory] = useState<CommunityCategoryFilter>('all');
   const [posts, setPosts] = useState<CommunityPost[]>([]);
@@ -82,17 +90,25 @@ export default function CommunityHub({
       const res = await fetch(`/api/community/posts?${query.toString()}`, { headers });
       const data = (await res.json()) as { posts?: CommunityPost[]; error?: string };
       if (!res.ok) throw new Error(data.error || 'خطا در دریافت اجراها.');
-      setPosts(data.posts || []);
+      const loaded = data.posts || [];
+      setPosts(loaded);
+      onPostsChanged?.(loaded);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'خطا در بارگذاری فید جامعه نوا.');
     } finally {
       setLoading(false);
     }
-  }, [tab, category, authToken]);
+  }, [tab, category, authToken, onPostsChanged]);
 
   useEffect(() => {
     loadPosts();
   }, [loadPosts]);
+
+  useEffect(() => {
+    if (composerSignal && composerSignal > 0 && authToken) {
+      setIsComposerOpen(true);
+    }
+  }, [composerSignal, authToken]);
 
   const showToast = (msg: string) => {
     setNotice(msg);
@@ -287,16 +303,16 @@ export default function CommunityHub({
   return (
     <section className="space-y-5 text-right" aria-label="جامعه نوا">
       {/* Header Banner */}
-      <div className="bg-[#221729] border border-white/10 rounded-3xl p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#E9BE82]">
-            <Sparkles className="w-3.5 h-3.5" />
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#F0A7C8]">
+            <Sparkles className="w-3.5 h-3.5 text-[#D66BA6]" />
             <span>جامعه هنرمندان نوا</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-white">
+          <h2 className="text-xl sm:text-2xl font-extrabold text-[#F7F3FA]">
             فید اجراهای صوتی و ویدئویی کاربران
           </h2>
-          <p className="text-xs text-[#C9B9C8] leading-relaxed max-w-xl">
+          <p className="text-xs text-[#AAA0B4] leading-relaxed max-w-xl">
             اجرای آواز، دکلمه، گویندگی یا ساز خود را منتشر کنید، هنرمندان هم‌سلیقه را دنبال کنید و با نقد و نظر سازنده در کنار هم رشد کنید.
           </p>
         </div>
@@ -310,16 +326,16 @@ export default function CommunityHub({
             }
             setIsComposerOpen(true);
           }}
-          className="px-5 py-3 rounded-full bg-gradient-to-l from-[#B84A69] to-[#9E3B59] hover:from-[#E2859B] hover:to-[#B84A69] text-white text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-md shadow-[#B84A69]/25"
+          className="px-5 py-3 rounded-full bg-[#9B6BE0] hover:bg-[#B184EE] text-[#15121B] text-xs font-extrabold flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-4 h-4 stroke-[2.5]" />
           <span>انتشار اجرای جدید</span>
         </button>
       </div>
 
       {/* Feed Tabs & Category Filter */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 bg-[#221729] border border-white/10 p-1 rounded-full self-start">
+        <div className="flex items-center gap-1.5 bg-[#211B29] border border-[#382D42] p-1 rounded-full self-start">
           {FEED_TABS.map((t) => {
             const active = tab === t.id;
             return (
@@ -334,7 +350,7 @@ export default function CommunityHub({
                   setTab(t.id);
                 }}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-                  active ? 'bg-[#B84A69] text-white' : 'text-slate-300 hover:text-white'
+                  active ? 'bg-[#9B6BE0] text-[#15121B]' : 'text-[#AAA0B4] hover:text-[#F7F3FA]'
                 }`}
               >
                 {t.label}
@@ -503,7 +519,7 @@ export default function CommunityHub({
                   </div>
 
                   {/* Media Player */}
-                  <div className="bg-[#160F1C] border border-white/10 rounded-xl p-2">
+                  <div className="bg-[#15121B] border border-[#382D42] rounded-xl p-2.5">
                     {post.mediaType === 'video' ? (
                       <video
                         src={post.mediaUrl}
@@ -512,14 +528,92 @@ export default function CommunityHub({
                         playsInline
                         className="w-full max-h-[300px] rounded-lg bg-black"
                       />
-                    ) : (
-                      <audio
-                        src={post.mediaUrl}
-                        controls
-                        preload="metadata"
-                        className="w-full"
-                      />
-                    )}
+                    ) : (() => {
+                      const trackId = `community-${post.id}`;
+                      const isCurrent = currentTrack?.id === trackId;
+                      const isThisPlaying = isCurrent && isPlaying;
+                      const progress = isCurrent && duration > 0 ? Math.min(1, currentTime / duration) : 0;
+                      const bars = buildDeterministicWaveform(trackId, 32);
+                      const queue: PlayableTrack[] = posts
+                        .filter((p) => p.mediaType === 'audio')
+                        .map((p) => ({
+                          id: `community-${p.id}`,
+                          title: p.title,
+                          artist: p.author.displayName,
+                          categoryLabel: COMMUNITY_CATEGORY_LABELS[p.category],
+                          audioUrl: p.mediaUrl,
+                          avatarId: p.author.avatarId,
+                          durationHint: p.durationSeconds,
+                          source: 'community',
+                          artistUserId: p.userId,
+                        }));
+                      const playable: PlayableTrack = {
+                        id: trackId,
+                        title: post.title,
+                        artist: post.author.displayName,
+                        categoryLabel: COMMUNITY_CATEGORY_LABELS[post.category],
+                        audioUrl: post.mediaUrl,
+                        avatarId: post.author.avatarId,
+                        durationHint: post.durationSeconds,
+                        source: 'community',
+                        artistUserId: post.userId,
+                      };
+                      return (
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => playTrack(playable, queue)}
+                            aria-label={isThisPlaying ? 'توقف پخش' : 'پخش اجرا'}
+                            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
+                              isThisPlaying
+                                ? 'bg-[#D66BA6] text-[#15121B]'
+                                : 'bg-[#9B6BE0] hover:bg-[#B184EE] text-[#15121B]'
+                            }`}
+                          >
+                            {isThisPlaying ? (
+                              <Pause className="w-4 h-4 fill-current" />
+                            ) : (
+                              <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+                            )}
+                          </button>
+                          <div
+                            dir="ltr"
+                            onClick={(e) => {
+                              if (!isCurrent) {
+                                playTrack(playable, queue);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              if (rect.width > 0 && duration > 0) {
+                                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                seek(ratio * duration);
+                              }
+                            }}
+                            className="flex-1 flex items-center gap-[3px] h-9 cursor-pointer min-w-0"
+                          >
+                            {bars.map((amp, i) => {
+                              const passed = i / Math.max(1, bars.length - 1) <= progress;
+                              return (
+                                <span
+                                  key={i}
+                                  className={`flex-1 rounded-full transition-colors ${
+                                    passed
+                                      ? 'bg-[#9B6BE0]'
+                                      : isThisPlaying
+                                        ? 'bg-[#382D42] nava-eq-bar'
+                                        : 'bg-[#382D42]'
+                                  }`}
+                                  style={{
+                                    height: `${Math.round(amp * 100)}%`,
+                                    animationDelay: isThisPlaying ? `${(i % 7) * 90}ms` : undefined,
+                                  }}
+                                />
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 

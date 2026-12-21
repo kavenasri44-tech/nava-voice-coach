@@ -6,33 +6,58 @@
   --font-poem: "Amiri", "Vazirmatn", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Warm Persian Twilight: Velvet Plum, Dusty Rose Blossom & Candlelit Amber */
-  --color-slate-950: #160F1C;
-  --color-slate-900: #221729;
-  --color-slate-800: #33243B;
-  --color-slate-700: #46324F;
-  --color-slate-400: #B9A7B8;
-  --color-slate-300: #D8CAD6;
-  --color-slate-200: #ECE1E8;
-  --color-indigo-600: #B84A69;
-  --color-indigo-500: #CF627F;
-  --color-indigo-400: #F0B6C2;
+  /* NAVA Dark Social Music Platform Tokens */
+  --color-slate-950: #15121B;
+  --color-slate-900: #211B29;
+  --color-slate-800: #292131;
+  --color-slate-700: #382D42;
+  --color-slate-400: #AAA0B4;
+  --color-slate-300: #CEC6D6;
+  --color-slate-200: #EAE4F0;
+  --color-indigo-600: #9B6BE0;
+  --color-indigo-500: #B184EE;
+  --color-indigo-400: #D66BA6;
+
+  /* Explicit NAVA Semantic Variables */
+  --color-nava-bg: #15121B;
+  --color-nava-surface: #211B29;
+  --color-nava-elevated: #292131;
+  --color-nava-purple: #9B6BE0;
+  --color-nava-pink: #D66BA6;
+  --color-nava-highlight: #F0A7C8;
+  --color-nava-text: #F7F3FA;
+  --color-nava-muted: #AAA0B4;
+  --color-nava-border: #382D42;
+}
+
+:root {
+  color-scheme: dark;
+  --nava-bg: #15121B;
+  --nava-surface: #211B29;
+  --nava-elevated: #292131;
+  --nava-purple: #9B6BE0;
+  --nava-pink: #D66BA6;
+  --nava-highlight: #F0A7C8;
+  --nava-text: #F7F3FA;
+  --nava-muted: #AAA0B4;
+  --nava-border: #382D42;
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: #160F1C;
-  color: #FAF3EA;
+  background-color: #15121B;
+  color: #F7F3FA;
+  overflow-x: clip;
 }
 
 body {
-  background-color: #160F1C;
+  background-color: #15121B;
   background-image:
-    radial-gradient(ellipse 75% 50% at 85% -5%, rgba(212, 106, 132, 0.16), transparent 60%),
-    radial-gradient(ellipse 65% 45% at 15% 10%, rgba(233, 190, 130, 0.12), transparent 58%),
-    radial-gradient(ellipse 80% 60% at 50% 100%, rgba(124, 72, 152, 0.18), transparent 65%);
+    radial-gradient(ellipse 70% 42% at 88% -8%, rgba(155, 107, 224, 0.12), transparent 60%),
+    radial-gradient(ellipse 58% 36% at 12% 4%, rgba(214, 107, 166, 0.08), transparent 58%);
   background-attachment: fixed;
-  color: #FAF3EA;
+  color: #F7F3FA;
+  overflow-x: clip;
 }
 
 .font-poem {
@@ -43,15 +68,15 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Soft compositor-only poetic motion */
+/* Soft compositor-only motion */
 @keyframes nava-aura-drift {
   0%, 100% {
     transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.28;
+    opacity: 0.2;
   }
   50% {
-    transform: translate3d(-18px, 14px, 0) scale(1.08);
-    opacity: 0.42;
+    transform: translate3d(-14px, 10px, 0) scale(1.06);
+    opacity: 0.3;
   }
 }
 
@@ -61,10 +86,10 @@ body {
     opacity: 0;
   }
   18% {
-    opacity: var(--mote-opacity, 0.35);
+    opacity: var(--mote-opacity, 0.24);
   }
   82% {
-    opacity: var(--mote-opacity, 0.25);
+    opacity: var(--mote-opacity, 0.18);
   }
   100% {
     transform: translate3d(var(--mote-drift, 24px), -140px, 0) scale(1.05) rotate(28deg);
@@ -77,16 +102,25 @@ body {
     transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translate3d(0, -6px, 0);
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+@keyframes nava-wave-pulse {
+  0%, 100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
   }
 }
 
 .nava-aura {
-  animation: nava-aura-drift 13s ease-in-out infinite;
+  animation: nava-aura-drift 15s ease-in-out infinite;
 }
 
 .nava-aura-slow {
-  animation: nava-aura-drift 18s ease-in-out infinite reverse;
+  animation: nava-aura-drift 20s ease-in-out infinite reverse;
 }
 
 .nava-mote {
@@ -98,16 +132,22 @@ body {
   animation: nava-soft-float 7s ease-in-out infinite;
 }
 
+.nava-eq-bar {
+  transform-origin: bottom center;
+  animation: nava-wave-pulse 0.85s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nava-aura,
   .nava-aura-slow,
   .nava-mote,
-  .nava-float {
+  .nava-float,
+  .nava-eq-bar {
     animation: none !important;
   }
 }
 
-/* Custom scrollbar styled for warm velvet twilight surfaces */
+/* Custom scrollbar styled for NAVA dark music surfaces */
 .scrollbar-thin::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -116,11 +156,46 @@ body {
   background: transparent;
 }
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background: #3F2C48;
+  background: #382D42;
   border-radius: 9999px;
 }
 .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-  background: #D46A84;
+  background: #9B6BE0;
+}
+
+/* Sleek audio range input */
+.nava-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.nava-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: #382D42;
+}
+.nava-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #F0A7C8;
+  border: 2px solid #15121B;
+}
+.nava-range::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: #382D42;
+}
+.nava-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #F0A7C8;
+  border: 2px solid #15121B;
 }
 
 /* Clean executive white-paper layout when printing Progress Report */

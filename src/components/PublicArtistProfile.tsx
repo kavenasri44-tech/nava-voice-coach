@@ -158,19 +158,22 @@ export default function PublicArtistProfile({
               <div className="py-8 text-center text-xs text-rose-300">{error}</div>
             ) : profile ? (
               <>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-4 min-w-0">
-                    <LiteraryAvatar
-                      avatarId={profile.avatarId}
-                      displayName={profile.displayName}
-                      size="xl"
-                    />
-                    <div className="space-y-1 min-w-0">
-                      <h3 className="text-lg font-extrabold text-white truncate">
+                <div className="h-24 -mx-5 sm:-mx-6 -mt-1 bg-gradient-to-l from-[#292131] via-[#9B6BE0]/25 to-[#D66BA6]/20 border-y border-[#382D42]" />
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12">
+                  <div className="flex items-end gap-4 min-w-0">
+                    <div className="ring-4 ring-[#211B29] rounded-full shrink-0">
+                      <LiteraryAvatar
+                        avatarId={profile.avatarId}
+                        displayName={profile.displayName}
+                        size="xl"
+                      />
+                    </div>
+                    <div className="space-y-1 min-w-0 pb-1">
+                      <h3 className="text-lg font-extrabold text-[#F7F3FA] truncate">
                         {profile.displayName}
                       </h3>
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#C9B9C8]">
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#B84A69]/15 border border-[#B84A69]/30 text-[#F0B6C2] font-semibold">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#AAA0B4]">
+                        <span className="text-[#F0A7C8] font-semibold">
                           {specialtyLabel(profile.specialty)}
                         </span>
                         {profile.favoriteInstrument && (
