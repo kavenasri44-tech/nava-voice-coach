@@ -13,6 +13,9 @@ import {
   Loader2,
   Award,
   Share2,
+  Copy,
+  Check,
+  Users,
 } from 'lucide-react';
 import { AnalysisHistoryEntry, RadioBroadcastTrack, UserProfile, UserSpecialty } from '../types';
 import { UserStreakState } from '../../shared/streak';
@@ -73,6 +76,43 @@ export default function UserProfilePanel({
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [referralInfo, setReferralInfo] = useState<{
+    referralCode: string;
+    referralUrl: string;
+    registeredCount: number;
+    activatedCount: number;
+    points: number;
+    tierLabel: string;
+  } | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/growth/my-referral', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.referralCode) {
+          setReferralInfo(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const handleCopyReferral = async () => {
+    if (!referralInfo?.referralUrl) return;
+    try {
+      await navigator.clipboard.writeText(referralInfo.referralUrl);
+      setCopiedRef(true);
+      setTimeout(() => setCopiedRef(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -422,6 +462,72 @@ export default function UserProfilePanel({
         </div>
         </div>
       </div>
+
+      {referralInfo && (
+        <div className="rounded-2xl bg-[#211B29] border border-[#382D42] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-9 h-9 rounded-xl bg-[#9B6BE0]/20 border border-[#9B6BE0]/40 flex items-center justify-center text-[#F0A7C8]">
+                <Users className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-[#F7F3FA]">دعوت دوستان و سفیران نوا</h3>
+                <p className="text-[11px] text-[#AAA0B4]">
+                  لینک اختصاصی خود را با علاقه‌مندان موسیقی به اشتراک بگذارید.
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1 rounded-full bg-[#D66BA6]/15 border border-[#D66BA6]/40 text-[#F0A7C8] text-[11px] font-bold">
+              {referralInfo.tierLabel}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+            <div className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
+              <p className="text-[10px] text-[#AAA0B4]">کد دعوت</p>
+              <p className="text-sm font-extrabold text-[#F0A7C8] mt-1 font-mono" dir="ltr">
+                {referralInfo.referralCode}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
+              <p className="text-[10px] text-[#AAA0B4]">دعوت‌های معتبر</p>
+              <p className="text-sm font-extrabold text-[#F7F3FA] mt-1 tabular-nums">
+                {referralInfo.registeredCount}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
+              <p className="text-[10px] text-[#AAA0B4]">کاربران فعال</p>
+              <p className="text-sm font-extrabold text-emerald-300 mt-1 tabular-nums">
+                {referralInfo.activatedCount}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
+              <p className="text-[10px] text-[#AAA0B4]">امتیاز سفیر</p>
+              <p className="text-sm font-extrabold text-[#9B6BE0] mt-1 tabular-nums">
+                {referralInfo.points}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              readOnly
+              value={referralInfo.referralUrl}
+              dir="ltr"
+              className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#AAA0B4] font-mono outline-none"
+            />
+            <button
+              type="button"
+              onClick={handleCopyReferral}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-xs font-bold transition cursor-pointer shrink-0"
+            >
+              {copiedRef ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedRef ? 'کپی شد' : 'کپی لینک دعوت'}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       <StreakProfileCard
         streak={streak}

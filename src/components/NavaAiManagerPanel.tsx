@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -15,16 +15,29 @@ import {
   ListTodo,
   Loader2,
   MessageSquare,
+  Mic,
+  MicOff,
   Play,
   PlugZap,
   Plus,
   Radio,
   RefreshCw,
+  Search,
   Send,
+  Settings2,
   Share2,
   ShieldCheck,
   Sparkles,
+  Square,
   Trash2,
+  TrendingUp,
+  Target,
+  Users,
+  Megaphone,
+  FileBarChart2,
+  ExternalLink,
+  Volume2,
+  VolumeX,
   XCircle,
 } from 'lucide-react';
 import {
@@ -36,17 +49,48 @@ import {
   AiManagerDashboardResponse,
   AiManagerTask,
   AiTaskStatus,
+  CAMPAIGN_STATUS_LABELS,
   CHANNEL_LABELS,
   COMMAND_EXAMPLES,
+  COST_TYPE_LABELS,
   getAgentSpec,
+  GrowthCampaignStatus,
+  GrowthCostType,
+  GrowthDashboardResponse,
+  GrowthOpportunityCategory,
+  GrowthOpportunityStatus,
+  GrowthSocialChannel,
+  OPPORTUNITY_CATEGORY_LABELS,
+  OPPORTUNITY_STATUS_LABELS,
+  OUTREACH_ROLE_LABELS,
+  OUTREACH_STATUS_LABELS,
+  OutreachConsentStatus,
+  OutreachRole,
+  OutreachStatus,
   POEM_LICENSE_LABELS,
   PoemLicenseStatus,
   TASK_STATUS_LABELS,
+  DEFAULT_VOICE_PREFERENCES,
+  VOICE_COMMAND_EXAMPLES,
+  VOICE_DOMAIN_META,
+  VOICE_PERSONAS,
+  VOICE_STATE_META,
+  VoiceAssistantName,
+  VoiceCommanderCommandResponse,
+  VoiceCommanderState,
+  VoiceDetailLevel,
+  VoiceDomainId,
+  VoiceLanguage,
+  VoicePendingConfirmation,
+  VoicePreferences,
+  VoiceProvidersStatus,
+  VoiceSessionRecord,
 } from '../../shared/aiManager';
 import RadioStudioAdmin from './RadioStudioAdmin';
 
 type ManagerSection =
   | 'dashboard'
+  | 'voice'
   | 'chat'
   | 'agents'
   | 'calendar'
@@ -55,10 +99,38 @@ type ManagerSection =
   | 'social'
   | 'seo'
   | 'lyrics'
+  | 'growth'
   | 'analytics'
   | 'approvals'
   | 'logs'
   | 'integrations';
+
+type GrowthSubView = 'campaigns' | 'opportunities' | 'social' | 'outreach' | 'referrals' | 'reports';
+
+const VOICE_PREFS_STORAGE_KEY = 'nava_voice_commander_prefs_v1';
+
+function loadVoicePrefs(): VoicePreferences {
+  try {
+    const raw = localStorage.getItem(VOICE_PREFS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_VOICE_PREFERENCES };
+    const parsed = JSON.parse(raw) as Partial<VoicePreferences>;
+    return {
+      voiceName: parsed.voiceName || DEFAULT_VOICE_PREFERENCES.voiceName,
+      speechRate: Math.max(0.8, Math.min(1.4, Number(parsed.speechRate) || 1.0)),
+      detailLevel:
+        parsed.detailLevel === 'concise' || parsed.detailLevel === 'detailed'
+          ? parsed.detailLevel
+          : 'balanced',
+      language: parsed.language === 'en-US' ? 'en-US' : 'fa-IR',
+      voiceReplyEnabled: typeof parsed.voiceReplyEnabled === 'boolean' ? parsed.voiceReplyEnabled : true,
+      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : true,
+      sttMode:
+        parsed.sttMode === 'server' || parsed.sttMode === 'browser' ? parsed.sttMode : 'auto',
+    };
+  } catch {
+    return { ...DEFAULT_VOICE_PREFERENCES };
+  }
+}
 
 export default function NavaAiManagerPanel({ adminToken }: { adminToken: string }) {
   const [view, setView] = useState<ManagerSection>('dashboard');
@@ -101,10 +173,137 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
   const [specialConfirmIds, setSpecialConfirmIds] = useState<Record<string, boolean>>({});
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
 
+  // Growth Engine state
+  const [growthSub, setGrowthSub] = useState<GrowthSubView>('opportunities');
+  const [growthData, setGrowthData] = useState<GrowthDashboardResponse | null>(null);
+  const [growthLoading, setGrowthLoading] = useState(false);
+
+  // Campaign form
+  const [cmpName, setCmpName] = useState('');
+  const [cmpChannel, setCmpChannel] = useState('چندکاناله');
+  const [cmpObjective, setCmpObjective] = useState('');
+  const [cmpUtm, setCmpUtm] = useState('');
+  const [cmpBudget, setCmpBudget] = useState('0');
+  const [cmpNotes, setCmpNotes] = useState('');
+  const [cmpSpendInputs, setCmpSpendInputs] = useState<Record<string, string>>({});
+
+  // Opportunity form
+  const [oppTitle, setOppTitle] = useState('');
+  const [oppUrl, setOppUrl] = useState('');
+  const [oppCat, setOppCat] = useState<GrowthOpportunityCategory>('media');
+  const [oppCost, setOppCost] = useState<GrowthCostType>('free');
+  const [oppFit, setOppFit] = useState('8');
+  const [oppAuth, setOppAuth] = useState('7');
+  const [oppReach, setOppReach] = useState('7');
+  const [oppNote, setOppNote] = useState('');
+
+  // Growth social draft form
+  const [gsSourceKind, setGsSourceKind] = useState<'site' | 'radio' | 'podcast' | 'challenge'>('site');
+  const [gsSourceTitle, setGsSourceTitle] = useState('');
+  const [gsChannel, setGsChannel] = useState<GrowthSocialChannel>('instagram');
+  const [gsDate, setGsDate] = useState('');
+
+  // Outreach form
+  const [outName, setOutName] = useState('');
+  const [outRole, setOutRole] = useState<OutreachRole>('instructor');
+  const [outChannel, setOutChannel] = useState('صفحه عمومی رسمی');
+  const [outHandle, setOutHandle] = useState('');
+  const [outNote, setOutNote] = useState('');
+  const [outFollowUp, setOutFollowUp] = useState('');
+
+  // Voice Commander state
+  const [voiceState, setVoiceState] = useState<VoiceCommanderState>('ready');
+  const [voicePrefs, setVoicePrefs] = useState<VoicePreferences>(loadVoicePrefs);
+  const [voiceSessions, setVoiceSessions] = useState<VoiceSessionRecord[]>([]);
+  const [activeVoiceSessionId, setActiveVoiceSessionId] = useState<string | null>(null);
+  const [voicePendingConfs, setVoicePendingConfs] = useState<VoicePendingConfirmation[]>([]);
+  const [voiceProviders, setVoiceProviders] = useState<VoiceProvidersStatus>({
+    geminiStt: false,
+    geminiTts: false,
+    geminiOrchestrator: false,
+    browserFallback: true,
+  });
+  const [voiceSearch, setVoiceSearch] = useState('');
+  const [voiceLiveTranscript, setVoiceLiveTranscript] = useState('');
+  const [voiceManualInput, setVoiceManualInput] = useState('');
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voiceMuted, setVoiceMuted] = useState(false);
+  const [voiceMicActive, setVoiceMicActive] = useState(false);
+  const [showVoiceSettings, setShowVoiceSettings] = useState(false);
+  const [voiceConfirmClearAll, setVoiceConfirmClearAll] = useState(false);
+  const [voiceSpecialAck, setVoiceSpecialAck] = useState<Record<string, boolean>>({});
+  const [continueTaskId, setContinueTaskId] = useState('');
+
+  const waveCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const waveAnimRef = useRef<number | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const recognitionRef = useRef<any>(null);
+  const browserTranscriptRef = useRef('');
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const activeVoiceSessionIdRef = useRef<string | null>(null);
+  const voiceCancelledRef = useRef(false);
+
+  useEffect(() => {
+    activeVoiceSessionIdRef.current = activeVoiceSessionId;
+  }, [activeVoiceSessionId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(VOICE_PREFS_STORAGE_KEY, JSON.stringify(voicePrefs));
+    } catch {
+      // ignore storage errors
+    }
+  }, [voicePrefs]);
+
   const authHeaders = {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${adminToken}`,
   };
+
+  const loadVoiceSessions = useCallback(
+    async (query = '') => {
+      try {
+        const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+        const res = await fetch(`/api/admin/voice-commander/sessions${qs}`, {
+          headers: { Authorization: `Bearer ${adminToken}` },
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const sessions = Array.isArray(json.sessions) ? (json.sessions as VoiceSessionRecord[]) : [];
+        setVoiceSessions(sessions);
+        setVoicePendingConfs(
+          Array.isArray(json.pendingConfirmations) ? (json.pendingConfirmations as VoicePendingConfirmation[]) : []
+        );
+        if (json.providers) setVoiceProviders(json.providers as VoiceProvidersStatus);
+        if (!activeVoiceSessionIdRef.current && sessions.length > 0 && !query.trim()) {
+          setActiveVoiceSessionId(sessions[0].id);
+        }
+      } catch {
+        // non-fatal
+      }
+    },
+    [adminToken]
+  );
+
+  const loadGrowth = useCallback(async () => {
+    setGrowthLoading(true);
+    try {
+      const res = await fetch('/api/admin/growth/dashboard', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'بارگذاری موتور رشد ممکن نشد.');
+      setGrowthData(json as GrowthDashboardResponse);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در دریافت داده‌های رشد.');
+    } finally {
+      setGrowthLoading(false);
+    }
+  }, [adminToken]);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -125,7 +324,9 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
   useEffect(() => {
     loadDashboard();
-  }, [loadDashboard]);
+    loadGrowth();
+    loadVoiceSessions();
+  }, [loadDashboard, loadGrowth, loadVoiceSessions]);
 
   const sendCommand = async (rawCommand?: string) => {
     const message = (rawCommand ?? commandText).trim();
@@ -356,8 +557,728 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
     }
   };
 
+  const handleCreateCampaign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cmpName.trim()) return;
+    setBusyKey('cmp-create');
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/growth/campaigns', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          name: cmpName.trim(),
+          channel: cmpChannel.trim(),
+          objective: cmpObjective.trim(),
+          utmCampaign: cmpUtm.trim(),
+          budgetLimitTomans: Math.max(0, Number(cmpBudget) || 0),
+          notes: cmpNotes.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'ثبت کمپین ناموفق بود.');
+      setCmpName('');
+      setCmpObjective('');
+      setCmpUtm('');
+      setCmpBudget('0');
+      setCmpNotes('');
+      await Promise.all([loadGrowth(), loadDashboard()]);
+      setNotice(
+        Number(cmpBudget) > 0
+          ? 'کمپین ثبت شد و سقف بودجه آن در مرکز تاییدها منتظر بررسی مدیر است.'
+          : 'کمپین رشد با موفقیت ثبت شد.'
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در ثبت کمپین.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleUpdateCampaign = async (id: string, payload: { status?: GrowthCampaignStatus; spentTomans?: number }) => {
+    setBusyKey(`cmp-${id}`);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/growth/campaigns/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: authHeaders,
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'به‌روزرسانی کمپین ناموفق بود.');
+      await loadGrowth();
+      setNotice('وضعیت یا هزینه کمپین به‌روزرسانی شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در تغییر کمپین.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleCreateOpportunity = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!oppTitle.trim() || !oppUrl.trim()) return;
+    setBusyKey('opp-create');
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/growth/opportunities', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          title: oppTitle.trim(),
+          sourceUrl: oppUrl.trim(),
+          category: oppCat,
+          costType: oppCost,
+          audienceFit: Number(oppFit) || 7,
+          authority: Number(oppAuth) || 6,
+          estimatedReach: Number(oppReach) || 6,
+          resultNote: oppNote.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'ثبت فرصت معرفی ناموفق بود.');
+      setOppTitle('');
+      setOppUrl('');
+      setOppNote('');
+      await loadGrowth();
+      setNotice('فرصت جدید بر اساس امتیاز ارتباط و اعتبار رتبه‌بندی و ثبت شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در ثبت فرصت.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleUpdateOpportunity = async (id: string, status: GrowthOpportunityStatus) => {
+    setBusyKey(`opp-${id}`);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/growth/opportunities/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: authHeaders,
+        body: JSON.stringify({ status }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'تغییر وضعیت ناموفق بود.');
+      await loadGrowth();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در تغییر وضعیت فرصت.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleGenerateOppPitch = async (id: string) => {
+    setBusyKey(`opp-pitch-${id}`);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/growth/opportunities/${encodeURIComponent(id)}/pitch`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'تولید متن معرفی ناموفق بود.');
+      await loadGrowth();
+      setNotice('متن معرفی اختصاصی و غیرتبلیغاتی آماده شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در تولید متن معرفی.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleCreateSocialDraft = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!gsSourceTitle.trim()) return;
+    setBusyKey('gs-create');
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/growth/social-drafts', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          sourceKind: gsSourceKind,
+          sourceTitle: gsSourceTitle.trim(),
+          channel: gsChannel,
+          scheduledDate: gsDate || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'تولید پیش‌نویس اجتماعی ناموفق بود.');
+      setGsSourceTitle('');
+      await Promise.all([loadGrowth(), loadDashboard()]);
+      setNotice('محتوای شبکه اجتماعی تولید شد و در صف تایید مدیر قرار گرفت.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در تولید محتوای اجتماعی.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleCreateOutreach = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!outName.trim() || !outHandle.trim()) return;
+    setBusyKey('out-create');
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/growth/outreach', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          name: outName.trim(),
+          role: outRole,
+          publicContactChannel: outChannel.trim(),
+          contactHandleOrUrl: outHandle.trim(),
+          audienceNote: outNote.trim(),
+          followUpDate: outFollowUp || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'ثبت مخاطب همکاری ناموفق بود.');
+      setOutName('');
+      setOutHandle('');
+      setOutNote('');
+      setOutFollowUp('');
+      await loadGrowth();
+      setNotice('مخاطب جدید در مسیر همکاری ثبت شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در ثبت مخاطب.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleUpdateOutreach = async (
+    id: string,
+    payload: { status?: OutreachStatus; consentStatus?: OutreachConsentStatus }
+  ) => {
+    setBusyKey(`out-${id}`);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/growth/outreach/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: authHeaders,
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'به‌روزرسانی وضعیت ناموفق بود.');
+      await loadGrowth();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در تغییر وضعیت همکاری.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleGenerateOutreachPitch = async (id: string) => {
+    setBusyKey(`out-pitch-${id}`);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/growth/outreach/${encodeURIComponent(id)}/pitch`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'تولید پیشنهاد همکاری ناموفق بود.');
+      await loadGrowth();
+      setNotice('پیشنهاد همکاری اختصاصی تولید و آماده بررسی مدیر شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در تولید پیام همکاری.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleGenerateReport = async (period: 'daily' | 'weekly') => {
+    setBusyKey(`rep-${period}`);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/growth/reports/generate', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ period }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'تولید گزارش رشد ناموفق بود.');
+      await loadGrowth();
+      setNotice(period === 'daily' ? 'گزارش واقعی رشد روزانه ثبت شد.' : 'گزارش واقعی رشد هفتگی ثبت شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در تولید گزارش.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  // ================= NAVA VOICE COMMANDER HANDLERS =================
+
+  const stopVoicePlayback = useCallback(() => {
+    if (audioPlayerRef.current) {
+      audioPlayerRef.current.pause();
+      audioPlayerRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, []);
+
+  const stopWaveAnimation = useCallback(() => {
+    if (waveAnimRef.current !== null) {
+      cancelAnimationFrame(waveAnimRef.current);
+      waveAnimRef.current = null;
+    }
+  }, []);
+
+  const cleanupMicResources = useCallback(() => {
+    stopWaveAnimation();
+    try {
+      recognitionRef.current?.stop?.();
+    } catch {
+      // ignore
+    }
+    recognitionRef.current = null;
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    analyserRef.current = null;
+    setVoiceMicActive(false);
+  }, [stopWaveAnimation]);
+
+  useEffect(() => {
+    return () => {
+      cleanupMicResources();
+      stopVoicePlayback();
+    };
+  }, [cleanupMicResources, stopVoicePlayback]);
+
+  // Live reactive waveform canvas
+  useEffect(() => {
+    const canvas = waveCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let phase = 0;
+    const draw = () => {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      let amp = 0.08;
+      if (voiceState === 'listening' && analyserRef.current) {
+        const buf = new Uint8Array(analyserRef.current.frequencyBinCount);
+        analyserRef.current.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i += 1) {
+          const v = (buf[i] - 128) / 128;
+          sum += v * v;
+        }
+        amp = Math.max(0.14, Math.min(1, Math.sqrt(sum / buf.length) * 4.2));
+      } else if (voiceState === 'speaking') {
+        amp = 0.35 + Math.abs(Math.sin(phase * 2.1)) * 0.38;
+      } else if (voiceState === 'analyzing' || voiceState === 'transcribing' || voiceState === 'executing') {
+        amp = 0.24 + Math.abs(Math.sin(phase * 1.4)) * 0.16;
+      }
+
+      const barCount = 42;
+      const gap = w / barCount;
+      const barColor =
+        voiceState === 'listening'
+          ? '#F43F5E'
+          : voiceState === 'speaking'
+          ? '#34D399'
+          : voiceState === 'attention'
+          ? '#F59E0B'
+          : '#9B6BE0';
+
+      for (let i = 0; i < barCount; i += 1) {
+        const centerDist = 1 - Math.abs((i - barCount / 2) / (barCount / 2));
+        const wave = Math.sin(phase * 2.6 + i * 0.42) * 0.5 + 0.5;
+        const barH = Math.max(4, (h * 0.78) * amp * (0.28 + wave * 0.72) * (0.45 + centerDist * 0.55));
+        const x = i * gap + gap * 0.2;
+        const y = (h - barH) / 2;
+        ctx.fillStyle = i % 3 === 0 ? '#F0A7C8' : barColor;
+        ctx.globalAlpha = voiceState === 'ready' ? 0.35 : 0.92;
+        ctx.fillRect(x, y, Math.max(2.5, gap * 0.56), barH);
+      }
+      ctx.globalAlpha = 1;
+      phase += voiceState === 'ready' ? 0.03 : 0.09;
+      waveAnimRef.current = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => stopWaveAnimation();
+  }, [voiceState, view, stopWaveAnimation]);
+
+  const speakReply = useCallback(
+    async (text: string) => {
+      if (!text.trim() || !voicePrefs.voiceReplyEnabled || voiceMuted || !voicePrefs.enabled) {
+        return;
+      }
+      stopVoicePlayback();
+      setVoiceState('speaking');
+      // 1) Prefer server Gemini TTS when available
+      if (voiceProviders.geminiTts) {
+        try {
+          const res = await fetch('/api/admin/voice-commander/synthesize', {
+            method: 'POST',
+            headers: authHeaders,
+            body: JSON.stringify({
+              text: text.slice(0, 1000),
+              voiceName: voicePrefs.voiceName,
+              language: voicePrefs.language,
+            }),
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.audioBase64) {
+              const audio = new Audio(`data:${json.mimeType || 'audio/wav'};base64,${json.audioBase64}`);
+              audio.playbackRate = voicePrefs.speechRate;
+              audioPlayerRef.current = audio;
+              await new Promise<void>((resolve) => {
+                audio.onended = () => resolve();
+                audio.onerror = () => resolve();
+                audio.play().catch(() => resolve());
+              });
+              if (audioPlayerRef.current === audio) {
+                audioPlayerRef.current = null;
+                setVoiceState('completed');
+              }
+              return;
+            }
+          }
+        } catch {
+          // fallback to browser speech synthesis
+        }
+      }
+      // 2) Graceful browser SpeechSynthesis fallback
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        await new Promise<void>((resolve) => {
+          const utter = new SpeechSynthesisUtterance(text.slice(0, 600));
+          utter.lang = voicePrefs.language;
+          utter.rate = voicePrefs.speechRate;
+          utter.onend = () => resolve();
+          utter.onerror = () => resolve();
+          window.speechSynthesis.speak(utter);
+        });
+      }
+      setVoiceState('completed');
+    },
+    [authHeaders, stopVoicePlayback, voiceMuted, voicePrefs, voiceProviders.geminiTts]
+  );
+
+  const dispatchVoiceCommand = useCallback(
+    async (rawText: string) => {
+      const commandText = rawText.trim();
+      if (!commandText) {
+        setVoiceState('ready');
+        return;
+      }
+      setVoiceError(null);
+      setVoiceLiveTranscript(commandText);
+      setVoiceState('analyzing');
+      try {
+        const res = await fetch('/api/admin/voice-commander/command', {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({
+            text: commandText,
+            sessionId: activeVoiceSessionIdRef.current || undefined,
+            language: voicePrefs.language,
+            detailLevel: voicePrefs.detailLevel,
+          }),
+        });
+        const json = (await res.json()) as VoiceCommanderCommandResponse;
+        if (!res.ok) throw new Error(json.error || 'پردازش فرمان صوتی ناموفق بود.');
+
+        setActiveVoiceSessionId(json.session.id);
+        setVoiceManualInput('');
+        setVoiceState(json.pendingConfirmation ? 'attention' : 'executing');
+
+        await Promise.all([loadVoiceSessions(voiceSearch), loadDashboard(), loadGrowth()]);
+
+        if (json.pendingConfirmation) {
+          setVoiceState('attention');
+          await speakReply(json.spokenSummary);
+          setVoiceState('attention');
+        } else {
+          setVoiceState('completed');
+          await speakReply(json.spokenSummary);
+        }
+      } catch (err) {
+        setVoiceError(err instanceof Error ? err.message : 'خطا در ارسال یا اجرای دستور صوتی.');
+        setVoiceState('attention');
+      }
+    },
+    [authHeaders, loadDashboard, loadGrowth, loadVoiceSessions, speakReply, voicePrefs.detailLevel, voicePrefs.language, voiceSearch]
+  );
+
+  const handleStopAndSendVoice = useCallback(() => {
+    setVoiceState('transcribing');
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== 'inactive') {
+      rec.stop();
+    } else {
+      cleanupMicResources();
+      const t = browserTranscriptRef.current.trim();
+      if (t) dispatchVoiceCommand(t);
+      else setVoiceState('ready');
+    }
+  }, [cleanupMicResources, dispatchVoiceCommand]);
+
+  const handleCancelVoiceSessionTurn = useCallback(() => {
+    voiceCancelledRef.current = true;
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== 'inactive') {
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    }
+    cleanupMicResources();
+    stopVoicePlayback();
+    setVoiceLiveTranscript('');
+    setVoiceError(null);
+    setVoiceState('ready');
+  }, [cleanupMicResources, stopVoicePlayback]);
+
+  const handleStartListening = useCallback(async () => {
+    if (!voicePrefs.enabled) {
+      setVoiceError('قابلیت فرمانده صوتی غیرفعال است. از تنظیمات آن را فعال کنید.');
+      setVoiceState('attention');
+      return;
+    }
+    stopVoicePlayback();
+    setVoiceError(null);
+    setVoiceLiveTranscript('');
+    browserTranscriptRef.current = '';
+    recordedChunksRef.current = [];
+    voiceCancelledRef.current = false;
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setVoiceError('مرورگر شما اجازه دسترسی به میکروفون را پشتیبانی نمی‌کند. می‌توانید دستور را در کادر متنی پایین وارد کنید.');
+      setVoiceState('attention');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      setVoiceMicActive(true);
+      setVoiceState('listening');
+
+      // Live amplitude analyser
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        audioCtxRef.current = ctx;
+        analyserRef.current = analyser;
+      }
+
+      // Live browser SpeechRecognition for real-time Persian captioning + fallback
+      const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      if (SpeechRec && voicePrefs.sttMode !== 'server') {
+        try {
+          const recog = new SpeechRec();
+          recog.lang = voicePrefs.language;
+          recog.continuous = true;
+          recog.interimResults = true;
+          recog.onresult = (event: any) => {
+            let finalText = '';
+            let interimText = '';
+            for (let i = 0; i < event.results.length; i += 1) {
+              const seg = event.results[i][0]?.transcript || '';
+              if (event.results[i].isFinal) finalText += seg + ' ';
+              else interimText += seg + ' ';
+            }
+            const combined = (finalText + interimText).trim();
+            if (combined) {
+              browserTranscriptRef.current = combined;
+              setVoiceLiveTranscript(combined);
+            }
+          };
+          recog.onerror = () => {
+            // Silent; MediaRecorder server STT still captures audio
+          };
+          recog.start();
+          recognitionRef.current = recog;
+        } catch {
+          // ignore
+        }
+      }
+
+      // MediaRecorder for server Gemini STT accuracy
+      if (typeof MediaRecorder !== 'undefined') {
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : MediaRecorder.isTypeSupported('audio/webm')
+          ? 'audio/webm'
+          : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : '';
+        const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        mediaRecorderRef.current = recorder;
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) recordedChunksRef.current.push(ev.data);
+        };
+        recorder.onstop = async () => {
+          cleanupMicResources();
+          if (voiceCancelledRef.current) {
+            recordedChunksRef.current = [];
+            return;
+          }
+          const chunks = recordedChunksRef.current;
+          recordedChunksRef.current = [];
+          const fallbackText = browserTranscriptRef.current.trim();
+
+          if (voicePrefs.sttMode !== 'browser' && voiceProviders.geminiStt && chunks.length > 0) {
+            setVoiceState('transcribing');
+            try {
+              const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+              const base64Audio = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                  const res = String(reader.result || '');
+                  const idx = res.indexOf(',');
+                  resolve(idx >= 0 ? res.slice(idx + 1) : res);
+                };
+                reader.onerror = () => reject(new Error('read failed'));
+                reader.readAsDataURL(blob);
+              });
+              const sttRes = await fetch('/api/admin/voice-commander/transcribe', {
+                method: 'POST',
+                headers: authHeaders,
+                body: JSON.stringify({
+                  base64Audio,
+                  mimeType: recorder.mimeType || 'audio/webm',
+                  language: voicePrefs.language,
+                }),
+              });
+              if (sttRes.ok) {
+                const sttJson = await sttRes.json();
+                if (sttJson.transcript) {
+                  await dispatchVoiceCommand(String(sttJson.transcript));
+                  return;
+                }
+              }
+            } catch {
+              // Fall back to live browser transcript below
+            }
+          }
+
+          if (fallbackText) {
+            await dispatchVoiceCommand(fallbackText);
+          } else {
+            setVoiceError('گفتاری تشخیص داده نشد. دوباره تلاش کنید یا فرمان را تایپ کنید.');
+            setVoiceState('attention');
+          }
+        };
+        recorder.start();
+      }
+    } catch (err) {
+      cleanupMicResources();
+      setVoiceError(
+        err instanceof Error && err.name === 'NotAllowedError'
+          ? 'اجازه دسترسی به میکروفون داده نشد. لطفاً در مرورگر اجازه میکروفون را فعال کنید.'
+          : 'خطا در فعال‌سازی میکروفون. می‌توانید از کادر متنی پایین استفاده کنید.'
+      );
+      setVoiceState('attention');
+    }
+  }, [authHeaders, cleanupMicResources, dispatchVoiceCommand, stopVoicePlayback, voicePrefs, voiceProviders.geminiStt]);
+
+  const handleNewVoiceSession = async (taskId?: string) => {
+    setVoiceError(null);
+    try {
+      const res = await fetch('/api/admin/voice-commander/sessions', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          language: voicePrefs.language,
+          continueTaskId: taskId || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'ایجاد جلسه جدید ناموفق بود.');
+      await loadVoiceSessions(voiceSearch);
+      setActiveVoiceSessionId(json.session.id);
+      setContinueTaskId('');
+      setVoiceState('ready');
+    } catch (err) {
+      setVoiceError(err instanceof Error ? err.message : 'خطا در ایجاد جلسه صوتی.');
+    }
+  };
+
+  const handleDeleteVoiceSession = async (id: string) => {
+    try {
+      const res = await fetch(`/api/admin/voice-commander/sessions/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (!res.ok) throw new Error('حذف جلسه ناموفق بود.');
+      if (activeVoiceSessionId === id) setActiveVoiceSessionId(null);
+      await loadVoiceSessions(voiceSearch);
+      setNotice('جلسه صوتی با موفقیت حذف شد.');
+    } catch (err) {
+      setVoiceError(err instanceof Error ? err.message : 'خطا در حذف جلسه.');
+    }
+  };
+
+  const handleClearAllVoiceSessions = async () => {
+    try {
+      const res = await fetch('/api/admin/voice-commander/sessions', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (!res.ok) throw new Error('پاک‌سازی تاریخچه ناموفق بود.');
+      setActiveVoiceSessionId(null);
+      setVoiceConfirmClearAll(false);
+      await loadVoiceSessions('');
+      setNotice('کل تاریخچه مکالمات صوتی پاک‌سازی شد.');
+    } catch (err) {
+      setVoiceError(err instanceof Error ? err.message : 'خطا در پاک‌سازی تاریخچه.');
+    }
+  };
+
+  const handleDecideVoiceConfirmation = async (conf: VoicePendingConfirmation, decision: 'confirm' | 'cancel') => {
+    setBusyKey(`vconf-${conf.id}`);
+    setVoiceError(null);
+    try {
+      const res = await fetch(`/api/admin/voice-commander/confirmations/${encodeURIComponent(conf.id)}/decide`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          decision,
+          specialAck: Boolean(voiceSpecialAck[conf.id]),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'ثبت تصمیم تأیید ناموفق بود.');
+      await Promise.all([loadVoiceSessions(voiceSearch), loadDashboard(), loadGrowth()]);
+      setVoiceState(decision === 'confirm' ? 'completed' : 'ready');
+      setNotice(json.replyText || 'تصمیم شما ثبت شد.');
+      if (json.replyText) speakReply(json.replyText);
+    } catch (err) {
+      setVoiceError(err instanceof Error ? err.message : 'خطا در ثبت تصمیم.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const activeVoiceSession = voiceSessions.find((s) => s.id === activeVoiceSessionId) || voiceSessions[0] || null;
+  const activeVoiceMeta = VOICE_STATE_META[voiceState];
+
   const navTabs: Array<{ id: ManagerSection; label: string; icon: React.ReactNode; badge?: number }> = [
     { id: 'dashboard', label: 'داشبورد فرماندهی', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
+    { id: 'voice', label: 'فرمانده صوتی نوا', icon: <Mic className="w-3.5 h-3.5" />, badge: voicePendingConfs.length },
     { id: 'chat', label: 'گفت‌وگو و دستور', icon: <MessageSquare className="w-3.5 h-3.5" /> },
     { id: 'agents', label: 'تیم ایجنت‌ها', icon: <Bot className="w-3.5 h-3.5" /> },
     { id: 'tasks', label: 'مدیریت وظایف', icon: <ListTodo className="w-3.5 h-3.5" />, badge: data?.analytics.tasksByStatus.queued },
@@ -367,6 +1288,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
     { id: 'social', label: 'شبکه‌های اجتماعی', icon: <Share2 className="w-3.5 h-3.5" /> },
     { id: 'seo', label: 'مرکز سئو', icon: <Globe className="w-3.5 h-3.5" /> },
     { id: 'lyrics', label: 'بانک اشعار', icon: <BookOpen className="w-3.5 h-3.5" />, badge: data?.analytics.proposedPoems },
+    { id: 'growth', label: 'موتور رشد و بازاریابی', icon: <TrendingUp className="w-3.5 h-3.5" />, badge: growthData?.totals.opportunitiesCount },
     { id: 'analytics', label: 'تحلیل عملکرد', icon: <BarChart3 className="w-3.5 h-3.5" /> },
     { id: 'logs', label: 'گزارش فعالیت‌ها', icon: <Activity className="w-3.5 h-3.5" /> },
     { id: 'integrations', label: 'اتصال‌ها و تنظیمات', icon: <PlugZap className="w-3.5 h-3.5" /> },
@@ -459,6 +1381,36 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {/* 1. DASHBOARD */}
       {view === 'dashboard' && data && (
         <div className="space-y-5">
+          {/* Nava Voice Commander Spotlight */}
+          <div className="rounded-2xl border border-[#9B6BE0]/50 bg-gradient-to-l from-[#9B6BE0]/25 via-[#211B29] to-[#D66BA6]/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="w-9 h-9 rounded-xl bg-[#9B6BE0]/25 border border-[#9B6BE0]/50 flex items-center justify-center text-[#F0A7C8]">
+                  <Mic className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#F7F3FA]">فرمانده صوتی نوا</h3>
+                  <p className="text-[11px] text-[#AAA0B4]">
+                    بدون تایپ کردن، با صدای خودتان تمام ایجنت‌ها، رادیو، موتور رشد و گزارش‌های واقعی نوا را هدایت کنید.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setView('voice')}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-xs font-extrabold transition cursor-pointer shrink-0"
+            >
+              <Mic className="w-4 h-4" />
+              <span>باز کردن فرمانده صوتی</span>
+              {voicePendingConfs.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-[#15121B] text-[10px] font-black tabular-nums">
+                  {voicePendingConfs.length}
+                </span>
+              )}
+            </button>
+          </div>
+
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {[
               { label: 'وظایف در صف', value: data.analytics.tasksByStatus.queued },
@@ -1180,6 +2132,1496 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {/* 12.5. NAVA GROWTH ENGINE */}
+      {view === 'growth' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-[#382D42] bg-[#211B29] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#F7F3FA] flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-[#F0A7C8]" />
+                  <span>موتور بازاریابی و رشد خودکار نوا</span>
+                </h3>
+                <p className="text-[11px] text-[#AAA0B4] mt-0.5">
+                  مدیریت یکپارچه کمپین‌ها، کشف فرصت‌های معرفی، همکاری با هنرمندان، ناشر شبکه‌ها، سیستم سفیران و گزارش‌های واقعی.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadGrowth}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] font-bold text-[#F7F3FA] cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${growthLoading ? 'animate-spin' : ''}`} />
+                <span>تازه‌سازی</span>
+              </button>
+            </div>
+
+            {growthData && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div className="p-2.5 rounded-xl bg-[#15121B] border border-[#382D42]">
+                  <p className="text-[10px] text-[#AAA0B4]">بازدید واقعی</p>
+                  <p className="text-base font-extrabold text-[#F7F3FA] tabular-nums">{growthData.totals.visits}</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#15121B] border border-[#382D42]">
+                  <p className="text-[10px] text-[#AAA0B4]">کاربران ثبت‌نام‌شده</p>
+                  <p className="text-base font-extrabold text-[#9B6BE0] tabular-nums">{growthData.totals.totalUsers}</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#15121B] border border-[#382D42]">
+                  <p className="text-[10px] text-[#AAA0B4]">دعوت‌های معتبر</p>
+                  <p className="text-base font-extrabold text-emerald-300 tabular-nums">{growthData.totals.validReferrals}</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#15121B] border border-[#382D42]">
+                  <p className="text-[10px] text-[#AAA0B4]">معرفی منتشرشده</p>
+                  <p className="text-base font-extrabold text-[#F0A7C8] tabular-nums">{growthData.totals.opportunitiesPublished}</p>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {(
+                [
+                  { id: 'campaigns', label: 'کمپین‌ها', icon: <Megaphone className="w-3.5 h-3.5" /> },
+                  { id: 'opportunities', label: 'فرصت‌های معرفی', icon: <Target className="w-3.5 h-3.5" /> },
+                  { id: 'social', label: 'ناشر شبکه‌ها', icon: <Share2 className="w-3.5 h-3.5" /> },
+                  { id: 'outreach', label: 'مسیر همکاری', icon: <Send className="w-3.5 h-3.5" /> },
+                  { id: 'referrals', label: 'دعوت و سفیران', icon: <Users className="w-3.5 h-3.5" /> },
+                  { id: 'reports', label: 'گزارش‌های رشد', icon: <FileBarChart2 className="w-3.5 h-3.5" /> },
+                ] as Array<{ id: GrowthSubView; label: string; icon: React.ReactNode }>
+              ).map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => setGrowthSub(sub.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                    growthSub === sub.id
+                      ? 'bg-[#D66BA6]/25 border-[#D66BA6] text-[#F7F3FA]'
+                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
+                  }`}
+                >
+                  {sub.icon}
+                  <span>{sub.label}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setView('calendar')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA] cursor-pointer"
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                <span>تقویم انتشار</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('seo')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA] cursor-pointer"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>پایش سئو</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('approvals')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA] cursor-pointer"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" />
+                <span>مرکز تاییدها</span>
+              </button>
+            </div>
+          </div>
+
+          {!growthData ? (
+            <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] flex items-center justify-center gap-2 text-xs text-[#AAA0B4]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#9B6BE0]" />
+              <span>در حال بارگذاری اطلاعات موتور رشد...</span>
+            </div>
+          ) : (
+            <>
+              {/* 1. Campaigns */}
+              {growthSub === 'campaigns' && (
+                <div className="space-y-4">
+                  <form onSubmit={handleCreateCampaign} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+                    <h4 className="text-xs font-extrabold text-[#F7F3FA]">تعریف کمپین رشد جدید</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      <input
+                        value={cmpName}
+                        onChange={(e) => setCmpName(e.target.value)}
+                        placeholder="نام کمپین"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                        required
+                      />
+                      <input
+                        value={cmpChannel}
+                        onChange={(e) => setCmpChannel(e.target.value)}
+                        placeholder="کانال هدف"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={cmpBudget}
+                        onChange={(e) => setCmpBudget(e.target.value)}
+                        placeholder="سقف بودجه به تومان (صفر = رایگان)"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      <input
+                        value={cmpObjective}
+                        onChange={(e) => setCmpObjective(e.target.value)}
+                        placeholder="هدف کمپین"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                      />
+                      <input
+                        value={cmpUtm}
+                        onChange={(e) => setCmpUtm(e.target.value)}
+                        placeholder="شناسه کمپین در لینک (اختیاری)"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] text-[#AAA0B4]">
+                        کمپین‌های دارای بودجه به‌صورت خودکار برای تایید سقف هزینه به مرکز تاییدها ارسال می‌شوند.
+                      </p>
+                      <button
+                        type="submit"
+                        disabled={busyKey === 'cmp-create'}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>ثبت کمپین</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="space-y-2.5">
+                    {growthData.campaigns.length === 0 ? (
+                      <div className="p-6 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+                        هنوز کمپینی ثبت نشده است.
+                      </div>
+                    ) : (
+                      growthData.campaigns.map((c) => {
+                        const pct = c.budgetLimitTomans > 0 ? Math.min(100, Math.round((c.spentTomans / c.budgetLimitTomans) * 100)) : 0;
+                        return (
+                          <div key={c.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2.5 text-xs">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <p className="font-extrabold text-[#F7F3FA]">{c.name}</p>
+                                <p className="text-[11px] text-[#AAA0B4] mt-0.5">
+                                  کانال: {c.channel} — هدف: {c.objective}
+                                </p>
+                              </div>
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#15121B] border border-[#382D42] text-[10px] font-bold text-[#F0A7C8]">
+                                {CAMPAIGN_STATUS_LABELS[c.status]}
+                              </span>
+                            </div>
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[11px] text-[#AAA0B4]">
+                                <span>
+                                  هزینه ثبت‌شده: {c.spentTomans.toLocaleString('fa-IR')} تومان
+                                </span>
+                                <span>
+                                  سقف بودجه: {c.budgetLimitTomans > 0 ? `${c.budgetLimitTomans.toLocaleString('fa-IR')} تومان` : 'رایگان'}
+                                </span>
+                              </div>
+                              {c.budgetLimitTomans > 0 && (
+                                <div className="h-2 rounded-full bg-[#15121B] overflow-hidden">
+                                  <div className="h-full bg-[#9B6BE0]" style={{ width: `${pct}%` }} />
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <select
+                                value={c.status}
+                                onChange={(e) => handleUpdateCampaign(c.id, { status: e.target.value as GrowthCampaignStatus })}
+                                className="px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA]"
+                              >
+                                {(Object.keys(CAMPAIGN_STATUS_LABELS) as GrowthCampaignStatus[]).map((st) => (
+                                  <option key={st} value={st}>
+                                    {CAMPAIGN_STATUS_LABELS[st]}
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                type="number"
+                                min={0}
+                                value={cmpSpendInputs[c.id] ?? String(c.spentTomans)}
+                                onChange={(e) => setCmpSpendInputs((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                                className="w-32 px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA]"
+                              />
+                              <button
+                                type="button"
+                                disabled={busyKey === `cmp-${c.id}`}
+                                onClick={() =>
+                                  handleUpdateCampaign(c.id, {
+                                    spentTomans: Math.max(0, Number(cmpSpendInputs[c.id] ?? c.spentTomans) || 0),
+                                  })
+                                }
+                                className="px-3 py-1 rounded-lg bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-[11px] font-bold text-[#F7F3FA] cursor-pointer"
+                              >
+                                ثبت هزینه
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* 2. Promotion Opportunities */}
+              {growthSub === 'opportunities' && (
+                <div className="space-y-4">
+                  <form onSubmit={handleCreateOpportunity} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+                    <h4 className="text-xs font-extrabold text-[#F7F3FA]">ثبت فرصت معرفی جدید (با امتیازدهی هوشمند و ضد اسپم)</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      <input
+                        value={oppTitle}
+                        onChange={(e) => setOppTitle(e.target.value)}
+                        placeholder="نام سایت، دایرکتوری، رسانه یا پادکست"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                        required
+                      />
+                      <input
+                        value={oppUrl}
+                        onChange={(e) => setOppUrl(e.target.value)}
+                        placeholder="نشانی کامل منبع"
+                        dir="ltr"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                        required
+                      />
+                      <select
+                        value={oppCat}
+                        onChange={(e) => setOppCat(e.target.value as GrowthOpportunityCategory)}
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
+                      >
+                        {(Object.keys(OPPORTUNITY_CATEGORY_LABELS) as GrowthOpportunityCategory[]).map((cat) => (
+                          <option key={cat} value={cat}>
+                            {OPPORTUNITY_CATEGORY_LABELS[cat]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-[11px] text-[#AAA0B4]">
+                      <label className="space-y-1">
+                        <span>نوع هزینه</span>
+                        <select
+                          value={oppCost}
+                          onChange={(e) => setOppCost(e.target.value as GrowthCostType)}
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
+                        >
+                          {(Object.keys(COST_TYPE_LABELS) as GrowthCostType[]).map((ct) => (
+                            <option key={ct} value={ct}>
+                              {COST_TYPE_LABELS[ct]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="space-y-1">
+                        <span>تناسب مخاطب (۱ تا ۱۰)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          value={oppFit}
+                          onChange={(e) => setOppFit(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span>اعتبار منبع (۱ تا ۱۰)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          value={oppAuth}
+                          onChange={(e) => setOppAuth(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span>احتمال جذب (۱ تا ۱۰)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          value={oppReach}
+                          onChange={(e) => setOppReach(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
+                        />
+                      </label>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <input
+                        value={oppNote}
+                        onChange={(e) => setOppNote(e.target.value)}
+                        placeholder="توضیح کوتاه درباره نحوه معرفی اصیل و غیرتبلیغاتی"
+                        className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={busyKey === 'opp-create'}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>افزودن و رتبه‌بندی</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="space-y-2.5">
+                    {growthData.opportunities.map((opp) => (
+                      <div key={opp.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2.5 text-xs">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-extrabold text-[#F7F3FA]">{opp.title}</p>
+                              <span className="px-2 py-0.5 rounded-full bg-[#9B6BE0]/20 border border-[#9B6BE0]/40 text-[#F0A7C8] text-[10px] font-bold tabular-nums">
+                                امتیاز {opp.score} از ۱۰۰
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#AAA0B4]">
+                              <span>{OPPORTUNITY_CATEGORY_LABELS[opp.category]}</span>
+                              <span>•</span>
+                              <span>{COST_TYPE_LABELS[opp.costType]}</span>
+                              <span>•</span>
+                              <a
+                                href={opp.sourceUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[#F0A7C8] hover:underline"
+                                dir="ltr"
+                              >
+                                <span>{opp.sourceUrl}</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            </div>
+                          </div>
+                          <select
+                            value={opp.status}
+                            onChange={(e) => handleUpdateOpportunity(opp.id, e.target.value as GrowthOpportunityStatus)}
+                            className="px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA]"
+                          >
+                            {(Object.keys(OPPORTUNITY_STATUS_LABELS) as GrowthOpportunityStatus[]).map((st) => (
+                              <option key={st} value={st}>
+                                {OPPORTUNITY_STATUS_LABELS[st]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {opp.resultNote && <p className="text-[11px] text-[#AAA0B4]">{opp.resultNote}</p>}
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busyKey === `opp-pitch-${opp.id}`}
+                            onClick={() => handleGenerateOppPitch(opp.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D66BA6]/20 hover:bg-[#D66BA6]/30 border border-[#D66BA6]/40 text-[#F0A7C8] text-[11px] font-bold cursor-pointer"
+                          >
+                            {busyKey === `opp-pitch-${opp.id}` ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-3.5 h-3.5" />
+                            )}
+                            <span>تولید متن معرفی اختصاصی</span>
+                          </button>
+                          {opp.tailoredPitch && (
+                            <button
+                              type="button"
+                              onClick={() => copyText(`opp-${opp.id}`, opp.tailoredPitch)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] cursor-pointer"
+                            >
+                              {copiedId === `opp-${opp.id}` ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                              <span>{copiedId === `opp-${opp.id}` ? 'کپی شد' : 'کپی متن معرفی'}</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {opp.tailoredPitch && (
+                          <p className="p-3 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] leading-6 whitespace-pre-wrap">
+                            {opp.tailoredPitch}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Social Media Publisher */}
+              {growthSub === 'social' && (
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-2xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="text-[#AAA0B4]">وضعیت اتصال رسمی کانال‌ها:</span>
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          { label: 'اینستاگرام', ok: growthData.integrations.instagram },
+                          { label: 'یوتوب', ok: growthData.integrations.youtube },
+                          { label: 'تلگرام', ok: growthData.integrations.telegram },
+                        ] as const
+                      ).map((ch) => (
+                        <span
+                          key={ch.label}
+                          className={`px-2.5 py-0.5 rounded-full border font-bold ${
+                            ch.ok
+                              ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                              : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                          }`}
+                        >
+                          {ch.label}: {ch.ok ? 'متصل' : 'خروجی آماده انتشار دستی'}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <form onSubmit={handleCreateSocialDraft} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+                    <h4 className="text-xs font-extrabold text-[#F7F3FA]">تبدیل محتوای نوا به پیش‌نویس اختصاصی شبکه‌های اجتماعی</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
+                      <select
+                        value={gsSourceKind}
+                        onChange={(e) => setGsSourceKind(e.target.value as 'site' | 'radio' | 'podcast' | 'challenge')}
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
+                      >
+                        <option value="site">محتوای سایت</option>
+                        <option value="radio">رادیو نوا</option>
+                        <option value="podcast">پادکست</option>
+                        <option value="challenge">چالش کاربران</option>
+                      </select>
+                      <select
+                        value={gsChannel}
+                        onChange={(e) => setGsChannel(e.target.value as GrowthSocialChannel)}
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
+                      >
+                        <option value="instagram">اینستاگرام</option>
+                        <option value="youtube">یوتوب</option>
+                        <option value="telegram">تلگرام</option>
+                      </select>
+                      <input
+                        type="date"
+                        value={gsDate}
+                        onChange={(e) => setGsDate(e.target.value)}
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={busyKey === 'gs-create'}
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        {busyKey === 'gs-create' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                        <span>تولید و ارسال به صف تایید</span>
+                      </button>
+                    </div>
+                    <input
+                      value={gsSourceTitle}
+                      onChange={(e) => setGsSourceTitle(e.target.value)}
+                      placeholder="عنوان برنامه رادیویی، پادکست، چالش یا صفحه سایت"
+                      className="w-full px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                      required
+                    />
+                  </form>
+
+                  <div className="space-y-2.5">
+                    {growthData.socialDrafts.length === 0 ? (
+                      <div className="p-6 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+                        هنوز پیش‌نویسی تولید نشده است.
+                      </div>
+                    ) : (
+                      growthData.socialDrafts.map((d) => (
+                        <div key={d.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-extrabold text-[#F7F3FA]">{d.title}</p>
+                            <div className="flex items-center gap-1.5">
+                              <span className="px-2 py-0.5 rounded-full bg-[#9B6BE0]/20 text-[#F0A7C8] text-[10px] font-bold">
+                                {d.channel === 'instagram' ? 'اینستاگرام' : d.channel === 'youtube' ? 'یوتوب' : 'تلگرام'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  copyText(
+                                    `gs-${d.id}`,
+                                    `${d.title}\n\n${d.caption}\n\n${d.hashtags.map((h) => '#' + h).join(' ')}`
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] cursor-pointer"
+                              >
+                                {copiedId === `gs-${d.id}` ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3" />}
+                                <span>{copiedId === `gs-${d.id}` ? 'کپی شد' : 'کپی'}</span>
+                              </button>
+                            </div>
+                          </div>
+                          {d.duplicateWarning && (
+                            <p className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-200 text-[11px]">
+                              {d.duplicateWarning}
+                            </p>
+                          )}
+                          <p className="p-3 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] leading-6 whitespace-pre-wrap">
+                            {d.caption}
+                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#AAA0B4]">
+                            <span>پیشنهاد تصویر کاور: {d.thumbnailHint}</span>
+                            <span className="text-[#F0A7C8]">{d.hashtags.map((h) => '#' + h).join(' ')}</span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* 4. Outreach Pipeline */}
+              {growthSub === 'outreach' && (
+                <div className="space-y-4">
+                  <form onSubmit={handleCreateOutreach} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+                    <h4 className="text-xs font-extrabold text-[#F7F3FA]">افزودن مخاطب همکاری (فقط راه‌های ارتباطی عمومی و رسمی)</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      <input
+                        value={outName}
+                        onChange={(e) => setOutName(e.target.value)}
+                        placeholder="نام مدرس، هنرمند یا رسانه"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                        required
+                      />
+                      <select
+                        value={outRole}
+                        onChange={(e) => setOutRole(e.target.value as OutreachRole)}
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
+                      >
+                        {(Object.keys(OUTREACH_ROLE_LABELS) as OutreachRole[]).map((r) => (
+                          <option key={r} value={r}>
+                            {OUTREACH_ROLE_LABELS[r]}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        value={outChannel}
+                        onChange={(e) => setOutChannel(e.target.value)}
+                        placeholder="کانال ارتباطی عمومی"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      <input
+                        value={outHandle}
+                        onChange={(e) => setOutHandle(e.target.value)}
+                        placeholder="نشانی صفحه عمومی یا شناسه"
+                        dir="ltr"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                        required
+                      />
+                      <input
+                        type="date"
+                        value={outFollowUp}
+                        onChange={(e) => setOutFollowUp(e.target.value)}
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={busyKey === 'out-create'}
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>ثبت در مسیر همکاری</span>
+                      </button>
+                    </div>
+                    <input
+                      value={outNote}
+                      onChange={(e) => setOutNote(e.target.value)}
+                      placeholder="یادداشت درباره مخاطبان و ایده همکاری مشترک"
+                      className="w-full px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
+                    />
+                  </form>
+
+                  <div className="space-y-2.5">
+                    {growthData.outreach.length === 0 ? (
+                      <div className="p-6 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+                        هنوز مخاطب همکاری ثبت نشده است.
+                      </div>
+                    ) : (
+                      growthData.outreach.map((c) => (
+                        <div key={c.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2.5 text-xs">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <p className="font-extrabold text-[#F7F3FA]">{c.name}</p>
+                              <p className="text-[11px] text-[#AAA0B4] mt-0.5">
+                                {OUTREACH_ROLE_LABELS[c.role]} • {c.publicContactChannel} •{' '}
+                                <span dir="ltr" className="text-[#F0A7C8]">
+                                  {c.contactHandleOrUrl}
+                                </span>
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <select
+                                value={c.consentStatus}
+                                onChange={(e) =>
+                                  handleUpdateOutreach(c.id, {
+                                    consentStatus: e.target.value as OutreachConsentStatus,
+                                  })
+                                }
+                                className="px-2 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[10px] text-[#F7F3FA]"
+                              >
+                                <option value="pending">رضایت نامشخص</option>
+                                <option value="opted_in">مایل به همکاری</option>
+                                <option value="declined">انصراف از تماس</option>
+                              </select>
+                              <select
+                                value={c.status}
+                                onChange={(e) =>
+                                  handleUpdateOutreach(c.id, { status: e.target.value as OutreachStatus })
+                                }
+                                className="px-2 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[10px] text-[#F7F3FA]"
+                              >
+                                {(Object.keys(OUTREACH_STATUS_LABELS) as OutreachStatus[]).map((st) => (
+                                  <option key={st} value={st}>
+                                    {OUTREACH_STATUS_LABELS[st]}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                          {c.followUpDate && (
+                            <p className="text-[10px] text-[#AAA0B4]">تاریخ پیگیری: {c.followUpDate}</p>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={busyKey === `out-pitch-${c.id}` || c.consentStatus === 'declined'}
+                              onClick={() => handleGenerateOutreachPitch(c.id)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D66BA6]/20 hover:bg-[#D66BA6]/30 border border-[#D66BA6]/40 text-[#F0A7C8] text-[11px] font-bold cursor-pointer disabled:opacity-40"
+                            >
+                              {busyKey === `out-pitch-${c.id}` ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-3.5 h-3.5" />
+                              )}
+                              <span>تولید پیشنهاد همکاری</span>
+                            </button>
+                            {c.tailoredMessage && (
+                              <button
+                                type="button"
+                                onClick={() => copyText(`out-${c.id}`, c.tailoredMessage)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] cursor-pointer"
+                              >
+                                {copiedId === `out-${c.id}` ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                                <span>{copiedId === `out-${c.id}` ? 'کپی شد' : 'کپی پیام'}</span>
+                              </button>
+                            )}
+                          </div>
+                          {c.tailoredMessage && (
+                            <p className="p-3 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] leading-6 whitespace-pre-wrap">
+                              {c.tailoredMessage}
+                            </p>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* 5. Referral & Ambassador System */}
+              {growthSub === 'referrals' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-center">
+                    <div className="p-3.5 rounded-2xl bg-[#211B29] border border-[#382D42]">
+                      <p className="text-[11px] text-[#AAA0B4]">دعوت‌های معتبر</p>
+                      <p className="text-lg font-extrabold text-emerald-300 mt-1 tabular-nums">
+                        {growthData.totals.validReferrals}
+                      </p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-[#211B29] border border-[#382D42]">
+                      <p className="text-[11px] text-[#AAA0B4]">موارد مشکوک ضد تقلب</p>
+                      <p className="text-lg font-extrabold text-rose-300 mt-1 tabular-nums">
+                        {growthData.totals.flaggedReferrals}
+                      </p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-[#211B29] border border-[#382D42]">
+                      <p className="text-[11px] text-[#AAA0B4]">تعداد سفیران فعال</p>
+                      <p className="text-lg font-extrabold text-[#F0A7C8] mt-1 tabular-nums">
+                        {growthData.ambassadors.length}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2.5">
+                    <h4 className="text-xs font-extrabold text-[#F7F3FA]">جدول سفیران نوا</h4>
+                    {growthData.ambassadors.length === 0 ? (
+                      <p className="text-[11px] text-[#AAA0B4]">هنوز دعوت ثبت‌شده‌ای وجود ندارد.</p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-[11px] text-right">
+                          <thead>
+                            <tr className="border-b border-[#382D42] text-[#AAA0B4]">
+                              <th className="py-2 px-2">نام</th>
+                              <th className="py-2 px-2">کد دعوت</th>
+                              <th className="py-2 px-2">سطح</th>
+                              <th className="py-2 px-2">معتبر</th>
+                              <th className="py-2 px-2">فعال</th>
+                              <th className="py-2 px-2">مشکوک</th>
+                              <th className="py-2 px-2">امتیاز</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {growthData.ambassadors.map((a) => (
+                              <tr key={a.userId} className="border-b border-[#382D42]/50 text-[#F7F3FA]">
+                                <td className="py-2 px-2 font-bold">{a.displayName}</td>
+                                <td className="py-2 px-2 font-mono text-[#F0A7C8]" dir="ltr">
+                                  {a.referralCode}
+                                </td>
+                                <td className="py-2 px-2">{a.tierLabel}</td>
+                                <td className="py-2 px-2 tabular-nums text-emerald-300">{a.totalReferred}</td>
+                                <td className="py-2 px-2 tabular-nums">{a.activatedCount}</td>
+                                <td className="py-2 px-2 tabular-nums text-rose-300">{a.flaggedCount}</td>
+                                <td className="py-2 px-2 tabular-nums font-bold">{a.points}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {growthData.referrals.length > 0 && (
+                    <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2">
+                      <h4 className="text-xs font-extrabold text-[#F7F3FA]">تاریخچه بررسی ضد تقلب دعوت‌ها</h4>
+                      <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                        {growthData.referrals.map((r) => (
+                          <div
+                            key={r.id}
+                            className="p-2.5 rounded-xl bg-[#15121B] border border-[#382D42] flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                          >
+                            <div>
+                              <span className="font-mono text-[#F0A7C8]" dir="ltr">
+                                {r.referrerCode}
+                              </span>
+                              <span className="text-[#AAA0B4] mx-2">←</span>
+                              <span className="text-[#F7F3FA]">{r.referredUserId}</span>
+                              {r.fraudReason && <p className="text-[10px] text-rose-300 mt-0.5">{r.fraudReason}</p>}
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                r.status === 'flagged_fraud'
+                                  ? 'bg-rose-500/20 text-rose-200'
+                                  : 'bg-emerald-500/15 text-emerald-300'
+                              }`}
+                            >
+                              {r.status === 'flagged_fraud' ? 'مشکوک' : r.status === 'activated' ? 'فعال‌شده' : 'ثبت‌شده'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 6. Real Attribution & Growth Reports */}
+              {growthSub === 'reports' && (
+                <div className="space-y-4">
+                  <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs">
+                      <h4 className="font-extrabold text-[#F7F3FA]">گزارش‌ساز واقعی رشد (بدون آمار فرضی)</h4>
+                      <p className="text-[11px] text-[#AAA0B4] mt-0.5">
+                        تمام ارقام مستقیماً از رویدادهای واقعی ثبت‌شده در پایگاه‌داده استخراج می‌شوند.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={busyKey === 'rep-daily'}
+                        onClick={() => handleGenerateReport('daily')}
+                        className="px-3.5 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        تولید گزارش روزانه
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyKey === 'rep-weekly'}
+                        onClick={() => handleGenerateReport('weekly')}
+                        className="px-3.5 py-2 rounded-xl bg-[#D66BA6] hover:bg-[#C65B96] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        تولید گزارش هفتگی
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2">
+                      <h4 className="text-xs font-extrabold text-[#F7F3FA]">تفکیک بر اساس منبع جذب</h4>
+                      {growthData.attributionBySource.length === 0 ? (
+                        <p className="text-[11px] text-[#AAA0B4]">هنوز رویدادی ثبت نشده است.</p>
+                      ) : (
+                        <table className="w-full text-[11px] text-right">
+                          <thead>
+                            <tr className="border-b border-[#382D42] text-[#AAA0B4]">
+                              <th className="py-1.5">منبع</th>
+                              <th className="py-1.5">بازدید</th>
+                              <th className="py-1.5">بازگشت</th>
+                              <th className="py-1.5">ثبت‌نام</th>
+                              <th className="py-1.5">فعال‌سازی</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {growthData.attributionBySource.map((row) => (
+                              <tr key={row.key} className="border-b border-[#382D42]/50 text-[#F7F3FA]">
+                                <td className="py-1.5 font-mono text-[#F0A7C8]" dir="ltr">
+                                  {row.key}
+                                </td>
+                                <td className="py-1.5 tabular-nums">{row.visits}</td>
+                                <td className="py-1.5 tabular-nums">{row.returns}</td>
+                                <td className="py-1.5 tabular-nums">{row.signups}</td>
+                                <td className="py-1.5 tabular-nums">{row.activations}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2">
+                      <h4 className="text-xs font-extrabold text-[#F7F3FA]">تفکیک بر اساس کمپین</h4>
+                      {growthData.attributionByCampaign.length === 0 ? (
+                        <p className="text-[11px] text-[#AAA0B4]">هنوز رویداد کمپینی ثبت نشده است.</p>
+                      ) : (
+                        <table className="w-full text-[11px] text-right">
+                          <thead>
+                            <tr className="border-b border-[#382D42] text-[#AAA0B4]">
+                              <th className="py-1.5">کمپین</th>
+                              <th className="py-1.5">بازدید</th>
+                              <th className="py-1.5">بازگشت</th>
+                              <th className="py-1.5">ثبت‌نام</th>
+                              <th className="py-1.5">فعال‌سازی</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {growthData.attributionByCampaign.map((row) => (
+                              <tr key={row.key} className="border-b border-[#382D42]/50 text-[#F7F3FA]">
+                                <td className="py-1.5 font-mono text-[#F0A7C8]" dir="ltr">
+                                  {row.key}
+                                </td>
+                                <td className="py-1.5 tabular-nums">{row.visits}</td>
+                                <td className="py-1.5 tabular-nums">{row.returns}</td>
+                                <td className="py-1.5 tabular-nums">{row.signups}</td>
+                                <td className="py-1.5 tabular-nums">{row.activations}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {growthData.reports.length === 0 ? (
+                      <div className="p-6 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+                        هنوز گزارشی تولید نشده است. یکی از دکمه‌های بالا را بزنید تا اولین گزارش واقعی ثبت شود.
+                      </div>
+                    ) : (
+                      growthData.reports.map((rep) => (
+                        <div key={rep.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-extrabold text-[#F7F3FA]">{rep.headline}</p>
+                            <span className="text-[10px] text-[#AAA0B4]">
+                              {new Date(rep.createdAt).toLocaleString('fa-IR')}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#F7F3FA] leading-6">{rep.summary}</p>
+                          <div className="space-y-1 pt-1">
+                            <p className="text-[10px] font-bold text-[#F0A7C8]">اقدام‌های پیشنهادی بعدی:</p>
+                            <ul className="list-disc pr-4 text-[11px] text-[#AAA0B4] space-y-0.5">
+                              {rep.nextActions.map((act, idx) => (
+                                <li key={`${rep.id}-${idx}`}>{act}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* 1.5. NAVA VOICE COMMANDER */}
+      {view === 'voice' && (
+        <div className="space-y-4">
+          {/* Control Stage */}
+          <div className="rounded-2xl border border-[#382D42] bg-[#211B29] p-5 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <Mic className="w-4 h-4 text-[#F0A7C8]" />
+                  <h3 className="text-sm font-extrabold text-[#F7F3FA]">فرمانده صوتی نوا</h3>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${activeVoiceMeta.badgeClass}`}>
+                    {activeVoiceMeta.label}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#AAA0B4]">{activeVoiceMeta.hint}</p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                    voiceMicActive
+                      ? 'bg-rose-500/20 border-rose-500/40 text-rose-200'
+                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${voiceMicActive ? 'bg-rose-400 animate-pulse' : 'bg-slate-500'}`} />
+                  <span>{voiceMicActive ? 'میکروفون روشن' : 'میکروفون خاموش'}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !voiceMuted;
+                    setVoiceMuted(next);
+                    if (next) stopVoicePlayback();
+                  }}
+                  title={voiceMuted ? 'وصل صدا' : 'قطع صدا'}
+                  className={`p-2 rounded-xl border text-xs cursor-pointer ${
+                    voiceMuted
+                      ? 'bg-rose-500/20 border-rose-500/40 text-rose-200'
+                      : 'bg-[#15121B] border-[#382D42] text-[#F7F3FA]'
+                  }`}
+                >
+                  {voiceMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowVoiceSettings((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-[11px] font-bold cursor-pointer ${
+                    showVoiceSettings
+                      ? 'bg-[#9B6BE0]/25 border-[#9B6BE0] text-[#F7F3FA]'
+                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
+                  }`}
+                >
+                  <Settings2 className="w-3.5 h-3.5" />
+                  <span>تنظیمات صدا</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Settings Drawer */}
+            {showVoiceSettings && (
+              <div className="p-4 rounded-2xl bg-[#15121B] border border-[#382D42] grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <label className="space-y-1">
+                  <span className="text-[11px] text-[#AAA0B4]">انتخاب صدای دستیار</span>
+                  <select
+                    value={voicePrefs.voiceName}
+                    onChange={(e) => setVoicePrefs((p) => ({ ...p, voiceName: e.target.value as VoiceAssistantName }))}
+                    className="w-full px-3 py-2 rounded-xl bg-[#211B29] border border-[#382D42] text-[#F7F3FA]"
+                  >
+                    {VOICE_PERSONAS.map((vp) => (
+                      <option key={vp.id} value={vp.id}>
+                        {vp.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[11px] text-[#AAA0B4]">سطح جزئیات پاسخ</span>
+                  <select
+                    value={voicePrefs.detailLevel}
+                    onChange={(e) => setVoicePrefs((p) => ({ ...p, detailLevel: e.target.value as VoiceDetailLevel }))}
+                    className="w-full px-3 py-2 rounded-xl bg-[#211B29] border border-[#382D42] text-[#F7F3FA]"
+                  >
+                    <option value="concise">خلاصه و سریع</option>
+                    <option value="balanced">متعادل</option>
+                    <option value="detailed">تفصیلی</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[11px] text-[#AAA0B4]">زبان مکالمه</span>
+                  <select
+                    value={voicePrefs.language}
+                    onChange={(e) => setVoicePrefs((p) => ({ ...p, language: e.target.value as VoiceLanguage }))}
+                    className="w-full px-3 py-2 rounded-xl bg-[#211B29] border border-[#382D42] text-[#F7F3FA]"
+                  >
+                    <option value="fa-IR">فارسی</option>
+                    <option value="en-US">انگلیسی</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[11px] text-[#AAA0B4]">سرعت پخش صدا: {voicePrefs.speechRate.toFixed(1)} برابر</span>
+                  <input
+                    type="range"
+                    min={0.8}
+                    max={1.4}
+                    step={0.1}
+                    value={voicePrefs.speechRate}
+                    onChange={(e) => setVoicePrefs((p) => ({ ...p, speechRate: Number(e.target.value) }))}
+                    className="w-full accent-[#9B6BE0]"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[11px] text-[#AAA0B4]">حالت تشخیص گفتار</span>
+                  <select
+                    value={voicePrefs.sttMode}
+                    onChange={(e) =>
+                      setVoicePrefs((p) => ({ ...p, sttMode: e.target.value as VoicePreferences['sttMode'] }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl bg-[#211B29] border border-[#382D42] text-[#F7F3FA]"
+                  >
+                    <option value="auto">خودکار (دقت بالا با پشتیبان مرورگر)</option>
+                    <option value="server">پردازش سمت سرور</option>
+                    <option value="browser">تشخیص گفتار سریع مرورگر</option>
+                  </select>
+                </label>
+
+                <div className="flex flex-col justify-center gap-2 text-[11px] text-[#F7F3FA]">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={voicePrefs.voiceReplyEnabled}
+                      onChange={(e) => setVoicePrefs((p) => ({ ...p, voiceReplyEnabled: e.target.checked }))}
+                      className="accent-[#9B6BE0]"
+                    />
+                    <span>پخش خودکار پاسخ صوتی</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={voicePrefs.enabled}
+                      onChange={(e) => {
+                        const on = e.target.checked;
+                        setVoicePrefs((p) => ({ ...p, enabled: on }));
+                        if (!on) handleCancelVoiceSessionTurn();
+                      }}
+                      className="accent-[#D66BA6]"
+                    />
+                    <span>فعال بودن کامل قابلیت صوتی</span>
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* Central Orb + Waveform */}
+            <div className="flex flex-col items-center justify-center gap-4 py-3">
+              <div className="relative flex items-center justify-center">
+                {voiceState === 'listening' && (
+                  <span className="absolute w-32 h-32 rounded-full border border-rose-400/50 animate-ping" />
+                )}
+                <button
+                  type="button"
+                  disabled={!voicePrefs.enabled || voiceState === 'transcribing' || voiceState === 'analyzing' || voiceState === 'executing'}
+                  onClick={voiceState === 'listening' ? handleStopAndSendVoice : handleStartListening}
+                  className={`relative z-10 w-24 h-24 rounded-full bg-gradient-to-br border-2 flex flex-col items-center justify-center gap-1 transition shadow-lg cursor-pointer disabled:opacity-50 ${activeVoiceMeta.orbClass}`}
+                >
+                  {voiceState === 'listening' ? (
+                    <>
+                      <Square className="w-7 h-7 text-rose-100 fill-rose-100" />
+                      <span className="text-[10px] font-bold text-white">ارسال</span>
+                    </>
+                  ) : voiceState === 'transcribing' || voiceState === 'analyzing' || voiceState === 'executing' ? (
+                    <Loader2 className="w-7 h-7 text-white animate-spin" />
+                  ) : voicePrefs.enabled ? (
+                    <>
+                      <Mic className="w-8 h-8 text-white" />
+                      <span className="text-[10px] font-bold text-white">شروع مکالمه</span>
+                    </>
+                  ) : (
+                    <>
+                      <MicOff className="w-7 h-7 text-[#AAA0B4]" />
+                      <span className="text-[10px] font-bold text-[#AAA0B4]">غیرفعال</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <canvas
+                ref={waveCanvasRef}
+                width={420}
+                height={56}
+                className="w-full max-w-[420px] h-14 rounded-xl bg-[#15121B] border border-[#382D42]"
+              />
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {(voiceState === 'listening' || voiceState === 'speaking') && (
+                  <button
+                    type="button"
+                    onClick={handleCancelVoiceSessionTurn}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 text-xs font-bold cursor-pointer"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>توقف مکالمه</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleNewVoiceSession()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#15121B] hover:bg-[#292131] border border-[#382D42] text-xs font-bold text-[#F7F3FA] cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>جلسه جدید</span>
+                </button>
+                {activeVoiceSession && activeVoiceSession.turns.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyText(
+                        `voice-export-${activeVoiceSession.id}`,
+                        activeVoiceSession.turns
+                          .map((t) => `[${t.role === 'admin' ? 'مدیر' : 'نوا'}] ${t.text}`)
+                          .join('\n\n')
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#15121B] hover:bg-[#292131] border border-[#382D42] text-xs font-bold text-[#F7F3FA] cursor-pointer"
+                  >
+                    {copiedId === `voice-export-${activeVoiceSession.id}` ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-300" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{copiedId === `voice-export-${activeVoiceSession.id}` ? 'گزارش کپی شد' : 'خروجی متنی مکالمه'}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Live Transcript */}
+              {voiceLiveTranscript && (
+                <div className="w-full max-w-2xl p-3 rounded-xl bg-[#15121B] border border-[#9B6BE0]/40 text-xs text-[#F7F3FA]">
+                  <span className="text-[10px] font-bold text-[#F0A7C8] block mb-1">متن زنده دریافت‌شده:</span>
+                  <p className="leading-6">{voiceLiveTranscript}</p>
+                </div>
+              )}
+
+              {voiceError && (
+                <div className="w-full max-w-2xl px-4 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{voiceError}</span>
+                </div>
+              )}
+
+              {/* Provider Honesty Strip */}
+              <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] text-[#AAA0B4]">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#15121B] border border-[#382D42]">
+                  تشخیص گفتار: {voiceProviders.geminiStt ? 'سرور هوش مصنوعی + پشتیبان مرورگر' : 'پشتیبان زنده مرورگر'}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#15121B] border border-[#382D42]">
+                  پاسخ صوتی: {voiceProviders.geminiTts ? 'صدای طبیعی سرور' : 'صدای مرورگر'}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#15121B] border border-[#382D42]">
+                  حفظ حریم خصوصی: بدون ضبط مخفیانه یا ارسال دائمی محیط
+                </span>
+              </div>
+            </div>
+
+            {/* Text Fallback / Follow-up Input */}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={voiceManualInput}
+                onChange={(e) => setVoiceManualInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && dispatchVoiceCommand(voiceManualInput)}
+                placeholder="در صورت نبود میکروفون یا برای ادامه سریع جلسه، دستور خود را اینجا بنویسید..."
+                className="flex-1 rounded-xl bg-[#15121B] border border-[#382D42] px-4 py-2.5 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60 outline-none"
+              />
+              <button
+                type="button"
+                disabled={!voiceManualInput.trim() || voiceState === 'analyzing'}
+                onClick={() => dispatchVoiceCommand(voiceManualInput)}
+                className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+              >
+                <Send className="w-4 h-4" />
+                <span>ارسال به فرمانده</span>
+              </button>
+            </div>
+
+            {/* Quick Voice Command Examples */}
+            <div className="flex flex-wrap gap-1.5">
+              {VOICE_COMMAND_EXAMPLES.map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  onClick={() => dispatchVoiceCommand(ex)}
+                  className="px-2.5 py-1 rounded-full bg-[#15121B] hover:bg-[#292131] border border-[#382D42] text-[11px] text-[#AAA0B4] hover:text-[#F0A7C8] transition cursor-pointer"
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Pending Sensitive Confirmations (In-panel security gate) */}
+          {voicePendingConfs.length > 0 && (
+            <div className="rounded-2xl border border-amber-500/45 bg-amber-500/10 p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-amber-200">
+                <ShieldCheck className="w-4 h-4" />
+                <span>عملیات حساس منتظر تأیید صریح داخل پنل ({voicePendingConfs.length})</span>
+              </div>
+              {voicePendingConfs.map((conf) => (
+                <div key={conf.id} className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-extrabold text-[#F7F3FA]">{conf.title}</p>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${ACCESS_LEVEL_META[conf.accessLevel].badgeClass}`}>
+                      سطح امنیتی {conf.accessLevel}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#AAA0B4] leading-6">{conf.summary}</p>
+                  {conf.accessLevel === 3 && (
+                    <label className="inline-flex items-center gap-2 text-[11px] text-amber-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(voiceSpecialAck[conf.id])}
+                        onChange={(e) => setVoiceSpecialAck((p) => ({ ...p, [conf.id]: e.target.checked }))}
+                        className="accent-amber-400"
+                      />
+                      <span>مسئولیت اجرای این عملیات حساس سطح ۳ را به‌صورت صریح تأیید می‌کنم.</span>
+                    </label>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busyKey === `vconf-${conf.id}` || (conf.accessLevel === 3 && !voiceSpecialAck[conf.id])}
+                      onClick={() => handleDecideVoiceConfirmation(conf, 'confirm')}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>تأیید و ثبت در صف اجرا</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyKey === `vconf-${conf.id}`}
+                      onClick={() => handleDecideVoiceConfirmation(conf, 'cancel')}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#292131] hover:bg-rose-500/25 border border-[#382D42] text-rose-200 text-[11px] font-bold cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>لغو دستور</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Active Conversation + History Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* Active Session Transcript */}
+            <div className="lg:col-span-2 rounded-2xl border border-[#382D42] bg-[#211B29] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-extrabold text-[#F7F3FA]">
+                    {activeVoiceSession ? activeVoiceSession.title : 'گفت‌وگوی جاری فرمانده صوتی'}
+                  </h4>
+                  {activeVoiceSession?.contextSummary && (
+                    <p className="text-[10px] text-[#AAA0B4] mt-0.5">حافظه زمینه: {activeVoiceSession.contextSummary}</p>
+                  )}
+                </div>
+                {data && data.tasks.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={continueTaskId}
+                      onChange={(e) => setContinueTaskId(e.target.value)}
+                      className="max-w-[180px] px-2 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[10px] text-[#F7F3FA]"
+                    >
+                      <option value="">ادامه یک وظیفه با صدا...</option>
+                      {data.tasks.slice(0, 15).map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.title.slice(0, 36)}
+                        </option>
+                      ))}
+                    </select>
+                    {continueTaskId && (
+                      <button
+                        type="button"
+                        onClick={() => handleNewVoiceSession(continueTaskId)}
+                        className="px-2.5 py-1 rounded-lg bg-[#9B6BE0] text-white text-[10px] font-bold cursor-pointer"
+                      >
+                        باز کردن
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2.5 max-h-[380px] overflow-y-auto pl-1">
+                {!activeVoiceSession || activeVoiceSession.turns.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-[#AAA0B4]">
+                    هنوز مکالمه‌ای در این جلسه ثبت نشده است. دکمه میکروفون را بزنید یا یکی از نمونه‌های آماده را انتخاب کنید.
+                  </div>
+                ) : (
+                  activeVoiceSession.turns.map((turn) => (
+                    <div
+                      key={turn.id}
+                      className={`p-3.5 rounded-2xl border text-xs space-y-1.5 ${
+                        turn.role === 'admin'
+                          ? 'bg-[#9B6BE0]/15 border-[#9B6BE0]/35 mr-8'
+                          : 'bg-[#15121B] border-[#382D42] ml-4'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                        <span className={turn.role === 'admin' ? 'font-bold text-[#F0A7C8]' : 'font-bold text-emerald-300'}>
+                          {turn.role === 'admin' ? 'مدیر سایت' : 'فرمانده هوشمند نوا'}
+                        </span>
+                        <div className="flex items-center gap-1.5 text-[#AAA0B4]">
+                          {turn.role === 'manager' && (
+                            <button
+                              type="button"
+                              onClick={() => speakReply(turn.spokenSummary || turn.text)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#211B29] border border-[#382D42] hover:text-[#F0A7C8] cursor-pointer"
+                            >
+                              <Play className="w-2.5 h-2.5" />
+                              <span>پخش صدا</span>
+                            </button>
+                          )}
+                          <span>{new Date(turn.createdAt).toLocaleTimeString('fa-IR')}</span>
+                        </div>
+                      </div>
+                      <p className="text-[#F7F3FA] leading-6 whitespace-pre-wrap">{turn.text}</p>
+                      {(turn.domains.length > 0 || turn.createdTaskIds.length > 0) && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          {turn.domains.map((d) => (
+                            <span
+                              key={`${turn.id}-${d}`}
+                              className="px-2 py-0.5 rounded-full bg-[#211B29] border border-[#382D42] text-[10px] text-[#AAA0B4]"
+                            >
+                              {VOICE_DOMAIN_META[d]?.label || d}
+                            </span>
+                          ))}
+                          {turn.createdTaskIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setView('tasks')}
+                              className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] text-emerald-300 font-bold cursor-pointer"
+                            >
+                              {turn.createdTaskIds.length} وظیفه در صف اجرا ←
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Searchable Session History & Privacy Delete */}
+            <div className="rounded-2xl border border-[#382D42] bg-[#211B29] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-extrabold text-[#F7F3FA]">تاریخچه مکالمات صوتی</h4>
+                {voiceSessions.length > 0 && !voiceConfirmClearAll && (
+                  <button
+                    type="button"
+                    onClick={() => setVoiceConfirmClearAll(true)}
+                    className="text-[10px] text-rose-300 hover:underline cursor-pointer"
+                  >
+                    پاک‌سازی کامل
+                  </button>
+                )}
+              </div>
+
+              {voiceConfirmClearAll && (
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-[11px] text-rose-200 space-y-2">
+                  <p>کل تاریخچه مکالمات صوتی حذف شود؟</p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={handleClearAllVoiceSessions}
+                      className="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold text-[10px] cursor-pointer"
+                    >
+                      بله، پاک شود
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVoiceConfirmClearAll(false)}
+                      className="px-3 py-1 rounded-lg bg-[#15121B] text-[#F7F3FA] text-[10px] cursor-pointer"
+                    >
+                      انصراف
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#AAA0B4] absolute right-3 top-2.5" />
+                <input
+                  type="text"
+                  value={voiceSearch}
+                  onChange={(e) => {
+                    setVoiceSearch(e.target.value);
+                    loadVoiceSessions(e.target.value);
+                  }}
+                  placeholder="جست‌وجو در مکالمات قبلی..."
+                  className="w-full pr-8 pl-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] outline-none"
+                />
+              </div>
+
+              <div className="space-y-2 max-h-[300px] overflow-y-auto pl-1">
+                {voiceSessions.length === 0 ? (
+                  <p className="text-[11px] text-[#AAA0B4] text-center py-6">تاریخچه‌ای ثبت نشده است.</p>
+                ) : (
+                  voiceSessions.map((s) => (
+                    <div
+                      key={s.id}
+                      className={`p-2.5 rounded-xl border text-[11px] flex items-start justify-between gap-2 transition ${
+                        activeVoiceSession?.id === s.id
+                          ? 'bg-[#9B6BE0]/20 border-[#9B6BE0]'
+                          : 'bg-[#15121B] border-[#382D42] hover:border-[#9B6BE0]/40'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setActiveVoiceSessionId(s.id)}
+                        className="text-right flex-1 min-w-0 cursor-pointer"
+                      >
+                        <p className="font-bold text-[#F7F3FA] truncate">{s.title}</p>
+                        <p className="text-[10px] text-[#AAA0B4] mt-0.5">
+                          {s.turns.length} پیام • {new Date(s.updatedAt).toLocaleDateString('fa-IR')}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteVoiceSession(s.id)}
+                        title="حذف جلسه"
+                        className="p-1 text-[#AAA0B4] hover:text-rose-300 cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Connected 13-Domain Strip */}
+          <div className="rounded-2xl border border-[#382D42] bg-[#211B29] p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-extrabold text-[#F7F3FA]">زیرایجنت‌ها و بخش‌های متصل به فرمانده صوتی (۱۳ واحد)</h4>
+              <div className="flex flex-wrap gap-1.5 text-[10px]">
+                <button type="button" onClick={() => setView('tasks')} className="px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[#F0A7C8] cursor-pointer">
+                  صف وظایف
+                </button>
+                <button type="button" onClick={() => setView('growth')} className="px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[#F0A7C8] cursor-pointer">
+                  موتور رشد
+                </button>
+                <button type="button" onClick={() => setView('approvals')} className="px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[#F0A7C8] cursor-pointer">
+                  مرکز تأییدها
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.keys(VOICE_DOMAIN_META) as VoiceDomainId[]).map((d) => (
+                <span
+                  key={d}
+                  className="px-2.5 py-1 rounded-full bg-[#15121B] border border-[#382D42] text-[10px] text-[#F7F3FA]"
+                >
+                  {VOICE_DOMAIN_META[d].label}
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 

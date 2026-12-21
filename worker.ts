@@ -53,6 +53,34 @@ import {
   IntegrationStatus,
   planTasksFromCommandFallback,
   PoemLicenseStatus,
+  computeContentHash,
+  computeOpportunityScore,
+  deriveReferralCode,
+  getAmbassadorTier,
+  GrowthAttributionRow,
+  GrowthCampaignStatus,
+  GrowthCostType,
+  GrowthEventType,
+  GrowthOpportunityCategory,
+  GrowthOpportunityStatus,
+  GrowthSocialChannel,
+  INITIAL_DISCOVERY_SOURCES,
+  OutreachConsentStatus,
+  OutreachRole,
+  OutreachStatus,
+  sanitizeUtmValue,
+  buildVoiceFallbackDomains,
+  detectSensitiveVoiceIntent,
+  VOICE_DOMAIN_META,
+  VoiceActionType,
+  VoiceAssistantName,
+  VoiceCommanderState,
+  VoiceDomainId,
+  VoiceLanguage,
+  VoicePendingConfirmation,
+  VoiceProvidersStatus,
+  VoiceSessionRecord,
+  VoiceTurnRecord,
 } from "./shared/aiManager.ts";
 import { sanitizeAvatarId } from "./shared/avatars.ts";
 import {
@@ -878,6 +906,85 @@ async function ensureRadioSchema(db: D1Database) {
       )`
     )
     .run();
+
+  // Nava Growth Engine — additive D1 migrations
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS growth_campaigns (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, channel TEXT NOT NULL, objective TEXT NOT NULL,
+      utm_campaign TEXT NOT NULL, budget_limit_tomans INTEGER NOT NULL DEFAULT 0, spent_tomans INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'draft', approval_required INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    )`
+  ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS growth_opportunities (
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, source_url TEXT NOT NULL, category TEXT NOT NULL,
+      audience_fit INTEGER NOT NULL DEFAULT 7, authority INTEGER NOT NULL DEFAULT 6, cost_type TEXT NOT NULL DEFAULT 'free',
+      estimated_reach INTEGER NOT NULL DEFAULT 6, score INTEGER NOT NULL DEFAULT 60, tailored_pitch TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'discovered', result_note TEXT NOT NULL DEFAULT '', anti_spam_checked INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    )`
+  ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS growth_outreach (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, public_contact_channel TEXT NOT NULL,
+      contact_handle_or_url TEXT NOT NULL, audience_note TEXT NOT NULL DEFAULT '', tailored_message TEXT NOT NULL DEFAULT '',
+      consent_status TEXT NOT NULL DEFAULT 'pending', status TEXT NOT NULL DEFAULT 'identified',
+      follow_up_date TEXT, last_outcome TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    )`
+  ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS growth_social_drafts (
+      id TEXT PRIMARY KEY, source_kind TEXT NOT NULL, source_title TEXT NOT NULL, channel TEXT NOT NULL,
+      title TEXT NOT NULL, caption TEXT NOT NULL, hashtags_json TEXT NOT NULL DEFAULT '[]',
+      thumbnail_hint TEXT NOT NULL DEFAULT '', content_hash TEXT NOT NULL, scheduled_date TEXT,
+      status TEXT NOT NULL DEFAULT 'awaiting_approval', duplicate_warning TEXT, created_at TEXT NOT NULL
+    )`
+  ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS growth_referrals (
+      id TEXT PRIMARY KEY, referrer_user_id TEXT NOT NULL, referrer_code TEXT NOT NULL, referred_user_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'registered', fraud_reason TEXT, points_awarded INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+    )`
+  ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS growth_events (
+      id TEXT PRIMARY KEY, event_type TEXT NOT NULL, utm_source TEXT NOT NULL DEFAULT 'direct',
+      utm_medium TEXT NOT NULL DEFAULT 'none', utm_campaign TEXT NOT NULL DEFAULT 'organic',
+      referral_code TEXT NOT NULL DEFAULT '', path TEXT NOT NULL DEFAULT '/', user_id TEXT, created_at TEXT NOT NULL
+    )`
+  ).run();
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS growth_reports (
+      id TEXT PRIMARY KEY, period TEXT NOT NULL, headline TEXT NOT NULL, summary TEXT NOT NULL,
+      next_actions_json TEXT NOT NULL DEFAULT '[]', metrics_snapshot_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL
+    )`
+  ).run();
+
+  const existingOpps = await db.prepare(`SELECT COUNT(*) AS cnt FROM growth_opportunities`).first<{ cnt: number }>();
+  if (!existingOpps || Number(existingOpps.cnt) === 0) {
+    for (let i = 0; i < INITIAL_DISCOVERY_SOURCES.length; i += 1) {
+      const s = INITIAL_DISCOVERY_SOURCES[i];
+      await db.prepare(
+        `INSERT OR IGNORE INTO growth_opportunities (id, title, source_url, category, audience_fit, authority, cost_type, estimated_reach, score, tailored_pitch, status, result_note, anti_spam_checked, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'discovered', ?, 1, ?, ?)`
+      ).bind(`opp_seed_${i + 1}`, s.title, s.sourceUrl, s.category, s.audienceFit, s.authority, s.costType, s.estimatedReach, computeOpportunityScore(s.audienceFit, s.authority, s.costType, s.estimatedReach), s.resultNote, nowIso, nowIso).run();
+    }
+  }
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS voice_sessions (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      language TEXT NOT NULL DEFAULT 'fa-IR',
+      context_summary TEXT NOT NULL DEFAULT '',
+      active_domain TEXT,
+      referenced_task_id TEXT,
+      turns_json TEXT NOT NULL DEFAULT '[]',
+      confirmations_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`
+  ).run();
 }
 
 async function readWorkerUserStreak(db: D1Database | undefined, userId: string): Promise<UserStreakState> {
@@ -6522,6 +6629,714 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       await env.RADIO_DB.prepare(`UPDATE ai_manager_poems SET status = ?, updated_at = ? WHERE id = ?`).bind(decision, new Date().toISOString(), poemId).run();
       await writeWorkerAiLog(env.RADIO_DB, "admin", "lyrics", decision === "approved" ? "تایید شعر برای بانک نوا" : "رد شعر پیشنهادی", 2, decision === "approved" ? "success" : "warning", String(poem.title));
       return Response.json({ ok: true });
+    }
+
+    // =======================================================================
+    // NAVA GROWTH ENGINE — Attribution, Referrals, Campaigns, Outreach, Reports
+    // =======================================================================
+    if (url.pathname === "/api/growth/track" && request.method === "POST") {
+      if (!env.RADIO_DB) return Response.json({ ok: false }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const validTypes = new Set<GrowthEventType>(["visit", "signup", "activation", "return"]);
+        const eventType = validTypes.has(body.eventType as GrowthEventType) ? String(body.eventType) : "visit";
+        const userId = await getRequestUserId(request, env);
+        await env.RADIO_DB.prepare(
+          `INSERT INTO growth_events (id, event_type, utm_source, utm_medium, utm_campaign, referral_code, path, user_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(
+          `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          eventType,
+          sanitizeUtmValue(body.utmSource, "direct"),
+          sanitizeUtmValue(body.utmMedium, "none"),
+          sanitizeUtmValue(body.utmCampaign, "organic"),
+          String(body.referralCode || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20),
+          String(body.path || "/").slice(0, 120),
+          userId,
+          new Date().toISOString()
+        ).run();
+        return Response.json({ ok: true }, { status: 201 });
+      } catch {
+        return Response.json({ error: "خطا در ثبت رویداد." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/growth/my-referral" && request.method === "GET") {
+      const userId = await getRequestUserId(request, env);
+      if (!userId) return Response.json({ error: "ابتدا وارد حساب کاربری شوید." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const code = deriveReferralCode(userId);
+      const rows = await env.RADIO_DB.prepare(`SELECT status, points_awarded FROM growth_referrals WHERE referrer_user_id = ?`).bind(userId).all<{ status: string; points_awarded: number }>();
+      const valid = (rows.results || []).filter((r) => r.status !== "flagged_fraud");
+      const activatedCount = valid.filter((r) => r.status === "activated").length;
+      const points = valid.reduce((a, r) => a + Number(r.points_awarded || 0), 0);
+      return Response.json({
+        referralCode: code,
+        referralUrl: `${url.origin}/?ref=${encodeURIComponent(code)}&utm_source=referral&utm_medium=ambassador`,
+        registeredCount: valid.length,
+        activatedCount,
+        points,
+        tierLabel: getAmbassadorTier(points),
+      });
+    }
+
+    if (url.pathname === "/api/growth/claim-referral" && request.method === "POST") {
+      const userId = await getRequestUserId(request, env);
+      if (!userId) return Response.json({ error: "ابتدا وارد حساب کاربری شوید." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      const body = (await request.json().catch(() => ({}))) as { referralCode?: string };
+      const rawCode = String(body.referralCode || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+      if (!rawCode.startsWith("NV-") || rawCode.length < 6) return Response.json({ error: "کد دعوت نامعتبر است." }, { status: 400 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const existing = await env.RADIO_DB.prepare(`SELECT status FROM growth_referrals WHERE referred_user_id = ? LIMIT 1`).bind(userId).first<{ status: string }>();
+      if (existing) return Response.json({ ok: true, alreadyClaimed: true, status: existing.status });
+      const users = await env.RADIO_DB.prepare(`SELECT id FROM users LIMIT 500`).all<{ id: string }>();
+      const referrer = (users.results || []).find((u) => deriveReferralCode(u.id) === rawCode);
+      if (!referrer) return Response.json({ error: "صاحب کد دعوت یافت نشد." }, { status: 404 });
+      const now = new Date().toISOString();
+      if (referrer.id === userId) {
+        await env.RADIO_DB.prepare(`INSERT INTO growth_referrals (id, referrer_user_id, referrer_code, referred_user_id, status, fraud_reason, points_awarded, created_at) VALUES (?, ?, ?, ?, 'flagged_fraud', ?, 0, ?)`)
+          .bind(`ref-${Date.now()}`, referrer.id, rawCode, userId, "دعوت از حساب خود مجاز نیست.", now).run();
+        return Response.json({ error: "امکان ثبت کد دعوت خودتان وجود ندارد." }, { status: 400 });
+      }
+      const oneHourAgoIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const recentRow = await env.RADIO_DB.prepare(
+        `SELECT COUNT(*) AS cnt FROM growth_referrals WHERE referrer_user_id = ? AND created_at >= ?`
+      ).bind(referrer.id, oneHourAgoIso).first<{ cnt: number }>();
+      const flagged = Number(recentRow?.cnt || 0) >= 10;
+      const status = flagged ? "flagged_fraud" : "registered";
+      const fraudReason = flagged ? "تعداد بالای ثبت‌نام در بازه کوتاه — نیازمند بررسی مدیر." : null;
+      const points = flagged ? 0 : 15;
+      await env.RADIO_DB.prepare(
+        `INSERT INTO growth_referrals (id, referrer_user_id, referrer_code, referred_user_id, status, fraud_reason, points_awarded, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(`ref-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, referrer.id, rawCode, userId, status, fraudReason, points, now).run();
+      return Response.json({ ok: true, status, pointsAwarded: points }, { status: 201 });
+    }
+
+    if (url.pathname === "/api/admin/growth/dashboard" && request.method === "GET") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const [cmpRes, oppRes, outRes, socRes, refRes, evRes, repRes, usersRes] = await Promise.all([
+        env.RADIO_DB.prepare(`SELECT * FROM growth_campaigns ORDER BY created_at DESC LIMIT 80`).all<Record<string, unknown>>(),
+        env.RADIO_DB.prepare(`SELECT * FROM growth_opportunities ORDER BY score DESC LIMIT 100`).all<Record<string, unknown>>(),
+        env.RADIO_DB.prepare(`SELECT * FROM growth_outreach ORDER BY created_at DESC LIMIT 100`).all<Record<string, unknown>>(),
+        env.RADIO_DB.prepare(`SELECT * FROM growth_social_drafts ORDER BY created_at DESC LIMIT 100`).all<Record<string, unknown>>(),
+        env.RADIO_DB.prepare(`SELECT * FROM growth_referrals ORDER BY created_at DESC LIMIT 100`).all<Record<string, unknown>>(),
+        env.RADIO_DB.prepare(`SELECT * FROM growth_events ORDER BY created_at DESC LIMIT 1000`).all<Record<string, unknown>>(),
+        env.RADIO_DB.prepare(`SELECT * FROM growth_reports ORDER BY created_at DESC LIMIT 30`).all<Record<string, unknown>>(),
+        env.RADIO_DB.prepare(`SELECT id, display_name FROM users LIMIT 500`).all<{ id: string; display_name: string }>(),
+      ]);
+      const events = evRes.results || [];
+      const sourceMap = new Map<string, GrowthAttributionRow>();
+      const campaignMap = new Map<string, GrowthAttributionRow>();
+      let visits = 0, signups = 0, activations = 0, returns = 0;
+      for (const e of events) {
+        const t = String(e.event_type);
+        if (t === "visit") visits += 1;
+        if (t === "signup") signups += 1;
+        if (t === "activation") activations += 1;
+        if (t === "return") returns += 1;
+        const sk = String(e.utm_source || "direct");
+        const ck = String(e.utm_campaign || "organic");
+        const sr = sourceMap.get(sk) || { key: sk, visits: 0, signups: 0, activations: 0, returns: 0 };
+        const cr = campaignMap.get(ck) || { key: ck, visits: 0, signups: 0, activations: 0, returns: 0 };
+        if (t === "visit") { sr.visits += 1; cr.visits += 1; }
+        if (t === "signup") { sr.signups += 1; cr.signups += 1; }
+        if (t === "activation") { sr.activations += 1; cr.activations += 1; }
+        if (t === "return") { sr.returns += 1; cr.returns += 1; }
+        sourceMap.set(sk, sr);
+        campaignMap.set(ck, cr);
+      }
+      const userMap = new Map((usersRes.results || []).map((u) => [u.id, u.display_name]));
+      const refs = (refRes.results || []).map((r) => ({
+        id: String(r.id), referrerUserId: String(r.referrer_user_id), referrerCode: String(r.referrer_code),
+        referredUserId: String(r.referred_user_id), status: String(r.status), fraudReason: r.fraud_reason ? String(r.fraud_reason) : null,
+        pointsAwarded: Number(r.points_awarded || 0), createdAt: String(r.created_at),
+      }));
+      const ambMap = new Map<string, { totalReferred: number; activatedCount: number; flaggedCount: number; points: number }>();
+      for (const r of refs) {
+        const c = ambMap.get(r.referrerUserId) || { totalReferred: 0, activatedCount: 0, flaggedCount: 0, points: 0 };
+        if (r.status === "flagged_fraud") c.flaggedCount += 1;
+        else { c.totalReferred += 1; if (r.status === "activated") c.activatedCount += 1; c.points += r.pointsAwarded; }
+        ambMap.set(r.referrerUserId, c);
+      }
+      const ambassadors = Array.from(ambMap.entries()).map(([uid, v]) => ({
+        userId: uid, displayName: userMap.get(uid) || "کاربر نوا", referralCode: deriveReferralCode(uid),
+        tierLabel: getAmbassadorTier(v.points), ...v,
+      })).sort((a, b) => b.points - a.points);
+      const campaigns = (cmpRes.results || []).map((c) => ({
+        id: String(c.id), name: String(c.name), channel: String(c.channel), objective: String(c.objective),
+        utmCampaign: String(c.utm_campaign), budgetLimitTomans: Number(c.budget_limit_tomans || 0),
+        spentTomans: Number(c.spent_tomans || 0), status: String(c.status), approvalRequired: Boolean(c.approval_required),
+        notes: String(c.notes || ""), createdAt: String(c.created_at), updatedAt: String(c.updated_at),
+      }));
+      const opportunities = (oppRes.results || []).map((o) => ({
+        id: String(o.id), title: String(o.title), sourceUrl: String(o.source_url), category: String(o.category),
+        audienceFit: Number(o.audience_fit || 7), authority: Number(o.authority || 6), costType: String(o.cost_type),
+        estimatedReach: Number(o.estimated_reach || 6), score: Number(o.score || 60), tailoredPitch: String(o.tailored_pitch || ""),
+        status: String(o.status), resultNote: String(o.result_note || ""), antiSpamChecked: Boolean(o.anti_spam_checked),
+        createdAt: String(o.created_at), updatedAt: String(o.updated_at),
+      }));
+      const outreach = (outRes.results || []).map((o) => ({
+        id: String(o.id), name: String(o.name), role: String(o.role), publicContactChannel: String(o.public_contact_channel),
+        contactHandleOrUrl: String(o.contact_handle_or_url), audienceNote: String(o.audience_note || ""),
+        tailoredMessage: String(o.tailored_message || ""), consentStatus: String(o.consent_status),
+        status: String(o.status), followUpDate: o.follow_up_date ? String(o.follow_up_date) : null,
+        lastOutcome: String(o.last_outcome || ""), createdAt: String(o.created_at), updatedAt: String(o.updated_at),
+      }));
+      const socialDrafts = (socRes.results || []).map((d) => {
+        let hashtags: string[] = [];
+        try { hashtags = JSON.parse(String(d.hashtags_json || "[]")); } catch { hashtags = []; }
+        return {
+          id: String(d.id), sourceKind: String(d.source_kind), sourceTitle: String(d.source_title), channel: String(d.channel),
+          title: String(d.title), caption: String(d.caption), hashtags, thumbnailHint: String(d.thumbnail_hint || ""),
+          contentHash: String(d.content_hash), scheduledDate: d.scheduled_date ? String(d.scheduled_date) : null,
+          status: String(d.status), duplicateWarning: d.duplicate_warning ? String(d.duplicate_warning) : null, createdAt: String(d.created_at),
+        };
+      });
+      const reports = (repRes.results || []).map((r) => {
+        let nextActions: string[] = [];
+        let metricsSnapshot = {};
+        try { nextActions = JSON.parse(String(r.next_actions_json || "[]")); } catch { nextActions = []; }
+        try { metricsSnapshot = JSON.parse(String(r.metrics_snapshot_json || "{}")); } catch { metricsSnapshot = {}; }
+        return { id: String(r.id), period: String(r.period), headline: String(r.headline), summary: String(r.summary), nextActions, metricsSnapshot, createdAt: String(r.created_at) };
+      });
+      return Response.json({
+        campaigns, opportunities, outreach, socialDrafts, referrals: refs, ambassadors, reports,
+        attributionBySource: Array.from(sourceMap.values()).sort((a, b) => b.visits - a.visits),
+        attributionByCampaign: Array.from(campaignMap.values()).sort((a, b) => b.visits - a.visits),
+        totals: {
+          visits, signups, activations, returns, totalUsers: (usersRes.results || []).length,
+          validReferrals: refs.filter((r) => r.status !== "flagged_fraud").length,
+          flaggedReferrals: refs.filter((r) => r.status === "flagged_fraud").length,
+          totalBudgetTomans: campaigns.reduce((a, c) => a + c.budgetLimitTomans, 0),
+          totalSpentTomans: campaigns.reduce((a, c) => a + c.spentTomans, 0),
+          opportunitiesCount: opportunities.length,
+          opportunitiesPublished: opportunities.filter((o) => o.status === "published" || o.status === "measured").length,
+          partneredOutreach: outreach.filter((o) => o.status === "partnered").length,
+        },
+        integrations: {
+          telegram: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID),
+          youtube: Boolean(env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REFRESH_TOKEN),
+          instagram: Boolean(env.INSTAGRAM_ACCESS_TOKEN && env.INSTAGRAM_ACCOUNT_ID),
+          gsc: Boolean(env.GSC_SITE_URL && env.GSC_ACCESS_TOKEN),
+          gemini: Boolean(env.GEMINI_API_KEY),
+        },
+      });
+    }
+
+    if (url.pathname === "/api/admin/growth/campaigns" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const name = String(body.name || "").trim().slice(0, 120);
+      if (!name) return Response.json({ error: "نام کمپین الزامی است." }, { status: 400 });
+      const budget = Math.max(0, Math.floor(Number(body.budgetLimitTomans) || 0));
+      const now = new Date().toISOString();
+      const id = `cmp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      await env.RADIO_DB.prepare(
+        `INSERT INTO growth_campaigns (id, name, channel, objective, utm_campaign, budget_limit_tomans, spent_tomans, status, approval_required, notes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`
+      ).bind(id, name, String(body.channel || "چندکاناله").slice(0, 60), String(body.objective || "جذب کاربر واقعی").slice(0, 240), sanitizeUtmValue(body.utmCampaign || name, "campaign"), budget, budget > 0 ? "awaiting_approval" : "draft", budget > 0 ? 1 : 0, String(body.notes || "").slice(0, 400), now, now).run();
+      if (budget > 0) {
+        await env.RADIO_DB.prepare(`INSERT INTO ai_manager_approvals (id, task_id, agent_id, title, summary, payload_preview, access_level, status, created_at) VALUES (?, NULL, 'content', ?, ?, ?, 2, 'pending', ?)`)
+          .bind(`aprv-${Date.now()}`, `تایید سقف بودجه کمپین: ${name}`, `سقف بودجه: ${budget}`, `کانال: ${String(body.channel || "چندکاناله")}`, now).run();
+      }
+      return Response.json({ ok: true, id }, { status: 201 });
+    }
+
+    const gCmpMatch = url.pathname.match(/^\/api\/admin\/growth\/campaigns\/([^/]+)$/);
+    if (gCmpMatch && request.method === "PATCH") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const id = decodeURIComponent(gCmpMatch[1]);
+      const body = (await request.json().catch(() => ({}))) as { status?: GrowthCampaignStatus; spentTomans?: number };
+      const cur = await env.RADIO_DB.prepare(`SELECT budget_limit_tomans, spent_tomans, status FROM growth_campaigns WHERE id = ?`).bind(id).first<{ budget_limit_tomans: number; spent_tomans: number; status: string }>();
+      if (!cur) return Response.json({ error: "کمپین یافت نشد." }, { status: 404 });
+      const nextSpent = typeof body.spentTomans === "number" ? Math.max(0, Math.floor(body.spentTomans)) : Number(cur.spent_tomans);
+      if (Number(cur.budget_limit_tomans) > 0 && nextSpent > Number(cur.budget_limit_tomans)) {
+        return Response.json({ error: "هزینه از سقف بودجه تاییدشده بیشتر است." }, { status: 400 });
+      }
+      await env.RADIO_DB.prepare(`UPDATE growth_campaigns SET status = ?, spent_tomans = ?, updated_at = ? WHERE id = ?`)
+        .bind(body.status || cur.status, nextSpent, new Date().toISOString(), id).run();
+      return Response.json({ ok: true });
+    }
+
+    if (url.pathname === "/api/admin/growth/opportunities" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const title = String(body.title || "").trim().slice(0, 160);
+      const rawUrl = String(body.sourceUrl || "").trim();
+      if (!title || !/^https?:\/\//i.test(rawUrl)) return Response.json({ error: "عنوان و نشانی معتبر الزامی است." }, { status: 400 });
+      const fit = Math.max(1, Math.min(10, Number(body.audienceFit) || 7));
+      const auth = Math.max(1, Math.min(10, Number(body.authority) || 6));
+      const reach = Math.max(1, Math.min(10, Number(body.estimatedReach) || 6));
+      const costType: GrowthCostType = body.costType === "paid" ? "paid" : body.costType === "low_cost" ? "low_cost" : "free";
+      const now = new Date().toISOString();
+      const id = `opp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      await env.RADIO_DB.prepare(
+        `INSERT INTO growth_opportunities (id, title, source_url, category, audience_fit, authority, cost_type, estimated_reach, score, status, result_note, anti_spam_checked, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'discovered', ?, 1, ?, ?)`
+      ).bind(id, title, rawUrl.slice(0, 300), String(body.category || "blog") as GrowthOpportunityCategory, fit, auth, costType, reach, computeOpportunityScore(fit, auth, costType, reach), String(body.resultNote || "").slice(0, 400), now, now).run();
+      return Response.json({ ok: true, id }, { status: 201 });
+    }
+
+    const gOppMatch = url.pathname.match(/^\/api\/admin\/growth\/opportunities\/([^/]+)$/);
+    if (gOppMatch && request.method === "PATCH") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const id = decodeURIComponent(gOppMatch[1]);
+      const body = (await request.json().catch(() => ({}))) as { status?: GrowthOpportunityStatus; resultNote?: string };
+      await env.RADIO_DB.prepare(`UPDATE growth_opportunities SET status = COALESCE(?, status), result_note = COALESCE(?, result_note), updated_at = ? WHERE id = ?`)
+        .bind(body.status || null, typeof body.resultNote === "string" ? body.resultNote.slice(0, 500) : null, new Date().toISOString(), id).run();
+      return Response.json({ ok: true });
+    }
+
+    const gOppPitchMatch = url.pathname.match(/^\/api\/admin\/growth\/opportunities\/([^/]+)\/pitch$/);
+    if (gOppPitchMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const id = decodeURIComponent(gOppPitchMatch[1]);
+      const opp = await env.RADIO_DB.prepare(`SELECT title, category, result_note FROM growth_opportunities WHERE id = ?`).bind(id).first<{ title: string; category: string; result_note: string }>();
+      if (!opp) return Response.json({ error: "فرصت یافت نشد." }, { status: 404 });
+      let pitch = `سلام و احترام، وب‌سایت نوا (https://studionava.ir) یک فضای فارسی رایگان برای تمرین آواز، دکلمه، تحلیل صدا و رادیوی آثار برگزیده است. خوشحال می‌شویم در صورت تناسب با مخاطبان «${opp.title}» آن را بررسی و معرفی کنید.`;
+      if (env.GEMINI_API_KEY) {
+        const aiRes = await callGeminiRest(env.GEMINI_API_KEY, { contents: [{ parts: [{ text: `پیام معرفی کوتاه، محترمانه و بدون اسپم به فارسی برای معرفی نوا (https://studionava.ir) به: ${opp.title}` }] }], generationConfig: { temperature: 0.5 } }, 15000);
+        if (aiRes.ok) pitch = aiRes.text.trim().slice(0, 1500);
+      }
+      await env.RADIO_DB.prepare(`UPDATE growth_opportunities SET tailored_pitch = ?, updated_at = ? WHERE id = ?`).bind(pitch, new Date().toISOString(), id).run();
+      return Response.json({ ok: true, tailoredPitch: pitch });
+    }
+
+    if (url.pathname === "/api/admin/growth/outreach" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const name = String(body.name || "").trim().slice(0, 120);
+      const handle = String(body.contactHandleOrUrl || "").trim().slice(0, 200);
+      if (!name || !handle) return Response.json({ error: "نام و راه ارتباطی عمومی الزامی است." }, { status: 400 });
+      const now = new Date().toISOString();
+      const id = `out-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      await env.RADIO_DB.prepare(
+        `INSERT INTO growth_outreach (id, name, role, public_contact_channel, contact_handle_or_url, audience_note, consent_status, status, follow_up_date, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending', 'identified', ?, ?, ?)`
+      ).bind(id, name, String(body.role || "instructor") as OutreachRole, String(body.publicContactChannel || "صفحه رسمی عمومی").slice(0, 80), handle, String(body.audienceNote || "").slice(0, 300), body.followUpDate ? String(body.followUpDate).slice(0, 30) : null, now, now).run();
+      return Response.json({ ok: true, id }, { status: 201 });
+    }
+
+    const gOutMatch = url.pathname.match(/^\/api\/admin\/growth\/outreach\/([^/]+)$/);
+    if (gOutMatch && request.method === "PATCH") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const id = decodeURIComponent(gOutMatch[1]);
+      const body = (await request.json().catch(() => ({}))) as { status?: OutreachStatus; consentStatus?: OutreachConsentStatus; lastOutcome?: string };
+      const curOut = await env.RADIO_DB.prepare(`SELECT consent_status FROM growth_outreach WHERE id = ?`).bind(id).first<{ consent_status: string }>();
+      if (!curOut) return Response.json({ error: "مخاطب یافت نشد." }, { status: 404 });
+      const effectiveConsent = body.consentStatus || curOut.consent_status;
+      if (body.status === "contacted" && effectiveConsent === "declined") {
+        return Response.json({ error: "به دلیل انصراف مخاطب، تماس مجدد مجاز نیست." }, { status: 400 });
+      }
+      await env.RADIO_DB.prepare(`UPDATE growth_outreach SET status = COALESCE(?, status), consent_status = COALESCE(?, consent_status), last_outcome = COALESCE(?, last_outcome), updated_at = ? WHERE id = ?`)
+        .bind(body.status || null, body.consentStatus || null, typeof body.lastOutcome === "string" ? body.lastOutcome.slice(0, 400) : null, new Date().toISOString(), id).run();
+      return Response.json({ ok: true });
+    }
+
+    const gOutPitchMatch = url.pathname.match(/^\/api\/admin\/growth\/outreach\/([^/]+)\/pitch$/);
+    if (gOutPitchMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const id = decodeURIComponent(gOutPitchMatch[1]);
+      const c = await env.RADIO_DB.prepare(`SELECT name, role, audience_note FROM growth_outreach WHERE id = ?`).bind(id).first<{ name: string; role: string; audience_note: string }>();
+      if (!c) return Response.json({ error: "مخاطب یافت نشد." }, { status: 404 });
+      let msg = `سلام ${c.name} عزیز، فعالیت هنری شما ارزشمند است. در وب‌سایت نوا (https://studionava.ir) ابزار رایگان تحلیل صدا و رادیوی معرفی هنرمندان را داریم و خوشحال می‌شویم در صورت تمایل همکاری داشته باشیم.`;
+      if (env.GEMINI_API_KEY) {
+        const aiRes = await callGeminiRest(env.GEMINI_API_KEY, { contents: [{ parts: [{ text: `پیام همکاری کوتاه، محترمانه و بدون اسپم به فارسی برای ${c.name} (${c.role}) درباره نوا (https://studionava.ir).` }] }], generationConfig: { temperature: 0.5 } }, 15000);
+        if (aiRes.ok) msg = aiRes.text.trim().slice(0, 1500);
+      }
+      await env.RADIO_DB.prepare(`UPDATE growth_outreach SET tailored_message = ?, status = 'awaiting_approval', updated_at = ? WHERE id = ?`).bind(msg, new Date().toISOString(), id).run();
+      return Response.json({ ok: true, tailoredMessage: msg });
+    }
+
+    if (url.pathname === "/api/admin/growth/social-drafts" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const sourceTitle = String(body.sourceTitle || "").trim().slice(0, 140);
+      if (!sourceTitle) return Response.json({ error: "عنوان منبع الزامی است." }, { status: 400 });
+      const channel: GrowthSocialChannel = body.channel === "youtube" ? "youtube" : body.channel === "telegram" ? "telegram" : "instagram";
+      const caption = `${sourceTitle}\n\nهمین حالا در وب‌سایت نوا تجربه کنید: https://studionava.ir`;
+      const hash = computeContentHash(`${channel}|${sourceTitle}|${caption}`);
+      const dup = await env.RADIO_DB.prepare(`SELECT id FROM growth_social_drafts WHERE content_hash = ? LIMIT 1`).bind(hash).first();
+      const now = new Date().toISOString();
+      const id = `soc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const hashtags = ["نوا", "موسیقی_فارسی", "آواز"];
+      await env.RADIO_DB.prepare(
+        `INSERT INTO growth_social_drafts (id, source_kind, source_title, channel, title, caption, hashtags_json, thumbnail_hint, content_hash, scheduled_date, status, duplicate_warning, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'awaiting_approval', ?, ?)`
+      ).bind(id, String(body.sourceKind || "site"), sourceTitle, channel, sourceTitle, caption, JSON.stringify(hashtags), `کاور بنفش و صورتی: ${sourceTitle}`, hash, body.scheduledDate ? String(body.scheduledDate).slice(0, 30) : null, dup ? "محتوای مشابهی قبلاً ثبت شده است." : null, now).run();
+      await env.RADIO_DB.prepare(
+        `INSERT INTO ai_manager_approvals (id, task_id, agent_id, title, summary, payload_preview, access_level, status, created_at)
+         VALUES (?, NULL, ?, ?, ?, ?, 2, 'pending', ?)`
+      ).bind(
+        `aprv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        channel,
+        `تایید انتشار محتوای ${channel === "instagram" ? "اینستاگرام" : channel === "youtube" ? "یوتوب" : "تلگرام"}: ${sourceTitle}`,
+        caption.slice(0, 160),
+        `${caption}\n\nهشتگ‌ها: ${hashtags.map((h) => "#" + h).join(" ")}`,
+        now
+      ).run();
+      return Response.json({ ok: true, id }, { status: 201 });
+    }
+
+    if (url.pathname === "/api/admin/growth/reports/generate" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const body = (await request.json().catch(() => ({}))) as { period?: string };
+      const period = body.period === "daily" ? "daily" : "weekly";
+      const sinceIso = new Date(Date.now() - (period === "daily" ? 86400000 : 7 * 86400000)).toISOString();
+      const [evRes, refCnt, oppCnt, outCnt] = await Promise.all([
+        env.RADIO_DB.prepare(`SELECT event_type FROM growth_events WHERE created_at >= ?`).bind(sinceIso).all<{ event_type: string }>(),
+        env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM growth_referrals WHERE status != 'flagged_fraud' AND created_at >= ?`).bind(sinceIso).first<{ cnt: number }>(),
+        env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM growth_opportunities WHERE status IN ('published','measured')`).first<{ cnt: number }>(),
+        env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM growth_outreach WHERE status = 'partnered'`).first<{ cnt: number }>(),
+      ]);
+      const evs = evRes.results || [];
+      const snap = {
+        visits: evs.filter((e) => e.event_type === "visit").length,
+        signups: evs.filter((e) => e.event_type === "signup").length,
+        activations: evs.filter((e) => e.event_type === "activation").length,
+        returns: evs.filter((e) => e.event_type === "return").length,
+        validReferrals: Number(refCnt?.cnt || 0),
+        opportunitiesPublished: Number(oppCnt?.cnt || 0),
+        partneredOutreach: Number(outCnt?.cnt || 0),
+      };
+      const id = `rep-${Date.now()}`;
+      const headline = period === "daily" ? "گزارش رشد روزانه نوا" : "گزارش رشد هفتگی نوا";
+      const summary = `داده‌های واقعی ثبت‌شده: ${snap.visits} بازدید، ${snap.signups} ثبت‌نام، ${snap.activations} فعال‌سازی، ${snap.validReferrals} دعوت معتبر، ${snap.opportunitiesPublished} انتشار معرفی و ${snap.partneredOutreach} همکاری فعال.`;
+      await env.RADIO_DB.prepare(`INSERT INTO growth_reports (id, period, headline, summary, next_actions_json, metrics_snapshot_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .bind(id, period, headline, summary, JSON.stringify(["انتشار لینک دارای شناسه منبع در کانال‌های فعال نوا", "بررسی فرصت‌های معرفی با امتیاز بالاتر از ۷۵", "یادآوری لینک دعوت به کاربران فعال"]), JSON.stringify(snap), new Date().toISOString()).run();
+      return Response.json({ ok: true, id }, { status: 201 });
+    }
+
+    // =======================================================================
+    // NAVA VOICE COMMANDER — D1 Sessions, STT/TTS Proxy & Confirmation Gate
+    // =======================================================================
+    const voiceProviders: VoiceProvidersStatus = {
+      geminiStt: Boolean(env.GEMINI_API_KEY),
+      geminiTts: Boolean(env.GEMINI_API_KEY),
+      geminiOrchestrator: Boolean(env.GEMINI_API_KEY),
+      browserFallback: true,
+    };
+    const parseVoiceRow = (row: Record<string, unknown>): VoiceSessionRecord => {
+      let turns: VoiceTurnRecord[] = [];
+      let pendingConfirmations: VoicePendingConfirmation[] = [];
+      try { turns = JSON.parse(String(row.turns_json || "[]")); } catch { turns = []; }
+      try { pendingConfirmations = JSON.parse(String(row.confirmations_json || "[]")); } catch { pendingConfirmations = []; }
+      return {
+        id: String(row.id),
+        title: String(row.title),
+        language: (row.language === "en-US" ? "en-US" : "fa-IR") as VoiceLanguage,
+        contextSummary: String(row.context_summary || ""),
+        activeDomain: row.active_domain ? (String(row.active_domain) as VoiceDomainId) : null,
+        referencedTaskId: row.referenced_task_id ? String(row.referenced_task_id) : null,
+        turns,
+        pendingConfirmations,
+        createdAt: String(row.created_at),
+        updatedAt: String(row.updated_at),
+      };
+    };
+
+    if (url.pathname === "/api/admin/voice-commander/sessions" && request.method === "GET") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+      const rows = await env.RADIO_DB.prepare(`SELECT * FROM voice_sessions ORDER BY updated_at DESC LIMIT 60`).all<Record<string, unknown>>();
+      const all = (rows.results || []).map(parseVoiceRow);
+      const filtered = q
+        ? all.filter((s) => s.title.toLowerCase().includes(q) || s.contextSummary.toLowerCase().includes(q) || s.turns.some((t) => t.text.toLowerCase().includes(q)))
+        : all;
+      const pendingConfirmations = all.flatMap((s) => s.pendingConfirmations.filter((c) => c.status === "pending"));
+      return Response.json({ sessions: filtered, pendingConfirmations, providers: voiceProviders });
+    }
+
+    if (url.pathname === "/api/admin/voice-commander/sessions" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const body = (await request.json().catch(() => ({}))) as { title?: string; language?: string; continueTaskId?: string };
+      const now = new Date().toISOString();
+      const id = `vs-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const session: VoiceSessionRecord = {
+        id,
+        title: String(body.title || "جلسه مکالمه صوتی جدید").slice(0, 80),
+        language: body.language === "en-US" ? "en-US" : "fa-IR",
+        contextSummary: body.continueTaskId ? `ادامه وظیفه ${body.continueTaskId}` : "",
+        activeDomain: null,
+        referencedTaskId: body.continueTaskId || null,
+        turns: [],
+        pendingConfirmations: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      await env.RADIO_DB.prepare(
+        `INSERT INTO voice_sessions (id, title, language, context_summary, active_domain, referenced_task_id, turns_json, confirmations_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, '[]', '[]', ?, ?)`
+      ).bind(session.id, session.title, session.language, session.contextSummary, null, session.referencedTaskId, now, now).run();
+      return Response.json({ session, providers: voiceProviders }, { status: 201 });
+    }
+
+    if (url.pathname === "/api/admin/voice-commander/sessions" && request.method === "DELETE") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      await env.RADIO_DB.prepare(`DELETE FROM voice_sessions`).run();
+      return Response.json({ ok: true });
+    }
+
+    const vcDelMatch = url.pathname.match(/^\/api\/admin\/voice-commander\/sessions\/([^/]+)$/);
+    if (vcDelMatch && request.method === "DELETE") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      await env.RADIO_DB.prepare(`DELETE FROM voice_sessions WHERE id = ?`).bind(decodeURIComponent(vcDelMatch[1])).run();
+      return Response.json({ ok: true });
+    }
+
+    if (url.pathname === "/api/admin/voice-commander/transcribe" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.GEMINI_API_KEY) {
+        return Response.json({ error: "سرویس تبدیل گفتار به متن سمت سرور فعال نیست؛ از حالت مرورگر استفاده کنید.", code: "KEY_MISSING" }, { status: 503 });
+      }
+      const body = (await request.json().catch(() => ({}))) as { base64Audio?: string; mimeType?: string; language?: string };
+      const rawBase64 = String(body.base64Audio || "").trim();
+      if (!rawBase64 || rawBase64.length < 100 || rawBase64.length > 10_500_000) {
+        return Response.json({ error: "فایل صوتی معتبر نیست یا حجم آن بیش از حد مجاز است." }, { status: 400 });
+      }
+      const mimeType = String(body.mimeType || "audio/webm").split(";")[0].trim();
+      const prompt = body.language === "en-US"
+        ? "Transcribe this spoken admin command accurately. Output only the words."
+        : "این فرمان صوتی فارسی را دقیقاً و فقط به متن فارسی پیاده‌سازی کن.";
+      const aiRes = await callGeminiRest(
+        env.GEMINI_API_KEY,
+        { contents: [{ parts: [{ inline_data: { mime_type: mimeType, data: rawBase64 } }, { text: prompt }] }], generationConfig: { temperature: 0.1 } },
+        20000
+      );
+      if (!aiRes.ok) return Response.json({ error: "خطا در تشخیص گفتار سرور." }, { status: 502 });
+      return Response.json({ transcript: aiRes.text.trim(), provider: "gemini-rest" });
+    }
+
+    if (url.pathname === "/api/admin/voice-commander/synthesize" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.GEMINI_API_KEY) {
+        return Response.json({ error: "سرویس صدای سرور متصل نیست؛ از صدای مرورگر استفاده می‌شود.", code: "KEY_MISSING" }, { status: 503 });
+      }
+      const body = (await request.json().catch(() => ({}))) as { text?: string; voiceName?: VoiceAssistantName; language?: string };
+      const text = String(body.text || "").trim().slice(0, 1200);
+      if (!text) return Response.json({ error: "متن خالی است." }, { status: 400 });
+      try {
+        const ttsRes = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": env.GEMINI_API_KEY,
+            "User-Agent": "aistudio-build",
+          },
+          body: JSON.stringify({
+            model: "gemini-3.8-flash-lite-tts",
+            input: [{ type: "text", text }],
+            response_format: { type: "audio" },
+            generation_config: {
+              speech_config: [{ language: body.language === "en-US" ? "en-US" : "fa-IR", voice: body.voiceName || "Kore" }],
+            },
+            store: false,
+          }),
+        });
+        if (!ttsRes.ok) return Response.json({ error: "سرویس صدای سرور پاسخ نداد." }, { status: 502 });
+        const ttsJson = (await ttsRes.json()) as { output_audio?: { data?: string; mime_type?: string } };
+        if (!ttsJson.output_audio?.data) return Response.json({ error: "خروجی صوتی دریافت نشد." }, { status: 502 });
+        return Response.json({ audioBase64: ttsJson.output_audio.data, mimeType: ttsJson.output_audio.mime_type || "audio/wav", provider: "gemini-3.8-flash-lite-tts" });
+      } catch {
+        return Response.json({ error: "خطا در تولید پاسخ صوتی." }, { status: 502 });
+      }
+    }
+
+    if (url.pathname === "/api/admin/voice-commander/command" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const body = (await request.json().catch(() => ({}))) as { text?: string; sessionId?: string; language?: string; detailLevel?: string };
+      const text = String(body.text || "").trim().slice(0, 1500);
+      if (!text) return Response.json({ error: "متن دستور خالی است." }, { status: 400 });
+      const now = new Date().toISOString();
+
+      let session: VoiceSessionRecord | null = null;
+      if (body.sessionId) {
+        const existing = await env.RADIO_DB.prepare(`SELECT * FROM voice_sessions WHERE id = ?`).bind(body.sessionId).first<Record<string, unknown>>();
+        if (existing) session = parseVoiceRow(existing);
+      }
+      if (!session) {
+        session = {
+          id: `vs-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: text.slice(0, 56),
+          language: body.language === "en-US" ? "en-US" : "fa-IR",
+          contextSummary: "",
+          activeDomain: null,
+          referencedTaskId: null,
+          turns: [],
+          pendingConfirmations: [],
+          createdAt: now,
+          updatedAt: now,
+        };
+      }
+
+      const adminTurn: VoiceTurnRecord = {
+        id: `vt-${Date.now()}-a`,
+        role: "admin",
+        text,
+        spokenSummary: "",
+        state: "analyzing",
+        domains: buildVoiceFallbackDomains(text),
+        createdTaskIds: [],
+        actionType: "clarify",
+        confirmationId: null,
+        createdAt: now,
+      };
+      session.turns.push(adminTurn);
+
+      const sensitive = detectSensitiveVoiceIntent(text);
+      if (sensitive) {
+        const confId = `vc-${Date.now()}`;
+        const conf: VoicePendingConfirmation = {
+          id: confId,
+          sessionId: session.id,
+          kind: sensitive.kind,
+          title: sensitive.title,
+          summary: sensitive.summary,
+          accessLevel: sensitive.accessLevel,
+          payload: { commandText: text, domains: adminTurn.domains, budgetLimitTomans: sensitive.detectedBudgetTomans || 0 },
+          status: "pending",
+          approvalId: null,
+          createdAt: now,
+          decidedAt: null,
+        };
+        session.pendingConfirmations.unshift(conf);
+        const replyText = `${sensitive.title} شناسایی شد. ${sensitive.summary} لطفاً داخل همین پنل تأیید یا لغو کنید.`;
+        session.turns.push({
+          id: `vt-${Date.now()}-m`,
+          role: "manager",
+          text: replyText,
+          spokenSummary: replyText,
+          state: "attention",
+          domains: adminTurn.domains,
+          createdTaskIds: [],
+          actionType: "sensitive_confirmation",
+          confirmationId: confId,
+          createdAt: now,
+        });
+        session.updatedAt = now;
+        await env.RADIO_DB.prepare(
+          `INSERT OR REPLACE INTO voice_sessions (id, title, language, context_summary, active_domain, referenced_task_id, turns_json, confirmations_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(session.id, session.title, session.language, session.contextSummary, adminTurn.domains[0] || null, session.referencedTaskId, JSON.stringify(session.turns.slice(-60)), JSON.stringify(session.pendingConfirmations.slice(0, 30)), session.createdAt, now).run();
+        return Response.json({ session, replyText, spokenSummary: replyText, state: "attention" as VoiceCommanderState, actionType: "sensitive_confirmation" as VoiceActionType, domains: adminTurn.domains, createdTaskIds: [], cancelledTaskIds: [], pendingConfirmation: conf, providers: voiceProviders });
+      }
+
+      const [uCnt, vCnt, tCnt, aCnt, oCnt] = await Promise.all([
+        env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM users`).first<{ cnt: number }>(),
+        env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM growth_events WHERE event_type = 'visit'`).first<{ cnt: number }>(),
+        env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM ai_manager_tasks WHERE status = 'queued'`).first<{ cnt: number }>(),
+        env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM ai_manager_approvals WHERE status = 'pending'`).first<{ cnt: number }>(),
+        env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM growth_opportunities`).first<{ cnt: number }>(),
+      ]);
+      const domains = adminTurn.domains;
+      const isReport = /(وضعیت|گزارش|بازدید|آمار|عملکرد|بررسی کن|چطوره|سئو)/.test(text);
+      const createdTaskIds: string[] = [];
+      let replyText = "";
+      let spokenSummary = "";
+      let actionType: VoiceActionType = isReport ? "status_report" : "create_tasks";
+      if (isReport) {
+        replyText = `گزارش واقعی فعلی نوا: ${Number(uCnt?.cnt || 0)} کاربر ثبت‌نام‌شده، ${Number(vCnt?.cnt || 0)} بازدید ثبت‌شده، ${Number(tCnt?.cnt || 0)} وظیفه در صف، ${Number(aCnt?.cnt || 0)} درخواست منتظر تأیید و ${Number(oCnt?.cnt || 0)} فرصت معرفی ثبت شده است.`;
+        spokenSummary = replyText;
+      } else {
+        for (const d of domains.slice(0, 3)) {
+          const meta = VOICE_DOMAIN_META[d] || VOICE_DOMAIN_META.content;
+          const tid = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          await env.RADIO_DB.prepare(
+            `INSERT INTO ai_manager_tasks (id, agent_id, title, instruction, source_command, idempotency_key, access_level, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`
+          ).bind(tid, meta.agentId, `${meta.label}: ${text.slice(0, 64)}`, text, `[فرمان صوتی] ${text}`, `voice-${tid}`, meta.agentId === "youtube" || meta.agentId === "instagram" || meta.agentId === "telegram" ? 2 : 1, now, now).run();
+          createdTaskIds.push(tid);
+        }
+        replyText = `دستور شما به ${createdTaskIds.length} وظیفه در صف مرکزی مدیر هوشمند واگذار شد.`;
+        spokenSummary = replyText;
+      }
+      session.turns.push({
+        id: `vt-${Date.now()}-m`,
+        role: "manager",
+        text: replyText,
+        spokenSummary,
+        state: "completed",
+        domains,
+        createdTaskIds,
+        actionType,
+        confirmationId: null,
+        createdAt: now,
+      });
+      session.contextSummary = `آخرین دستور: ${text.slice(0, 180)}`;
+      session.activeDomain = domains[0] || null;
+      session.updatedAt = now;
+      await env.RADIO_DB.prepare(
+        `INSERT OR REPLACE INTO voice_sessions (id, title, language, context_summary, active_domain, referenced_task_id, turns_json, confirmations_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(session.id, session.title, session.language, session.contextSummary, session.activeDomain, session.referencedTaskId, JSON.stringify(session.turns.slice(-60)), JSON.stringify(session.pendingConfirmations.slice(0, 30)), session.createdAt, now).run();
+      return Response.json({ session, replyText, spokenSummary, state: "completed" as VoiceCommanderState, actionType, domains, createdTaskIds, cancelledTaskIds: [], pendingConfirmation: null, providers: voiceProviders });
+    }
+
+    const vcDecideMatch = url.pathname.match(/^\/api\/admin\/voice-commander\/confirmations\/([^/]+)\/decide$/);
+    if (vcDecideMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const confId = decodeURIComponent(vcDecideMatch[1]);
+      const body = (await request.json().catch(() => ({}))) as { decision?: string; specialAck?: boolean };
+      const rows = await env.RADIO_DB.prepare(`SELECT * FROM voice_sessions ORDER BY updated_at DESC LIMIT 60`).all<Record<string, unknown>>();
+      const sessions = (rows.results || []).map(parseVoiceRow);
+      let found: VoiceSessionRecord | undefined;
+      let conf: VoicePendingConfirmation | undefined;
+      for (const s of sessions) {
+        const hit = s.pendingConfirmations.find((c) => c.id === confId);
+        if (hit) { found = s; conf = hit; break; }
+      }
+      if (!found || !conf) return Response.json({ error: "درخواست تأیید یافت نشد." }, { status: 404 });
+      if (conf.status !== "pending") return Response.json({ error: "قبلاً تعیین تکلیف شده است." }, { status: 409 });
+      if (body.decision === "confirm" && conf.accessLevel === 3 && !body.specialAck) {
+        return Response.json({ error: "برای عملیات سطح ۳، تأیید صریح ویژه الزامی است." }, { status: 400 });
+      }
+      const now = new Date().toISOString();
+      conf.status = body.decision === "confirm" ? "confirmed" : "cancelled";
+      conf.decidedAt = now;
+      const replyText = body.decision === "confirm" ? "درخواست پس از تأیید صریح داخل پنل ثبت و مجاز شد." : "درخواست لغو شد و تغییری اعمال نشد.";
+      found.turns.push({ id: `vt-${Date.now()}-c`, role: "manager", text: replyText, spokenSummary: replyText, state: body.decision === "confirm" ? "completed" : "ready", domains: [], createdTaskIds: [], actionType: "sensitive_confirmation", confirmationId: confId, createdAt: now });
+      found.updatedAt = now;
+      await env.RADIO_DB.prepare(`UPDATE voice_sessions SET turns_json = ?, confirmations_json = ?, updated_at = ? WHERE id = ?`)
+        .bind(JSON.stringify(found.turns.slice(-60)), JSON.stringify(found.pendingConfirmations), now, found.id).run();
+      return Response.json({ ok: true, session: found, confirmation: conf, replyText, createdTaskIds: [] });
     }
 
     return env.ASSETS.fetch(request);

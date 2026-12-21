@@ -264,7 +264,85 @@ function NavaAppShell() {
         }
       })
       .catch(() => {});
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const refParam = (params.get('ref') || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+      const utmSource = (params.get('utm_source') || '').trim().slice(0, 64);
+      const utmMedium = (params.get('utm_medium') || '').trim().slice(0, 64);
+      const utmCampaign = (params.get('utm_campaign') || '').trim().slice(0, 64);
+      let storedAttr: { ref?: string; utmSource?: string; utmMedium?: string; utmCampaign?: string } = {};
+      try {
+        storedAttr = JSON.parse(localStorage.getItem('nava_growth_attr') || '{}') || {};
+      } catch {
+        storedAttr = {};
+      }
+      if (refParam && refParam.startsWith('NV-')) storedAttr.ref = refParam;
+      if (utmSource) storedAttr.utmSource = utmSource;
+      if (utmMedium) storedAttr.utmMedium = utmMedium;
+      if (utmCampaign) storedAttr.utmCampaign = utmCampaign;
+      localStorage.setItem('nava_growth_attr', JSON.stringify(storedAttr));
+
+      if (!sessionStorage.getItem('nava_visit_tracked')) {
+        sessionStorage.setItem('nava_visit_tracked', '1');
+        const isReturning = Boolean(localStorage.getItem('nava_returning_visitor'));
+        localStorage.setItem('nava_returning_visitor', '1');
+        fetch('/api/growth/track', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            eventType: isReturning ? 'return' : 'visit',
+            utmSource: storedAttr.utmSource || 'direct',
+            utmMedium: storedAttr.utmMedium || 'none',
+            utmCampaign: storedAttr.utmCampaign || 'organic',
+            referralCode: storedAttr.ref || '',
+            path: window.location.pathname + window.location.search.slice(0, 80),
+          }),
+        }).catch(() => {});
+      }
+    } catch {
+      // Ignore storage or tracking errors
+    }
   }, []);
+
+  useEffect(() => {
+    if (!authToken) return;
+    let pendingRef = '';
+    try {
+      const parsed = JSON.parse(localStorage.getItem('nava_growth_attr') || '{}') as { ref?: string };
+      pendingRef = typeof parsed?.ref === 'string' ? parsed.ref : '';
+    } catch {
+      pendingRef = '';
+    }
+    if (!pendingRef || !pendingRef.startsWith('NV-')) return;
+
+    fetch('/api/growth/claim-referral', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({ referralCode: pendingRef }),
+    })
+      .then(async (res) => {
+        if (res.status === 200 || res.status === 201 || res.status === 400 || res.status === 404) {
+          try {
+            const parsed = JSON.parse(localStorage.getItem('nava_growth_attr') || '{}') as Record<string, string>;
+            delete parsed.ref;
+            localStorage.setItem('nava_growth_attr', JSON.stringify(parsed));
+          } catch {
+            // ignore
+          }
+        }
+        if (res.status === 201) {
+          const body = (await res.json().catch(() => ({}))) as { status?: string };
+          if (body.status !== 'flagged_fraud') {
+            showXpToast('دعوت شما با موفقیت ثبت شد! خوش آمدید به نوا.');
+          }
+        }
+      })
+      .catch(() => {});
+  }, [authToken]);
 
   const refreshCommunityPosts = useCallback(async (token?: string | null) => {
     setLoadingCommunity(true);

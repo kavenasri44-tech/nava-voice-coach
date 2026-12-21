@@ -638,3 +638,660 @@ export function buildLiveSeoAudit(params: {
     ],
   };
 }
+
+// ============================================================================
+// NAVA GROWTH ENGINE — Shared Types, Scoring & Anti-Fraud Helpers
+// ============================================================================
+
+export type GrowthOpportunityCategory =
+  | 'directory'
+  | 'startup'
+  | 'blog'
+  | 'forum'
+  | 'media'
+  | 'podcast'
+  | 'community';
+
+export type GrowthOpportunityStatus =
+  | 'discovered'
+  | 'contacted'
+  | 'approved'
+  | 'published'
+  | 'measured'
+  | 'declined';
+
+export type GrowthCostType = 'free' | 'low_cost' | 'paid';
+
+export type OutreachRole = 'instructor' | 'vocalist' | 'instrumentalist' | 'creator' | 'media';
+
+export type OutreachStatus =
+  | 'identified'
+  | 'drafted'
+  | 'awaiting_approval'
+  | 'contacted'
+  | 'replied'
+  | 'partnered'
+  | 'closed';
+
+export type OutreachConsentStatus = 'pending' | 'opted_in' | 'declined';
+
+export type GrowthCampaignStatus = 'draft' | 'awaiting_approval' | 'active' | 'paused' | 'completed';
+
+export type GrowthSocialChannel = 'instagram' | 'youtube' | 'telegram';
+
+export type GrowthEventType = 'visit' | 'signup' | 'activation' | 'return';
+
+export type GrowthReferralStatus = 'clicked' | 'registered' | 'activated' | 'flagged_fraud';
+
+export interface GrowthCampaign {
+  id: string;
+  name: string;
+  channel: string;
+  objective: string;
+  utmCampaign: string;
+  budgetLimitTomans: number;
+  spentTomans: number;
+  status: GrowthCampaignStatus;
+  approvalRequired: boolean;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PromotionOpportunity {
+  id: string;
+  title: string;
+  sourceUrl: string;
+  category: GrowthOpportunityCategory;
+  audienceFit: number; // 1..10
+  authority: number; // 1..10
+  costType: GrowthCostType;
+  estimatedReach: number; // 1..10
+  score: number; // 0..100
+  tailoredPitch: string;
+  status: GrowthOpportunityStatus;
+  resultNote: string;
+  antiSpamChecked: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OutreachContact {
+  id: string;
+  name: string;
+  role: OutreachRole;
+  publicContactChannel: string;
+  contactHandleOrUrl: string;
+  audienceNote: string;
+  tailoredMessage: string;
+  consentStatus: OutreachConsentStatus;
+  status: OutreachStatus;
+  followUpDate: string | null;
+  lastOutcome: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GrowthSocialDraft {
+  id: string;
+  sourceKind: 'site' | 'radio' | 'podcast' | 'challenge';
+  sourceTitle: string;
+  channel: GrowthSocialChannel;
+  title: string;
+  caption: string;
+  hashtags: string[];
+  thumbnailHint: string;
+  contentHash: string;
+  scheduledDate: string | null;
+  status: 'draft' | 'awaiting_approval' | 'approved' | 'published_manual';
+  duplicateWarning: string | null;
+  createdAt: string;
+}
+
+export interface GrowthReferralRecord {
+  id: string;
+  referrerUserId: string;
+  referrerCode: string;
+  referredUserId: string;
+  status: GrowthReferralStatus;
+  fraudReason: string | null;
+  pointsAwarded: number;
+  createdAt: string;
+}
+
+export interface GrowthAttributionEvent {
+  id: string;
+  eventType: GrowthEventType;
+  utmSource: string;
+  utmMedium: string;
+  utmCampaign: string;
+  referralCode: string;
+  path: string;
+  userId: string | null;
+  createdAt: string;
+}
+
+export interface GrowthReportRecord {
+  id: string;
+  period: 'daily' | 'weekly';
+  headline: string;
+  summary: string;
+  nextActions: string[];
+  metricsSnapshot: {
+    visits: number;
+    signups: number;
+    activations: number;
+    returns: number;
+    validReferrals: number;
+    opportunitiesPublished: number;
+    partneredOutreach: number;
+  };
+  createdAt: string;
+}
+
+export interface AmbassadorSummary {
+  userId: string;
+  displayName: string;
+  referralCode: string;
+  tierLabel: string;
+  totalReferred: number;
+  activatedCount: number;
+  flaggedCount: number;
+  points: number;
+}
+
+export interface GrowthAttributionRow {
+  key: string;
+  visits: number;
+  signups: number;
+  activations: number;
+  returns: number;
+}
+
+export interface GrowthDashboardResponse {
+  campaigns: GrowthCampaign[];
+  opportunities: PromotionOpportunity[];
+  outreach: OutreachContact[];
+  socialDrafts: GrowthSocialDraft[];
+  referrals: GrowthReferralRecord[];
+  ambassadors: AmbassadorSummary[];
+  reports: GrowthReportRecord[];
+  attributionBySource: GrowthAttributionRow[];
+  attributionByCampaign: GrowthAttributionRow[];
+  totals: {
+    visits: number;
+    signups: number;
+    activations: number;
+    returns: number;
+    totalUsers: number;
+    validReferrals: number;
+    flaggedReferrals: number;
+    totalBudgetTomans: number;
+    totalSpentTomans: number;
+    opportunitiesCount: number;
+    opportunitiesPublished: number;
+    partneredOutreach: number;
+  };
+  integrations: {
+    telegram: boolean;
+    youtube: boolean;
+    instagram: boolean;
+    gsc: boolean;
+    gemini: boolean;
+  };
+}
+
+export const OPPORTUNITY_CATEGORY_LABELS: Record<GrowthOpportunityCategory, string> = {
+  directory: 'دایرکتوری سایت و اپلیکیشن',
+  startup: 'معرفی استارتاپ',
+  blog: 'وبلاگ تخصصی',
+  forum: 'انجمن موسیقی',
+  media: 'رسانه و نشریه',
+  podcast: 'پادکست مرتبط',
+  community: 'گروه و جامعه موسیقی',
+};
+
+export const OPPORTUNITY_STATUS_LABELS: Record<GrowthOpportunityStatus, string> = {
+  discovered: 'کشف‌شده',
+  contacted: 'تماس گرفته شده',
+  approved: 'تاییدشده',
+  published: 'منتشرشده',
+  measured: 'نتیجه‌گیری‌شده',
+  declined: 'رد یا انصراف',
+};
+
+export const COST_TYPE_LABELS: Record<GrowthCostType, string> = {
+  free: 'رایگان',
+  low_cost: 'کم‌هزینه',
+  paid: 'پولی (نیازمند سقف بودجه)',
+};
+
+export const OUTREACH_ROLE_LABELS: Record<OutreachRole, string> = {
+  instructor: 'مدرس موسیقی یا آواز',
+  vocalist: 'خواننده',
+  instrumentalist: 'نوازنده',
+  creator: 'تولیدکننده محتوا',
+  media: 'رسانه و پادکست',
+};
+
+export const OUTREACH_STATUS_LABELS: Record<OutreachStatus, string> = {
+  identified: 'شناسایی‌شده',
+  drafted: 'پیش‌نویس آماده',
+  awaiting_approval: 'منتظر تایید مدیر',
+  contacted: 'ارسال‌شده',
+  replied: 'پاسخ دریافت شده',
+  partnered: 'همکاری فعال',
+  closed: 'بسته‌شده',
+};
+
+export const CAMPAIGN_STATUS_LABELS: Record<GrowthCampaignStatus, string> = {
+  draft: 'پیش‌نویس',
+  awaiting_approval: 'منتظر تایید بودجه',
+  active: 'فعال',
+  paused: 'متوقف',
+  completed: 'تکمیل‌شده',
+};
+
+export const INITIAL_DISCOVERY_SOURCES: Array<{
+  title: string;
+  sourceUrl: string;
+  category: GrowthOpportunityCategory;
+  audienceFit: number;
+  authority: number;
+  costType: GrowthCostType;
+  estimatedReach: number;
+  resultNote: string;
+}> = [
+  {
+    title: 'معرفی در دایرکتوری‌های فارسی استارتاپ و اپلیکیشن‌های وب',
+    sourceUrl: 'https://studionava.ir/',
+    category: 'directory',
+    audienceFit: 7,
+    authority: 7,
+    costType: 'free',
+    estimatedReach: 6,
+    resultNote: 'فرصت پایه برای بررسی دستی و ثبت لینک رسمی و شفاف با توضیح اصیل نوا.',
+  },
+  {
+    title: 'همکاری با وبلاگ‌ها و رسانه‌های آموزش موسیقی و آواز فارسی',
+    sourceUrl: 'https://studionava.ir/?tab=radio',
+    category: 'media',
+    audienceFit: 9,
+    authority: 8,
+    costType: 'free',
+    estimatedReach: 8,
+    resultNote: 'معرفی ابزار تحلیل رایگان صدا و رادیو نوا به‌عنوان منبع کمکی برای هنرجویان.',
+  },
+  {
+    title: 'پادکست‌های تخصصی موسیقی ایرانی و ادبیات معاصر',
+    sourceUrl: 'https://studionava.ir/api/radio/rss.xml',
+    category: 'podcast',
+    audienceFit: 9,
+    authority: 7,
+    costType: 'free',
+    estimatedReach: 7,
+    resultNote: 'پیشنهاد گفت‌وگو یا معرفی متقابل با خوراک رسمی رادیو نوا.',
+  },
+];
+
+export function computeOpportunityScore(
+  audienceFit: number,
+  authority: number,
+  costType: GrowthCostType,
+  estimatedReach: number
+): number {
+  const fit = Math.max(1, Math.min(10, Number(audienceFit) || 5));
+  const auth = Math.max(1, Math.min(10, Number(authority) || 5));
+  const reach = Math.max(1, Math.min(10, Number(estimatedReach) || 5));
+  const costBonus = costType === 'free' ? 10 : costType === 'low_cost' ? 6 : 2;
+  // Weighted: audience fit 40%, authority 25%, reach 25%, cost efficiency 10%
+  return Math.round(fit * 4 + auth * 2.5 + reach * 2.5 + costBonus);
+}
+
+export function sanitizeUtmValue(raw: unknown, fallback = ''): string {
+  const clean = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06ff_-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 64);
+  return clean || fallback;
+}
+
+export function deriveReferralCode(userId: string): string {
+  const input = String(userId || 'nava').trim();
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const token = (hash >>> 0).toString(36).toUpperCase().padStart(6, '0').slice(-6);
+  return `NV-${token}`;
+}
+
+export function computeContentHash(text: string): string {
+  const norm = normalizePersianText(text);
+  let hash = 2166136261;
+  for (let i = 0; i < norm.length; i += 1) {
+    hash ^= norm.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+export function getAmbassadorTier(points: number): string {
+  if (points >= 250) return 'سفیر ارشد نوا';
+  if (points >= 100) return 'سفیر طلایی';
+  if (points >= 40) return 'سفیر همراه';
+  return 'عضو دعوت‌کننده';
+}
+
+// ============================================================================
+// NAVA VOICE COMMANDER — Modular Voice Session, Orchestration & Safety Types
+// ============================================================================
+
+export type VoiceCommanderState =
+  | 'ready'
+  | 'listening'
+  | 'transcribing'
+  | 'analyzing'
+  | 'executing'
+  | 'speaking'
+  | 'completed'
+  | 'attention';
+
+export type VoiceAssistantName = 'Kore' | 'Zephyr' | 'Puck' | 'Charon' | 'Fenrir';
+
+export type VoiceDetailLevel = 'concise' | 'balanced' | 'detailed';
+
+export type VoiceLanguage = 'fa-IR' | 'en-US';
+
+export type VoiceDomainId =
+  | 'content'
+  | 'radio'
+  | 'podcast'
+  | 'youtube'
+  | 'instagram'
+  | 'telegram'
+  | 'seo'
+  | 'growth'
+  | 'promotion_hunter'
+  | 'outreach'
+  | 'lyrics'
+  | 'community'
+  | 'analytics';
+
+export type VoiceActionType =
+  | 'status_report'
+  | 'create_tasks'
+  | 'stop_task'
+  | 'continue_task'
+  | 'clarify'
+  | 'create_calendar_entry'
+  | 'sensitive_confirmation';
+
+export interface VoicePendingConfirmation {
+  id: string;
+  sessionId: string;
+  kind: 'financial_budget' | 'public_publish' | 'permanent_delete' | 'sensitive_change';
+  title: string;
+  summary: string;
+  accessLevel: AiAccessLevel;
+  payload: Record<string, unknown>;
+  status: 'pending' | 'confirmed' | 'cancelled';
+  approvalId: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export interface VoiceTurnRecord {
+  id: string;
+  role: 'admin' | 'manager';
+  text: string;
+  spokenSummary: string;
+  state: VoiceCommanderState;
+  domains: VoiceDomainId[];
+  createdTaskIds: string[];
+  actionType: VoiceActionType;
+  confirmationId: string | null;
+  createdAt: string;
+}
+
+export interface VoiceSessionRecord {
+  id: string;
+  title: string;
+  language: VoiceLanguage;
+  contextSummary: string;
+  activeDomain: VoiceDomainId | null;
+  referencedTaskId: string | null;
+  turns: VoiceTurnRecord[];
+  pendingConfirmations: VoicePendingConfirmation[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VoicePreferences {
+  voiceName: VoiceAssistantName;
+  speechRate: number; // 0.8 .. 1.4
+  detailLevel: VoiceDetailLevel;
+  language: VoiceLanguage;
+  voiceReplyEnabled: boolean;
+  enabled: boolean;
+  sttMode: 'auto' | 'server' | 'browser';
+}
+
+export interface VoiceProvidersStatus {
+  geminiStt: boolean;
+  geminiTts: boolean;
+  geminiOrchestrator: boolean;
+  browserFallback: boolean;
+}
+
+export interface VoiceCommanderCommandResponse {
+  session: VoiceSessionRecord;
+  replyText: string;
+  spokenSummary: string;
+  state: VoiceCommanderState;
+  actionType: VoiceActionType;
+  domains: VoiceDomainId[];
+  createdTaskIds: string[];
+  cancelledTaskIds: string[];
+  pendingConfirmation: VoicePendingConfirmation | null;
+  providers: VoiceProvidersStatus;
+  error?: string;
+}
+
+export const VOICE_STATE_META: Record<
+  VoiceCommanderState,
+  { label: string; hint: string; badgeClass: string; orbClass: string }
+> = {
+  ready: {
+    label: 'آماده دریافت دستور',
+    hint: 'برای شروع مکالمه صوتی، دکمه میکروفون را بزنید.',
+    badgeClass: 'bg-[#292131] border-[#382D42] text-[#F7F3FA]',
+    orbClass: 'from-[#9B6BE0]/30 to-[#D66BA6]/20 border-[#9B6BE0]/50',
+  },
+  listening: {
+    label: 'در حال گوش دادن',
+    hint: 'صحبت کنید؛ میکروفون فقط با اجازه شما فعال است.',
+    badgeClass: 'bg-rose-500/20 border-rose-500/40 text-rose-200',
+    orbClass: 'from-rose-500/45 to-[#D66BA6]/40 border-rose-400',
+  },
+  transcribing: {
+    label: 'در حال تشخیص گفتار',
+    hint: 'گفتار شما به متن فارسی تبدیل می‌شود.',
+    badgeClass: 'bg-amber-500/20 border-amber-500/40 text-amber-200',
+    orbClass: 'from-amber-500/35 to-[#9B6BE0]/35 border-amber-400',
+  },
+  analyzing: {
+    label: 'در حال تحلیل دستور',
+    hint: 'در حال بررسی منظور و حافظه مکالمه جاری.',
+    badgeClass: 'bg-[#9B6BE0]/25 border-[#9B6BE0]/50 text-[#F0A7C8]',
+    orbClass: 'from-[#9B6BE0]/45 to-indigo-500/35 border-[#9B6BE0]',
+  },
+  executing: {
+    label: 'در حال اجرای وظیفه',
+    hint: 'دستور به زیرایجنت تخصصی سپرده شد.',
+    badgeClass: 'bg-sky-500/20 border-sky-500/40 text-sky-200',
+    orbClass: 'from-sky-500/40 to-[#9B6BE0]/40 border-sky-400',
+  },
+  speaking: {
+    label: 'در حال پاسخ‌گویی صوتی',
+    hint: 'در حال پخش پاسخ صوتی مدیر هوشمند.',
+    badgeClass: 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200',
+    orbClass: 'from-emerald-500/40 to-[#9B6BE0]/35 border-emerald-400',
+  },
+  completed: {
+    label: 'تکمیل عملیات',
+    hint: 'نتیجه واقعی در تاریخچه و صف وظایف ثبت شد.',
+    badgeClass: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300',
+    orbClass: 'from-emerald-500/25 to-[#9B6BE0]/25 border-emerald-400/60',
+  },
+  attention: {
+    label: 'خطا یا نیاز به تأیید مدیر',
+    hint: 'لطفاً پیام یا درخواست تأیید زیر را داخل پنل بررسی کنید.',
+    badgeClass: 'bg-amber-500/20 border-amber-500/45 text-amber-200',
+    orbClass: 'from-amber-500/35 to-rose-500/35 border-amber-400',
+  },
+};
+
+export const VOICE_PERSONAS: ReadonlyArray<{
+  id: VoiceAssistantName;
+  label: string;
+  tone: string;
+}> = [
+  { id: 'Kore', label: 'کُره (روشن و حرفه‌ای)', tone: 'واضح، متین و مناسب گزارش مدیریتی' },
+  { id: 'Zephyr', label: 'زفیر (آرام و صمیمی)', tone: 'گرم و روان برای مکالمه پیوسته' },
+  { id: 'Puck', label: 'پاک (پرانرژی)', tone: 'پویا و سریع برای ایده‌پردازی محتوا' },
+  { id: 'Charon', label: 'شارون (عمیق و رسمی)', tone: 'آهنگ آرام و رسمی برای جمع‌بندی' },
+  { id: 'Fenrir', label: 'فنریر (مصمم)', tone: 'قاطع و مستقیم برای فرمان‌های اجرایی' },
+];
+
+export const VOICE_DOMAIN_META: Record<
+  VoiceDomainId,
+  { label: string; agentId: AiAgentId }
+> = {
+  content: { label: 'مدیر محتوا', agentId: 'content' },
+  radio: { label: 'مدیر رادیو', agentId: 'radio' },
+  podcast: { label: 'مدیر پادکست', agentId: 'radio' },
+  youtube: { label: 'مدیر یوتوب', agentId: 'youtube' },
+  instagram: { label: 'مدیر اینستاگرام', agentId: 'instagram' },
+  telegram: { label: 'مدیر تلگرام', agentId: 'telegram' },
+  seo: { label: 'مدیر سئو', agentId: 'seo' },
+  growth: { label: 'موتور رشد', agentId: 'content' },
+  promotion_hunter: { label: 'شکارچی فرصت معرفی', agentId: 'content' },
+  outreach: { label: 'ایجنت همکاری‌ها', agentId: 'community' },
+  lyrics: { label: 'مدیر اشعار', agentId: 'lyrics' },
+  community: { label: 'مدیر جامعه', agentId: 'community' },
+  analytics: { label: 'ایجنت تحلیل', agentId: 'seo' },
+};
+
+export const DEFAULT_VOICE_PREFERENCES: VoicePreferences = {
+  voiceName: 'Kore',
+  speechRate: 1.0,
+  detailLevel: 'balanced',
+  language: 'fa-IR',
+  voiceReplyEnabled: true,
+  enabled: true,
+  sttMode: 'auto',
+};
+
+export const VOICE_COMMAND_EXAMPLES: readonly string[] = [
+  'نوا، برای امروز سه محتوای جذاب درباره آموزش خوانندگی تولید کن.',
+  'نوا، وضعیت بازدید سایت را بررسی کن و گزارش بده.',
+  'نوا، یک اپیزود جدید برای رادیو نوا آماده کن.',
+  'نوا، پنج فرصت جدید برای معرفی سایت در انجمن‌های موسیقی پیدا کن.',
+  'نوا، عملکرد اینستاگرام و یوتیوب را بررسی کن.',
+  'نوا، برای هفته آینده تقویم انتشار محتوا بساز.',
+  'نوا، وضعیت سئوی سایت را بررسی کن.',
+  'نوا، یک کمپین معرفی نوا برای جذب خوانندگان جدید طراحی کن.',
+  'نوا، گزارش فعالیت‌های امروز تمام ایجنت‌ها را برای من بخوان.',
+];
+
+export interface DetectedSensitiveIntent {
+  kind: VoicePendingConfirmation['kind'];
+  accessLevel: AiAccessLevel;
+  title: string;
+  summary: string;
+  detectedBudgetTomans?: number;
+}
+
+export function detectSensitiveVoiceIntent(rawText: string): DetectedSensitiveIntent | null {
+  const norm = normalizePersianText(rawText);
+  if (!norm) return null;
+
+  // Level 3: permanent delete
+  if (
+    /(حذف|پاک کردن|پاک کن|از بین ببر|نابود)/.test(norm) &&
+    /(دایمی|کامل|همه|تاریخچه|پایگاه|دیتابیس|کاربران|اشعار|اکانت|محتوا|اطلاعات)/.test(norm)
+  ) {
+    return {
+      kind: 'permanent_delete',
+      accessLevel: 3,
+      title: 'درخواست حذف دائمی اطلاعات',
+      summary: 'این عملیات غیرقابل بازگشت است و فقط با تأیید ویژه داخل پنل مدیریت انجام می‌شود.',
+    };
+  }
+
+  // Level 2/3: financial budget / ad spend
+  const amountMatch = norm.match(/(\d[\d,]*)\s*(دلار|تومان|میلیون|هزار)/);
+  if (
+    /(بودجه|تبلیغ|تبلیغات|کمپین پولی|هزینه|پرداخت|شارژ|اسپانسر)/.test(norm) &&
+    (amountMatch || /(دلار|تومان|پولی|هزینه دار)/.test(norm))
+  ) {
+    const rawNum = amountMatch ? Number(amountMatch[1].replace(/,/g, '')) : 0;
+    const unit = amountMatch ? amountMatch[2] : '';
+    const tomans =
+      unit === 'دلار' ? rawNum * 90000 : unit === 'میلیون' ? rawNum * 1000000 : unit === 'هزار' ? rawNum * 1000 : rawNum;
+    return {
+      kind: 'financial_budget',
+      accessLevel: 2,
+      title: 'درخواست اجرای کمپین دارای بودجه مالی',
+      summary: amountMatch
+        ? `مبلغ پیشنهادی تشخیص داده‌شده: ${amountMatch[1]} ${unit}. اجرا منوط به تأیید صریح داخل پنل است.`
+        : 'این دستور شامل تعهد مالی است و فقط با تأیید داخل پنل اجرا می‌شود.',
+      detectedBudgetTomans: tomans > 0 ? Math.round(tomans) : undefined,
+    };
+  }
+
+  // Level 2: public publish / broadcast
+  if (
+    /(منتشر کن|انتشار عمومی|پخش کن|ارسال همگانی|همین الان منتشر|پست کن)/.test(norm) &&
+    /(یوتیوب|یوتوب|اینستاگرام|تلگرام|رادیو|سایت|عمومی|همه کاربران)/.test(norm)
+  ) {
+    return {
+      kind: 'public_publish',
+      accessLevel: 2,
+      title: 'درخواست انتشار عمومی محتوا',
+      summary: 'بر اساس سیاست امنیتی نوا، انتشار عمومی صرفاً با صدای تشخیص داده‌شده انجام نمی‌شود و نیازمند تأیید داخل پنل است.',
+    };
+  }
+
+  return null;
+}
+
+export function buildVoiceFallbackDomains(rawText: string): VoiceDomainId[] {
+  const norm = normalizePersianText(rawText);
+  const found: VoiceDomainId[] = [];
+  const push = (d: VoiceDomainId) => {
+    if (!found.includes(d)) found.push(d);
+  };
+  if (/سئو|گوگل|رتبه|ایندکس|کلمه کلیدی|seo/.test(norm)) push('seo');
+  if (/رادیو|پخش|آنتن|اپیزود رادیو|radio/.test(norm)) push('radio');
+  if (/پادکست|اپیزود|قسمت|podcast/.test(norm)) push('podcast');
+  if (/یوتیوب|یوتوب|ویدیو کوتاه|شورت|youtube|shorts/.test(norm)) push('youtube');
+  if (/اینستاگرام|ریلز|کپشن|استوری|instagram/.test(norm)) push('instagram');
+  if (/تلگرام|کانال تلگرام|telegram/.test(norm)) push('telegram');
+  if (/فرصت|انجمن|دایرکتوری|بک لینک|معرفی سایت/.test(norm)) push('promotion_hunter');
+  if (/همکاری|مدرس|خواننده|نوازنده|مخاطب|outreach/.test(norm)) push('outreach');
+  if (/کمپین|رشد|بازاریابی|جذب|سفیر|دعوت|growth/.test(norm)) push('growth');
+  if (/شعر|اشعار|حافظ|مولانا|غزل|دکلمه/.test(norm)) push('lyrics');
+  if (/جامعه|کاربر|پروفایل|کامنت|گزارش تخلف|community/.test(norm)) push('community');
+  if (/بازدید|آمار|تحلیل|عملکرد|گزارش|وضعیت|analytics/.test(norm)) push('analytics');
+  if (/محتوا|مقاله|آموزش|تقویم|خوانندگی|آواز|صدا|content/.test(norm)) push('content');
+  if (found.length === 0) push('content');
+  return found;
+}
+
+
