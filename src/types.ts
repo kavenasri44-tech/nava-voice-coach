@@ -102,6 +102,7 @@ export interface UserProfile {
   specialty: UserSpecialty;
   favoriteInstrument: string;
   bio: string;
+  avatarId?: string;
   createdAt: string;
   updatedAt: string;
 }

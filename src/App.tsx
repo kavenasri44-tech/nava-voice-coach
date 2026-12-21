@@ -18,6 +18,7 @@ import OfflineIndicator from './components/OfflineIndicator';
 import StreakBar from './components/StreakBar';
 import PoeticAtmosphere from './components/PoeticAtmosphere';
 import PoeticVerseRibbon from './components/PoeticVerseRibbon';
+import LiteraryAvatar from './components/LiteraryAvatar';
 import type { FunHubMode } from './components/FunAndPoetryHub';
 
 const AnalysisDashboard = lazy(() => import('./components/AnalysisDashboard'));
@@ -643,13 +644,23 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigateToStudio('profile')}
-                className={`px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`py-1.5 pr-1.5 pl-3.5 rounded-full border text-xs font-bold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === 'profile'
                     ? 'bg-[#B84A69]/25 border-[#E2859B] text-[#FAF3EA]'
                     : 'bg-[#221729] border-[#F3E6DA]/15 hover:border-[#E9BE82]/60 text-[#ECE1E8]'
                 }`}
               >
-                <User className="w-3.5 h-3.5 text-[#E9BE82]" />
+                {currentUser.avatarId ? (
+                  <LiteraryAvatar
+                    avatarId={currentUser.avatarId}
+                    displayName={currentUser.displayName}
+                    size="xs"
+                  />
+                ) : (
+                  <span className="w-6 h-6 rounded-full bg-[#160F1C] border border-white/10 flex items-center justify-center shrink-0">
+                    <User className="w-3.5 h-3.5 text-[#E9BE82]" />
+                  </span>
+                )}
                 <span className="max-w-[96px] truncate">{currentUser.displayName}</span>
               </button>
             ) : (

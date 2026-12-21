@@ -37,6 +37,7 @@ import {
   sanitizeWeeklyReport,
   WeeklyContentBundle,
 } from "./shared/adminAgent.ts";
+import { sanitizeAvatarId } from "./shared/avatars.ts";
 import {
   applyStreakActivity,
   mergeGuestTrialIntoNewAccount,
@@ -130,6 +131,7 @@ interface D1UserRow {
   specialty: string;
   favorite_instrument: string;
   bio: string;
+  avatar_id?: string;
   created_at: string;
   updated_at: string;
 }
@@ -243,11 +245,20 @@ async function ensureRadioSchema(db: D1Database) {
         specialty TEXT NOT NULL DEFAULT 'all',
         favorite_instrument TEXT NOT NULL DEFAULT '',
         bio TEXT NOT NULL DEFAULT '',
+        avatar_id TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )`
     )
     .run();
+
+  try {
+    await db
+      .prepare(`ALTER TABLE users ADD COLUMN avatar_id TEXT NOT NULL DEFAULT ''`)
+      .run();
+  } catch {
+    // Column already exists on migrated databases
+  }
 
   await db
     .prepare(
@@ -328,6 +339,7 @@ function toPublicWorkerUser(row: D1UserRow) {
     specialty: sanitizeSpecialty(row.specialty),
     favoriteInstrument: row.favorite_instrument || "",
     bio: row.bio || "",
+    avatarId: sanitizeAvatarId(row.avatar_id),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -1490,13 +1502,14 @@ export default {
         const specialty = sanitizeSpecialty(body.specialty);
         const favoriteInstrument =
           typeof body.favoriteInstrument === "string" ? body.favoriteInstrument.trim().slice(0, 60) : "";
+        const avatarId = sanitizeAvatarId(body.avatarId);
 
         await env.RADIO_DB.prepare(
           `INSERT INTO users (
-            id, display_name, email, phone, password_hash, specialty, favorite_instrument, bio, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?)`
+            id, display_name, email, phone, password_hash, specialty, favorite_instrument, bio, avatar_id, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`
         )
-          .bind(id, displayName, email, phone, passwordHash, specialty, favoriteInstrument, now, now)
+          .bind(id, displayName, email, phone, passwordHash, specialty, favoriteInstrument, avatarId, now, now)
           .run();
 
         const initialStreak = mergeGuestTrialIntoNewAccount(body.guestStreak);
@@ -1514,6 +1527,7 @@ export default {
               specialty,
               favoriteInstrument,
               bio: "",
+              avatarId,
               createdAt: now,
               updatedAt: now,
             },
@@ -1709,12 +1723,16 @@ export default {
         const favoriteInstrument =
           typeof body.favoriteInstrument === "string" ? body.favoriteInstrument.trim().slice(0, 60) : "";
         const bio = typeof body.bio === "string" ? body.bio.trim().slice(0, 280) : "";
+        const avatarId =
+          body.avatarId === undefined
+            ? sanitizeAvatarId(existing.avatar_id)
+            : sanitizeAvatarId(body.avatarId);
         const updatedAt = new Date().toISOString();
 
         await env.RADIO_DB.prepare(
-          `UPDATE users SET display_name = ?, email = ?, phone = ?, specialty = ?, favorite_instrument = ?, bio = ?, updated_at = ? WHERE id = ?`
+          `UPDATE users SET display_name = ?, email = ?, phone = ?, specialty = ?, favorite_instrument = ?, bio = ?, avatar_id = ?, updated_at = ? WHERE id = ?`
         )
-          .bind(displayName, email, phone, specialty, favoriteInstrument, bio, updatedAt, userId)
+          .bind(displayName, email, phone, specialty, favoriteInstrument, bio, avatarId, updatedAt, userId)
           .run();
 
         return Response.json({
@@ -1726,6 +1744,7 @@ export default {
             specialty,
             favoriteInstrument,
             bio,
+            avatarId,
             createdAt: existing.created_at,
             updatedAt,
           },
@@ -1962,7 +1981,7 @@ export default {
 
         const [usersRes, tracksRes, histStatsRes, siteConfig] = await Promise.all([
           env.RADIO_DB.prepare(
-            `SELECT id, display_name, email, phone, specialty, favorite_instrument, bio, created_at, updated_at
+            `SELECT id, display_name, email, phone, specialty, favorite_instrument, bio, avatar_id, created_at, updated_at
              FROM users
              ORDER BY created_at DESC
              LIMIT 200`
@@ -2032,6 +2051,7 @@ export default {
             specialty: sanitizeSpecialty(u.specialty),
             favoriteInstrument: u.favorite_instrument || "",
             bio: u.bio || "",
+            avatarId: sanitizeAvatarId(u.avatar_id),
             createdAt: u.created_at,
             updatedAt: u.updated_at,
             practiceCount: hs.count,

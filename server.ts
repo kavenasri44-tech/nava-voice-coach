@@ -29,6 +29,7 @@ import {
   normalizeRssAudioMime,
 } from './shared/podcastRss.ts';
 import { buildRobotsTxt, buildSitemapXml } from './shared/seo.ts';
+import { sanitizeAvatarId } from './shared/avatars.ts';
 import {
   DEFAULT_SITE_CONFIG,
   sanitizeSiteConfig,
@@ -85,6 +86,7 @@ interface StoredUser {
   specialty: 'all' | 'singing' | 'voiceover' | 'instrument';
   favoriteInstrument: string;
   bio: string;
+  avatarId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -259,6 +261,7 @@ function toPublicUser(user: StoredUser) {
     specialty: user.specialty,
     favoriteInstrument: user.favoriteInstrument,
     bio: user.bio,
+    avatarId: sanitizeAvatarId(user.avatarId),
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
@@ -1038,6 +1041,7 @@ async function startServer() {
         specialty: sanitizeSpecialty(body.specialty),
         favoriteInstrument: typeof body.favoriteInstrument === 'string' ? body.favoriteInstrument.trim().slice(0, 60) : '',
         bio: '',
+        avatarId: sanitizeAvatarId(body.avatarId),
         createdAt: now,
         updatedAt: now,
       };
@@ -1209,6 +1213,10 @@ async function startServer() {
         specialty: sanitizeSpecialty(body.specialty),
         favoriteInstrument: typeof body.favoriteInstrument === 'string' ? body.favoriteInstrument.trim().slice(0, 60) : '',
         bio: typeof body.bio === 'string' ? body.bio.trim().slice(0, 280) : '',
+        avatarId:
+          body.avatarId === undefined
+            ? sanitizeAvatarId(users[idx].avatarId)
+            : sanitizeAvatarId(body.avatarId),
         updatedAt: new Date().toISOString(),
       };
       await writeLocalUsers(users);

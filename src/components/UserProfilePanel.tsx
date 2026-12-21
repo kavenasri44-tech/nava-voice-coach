@@ -18,6 +18,8 @@ import { UserStreakState } from '../../shared/streak';
 import SectionWatermark from './SectionWatermark';
 import ProgressReport from './ProgressReport';
 import StreakProfileCard from './StreakProfileCard';
+import LiteraryAvatar from './LiteraryAvatar';
+import AvatarPicker from './AvatarPicker';
 
 interface UserProfilePanelProps {
   user: UserProfile;
@@ -63,6 +65,7 @@ export default function UserProfilePanel({
   const [specialty, setSpecialty] = useState<UserSpecialty>(user.specialty);
   const [favoriteInstrument, setFavoriteInstrument] = useState(user.favoriteInstrument || '');
   const [bio, setBio] = useState(user.bio || '');
+  const [avatarId, setAvatarId] = useState(user.avatarId || '');
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -75,6 +78,7 @@ export default function UserProfilePanel({
     setSpecialty(user.specialty);
     setFavoriteInstrument(user.favoriteInstrument || '');
     setBio(user.bio || '');
+    setAvatarId(user.avatarId || '');
   }, [user]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -98,6 +102,7 @@ export default function UserProfilePanel({
           specialty,
           favoriteInstrument: favoriteInstrument.trim(),
           bio: bio.trim(),
+          avatarId,
         }),
       });
       const data = (await res.json()) as { user?: UserProfile; error?: string };
@@ -132,9 +137,11 @@ export default function UserProfilePanel({
         {/* Profile Banner */}
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
           <div className="flex items-center gap-4 text-right">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#B84A69] to-[#5B1FA8] text-white text-xl font-black flex items-center justify-center shrink-0">
-              {user.displayName.trim().slice(0, 1) || 'ن'}
-            </div>
+            <LiteraryAvatar
+              avatarId={avatarId}
+              displayName={displayName || user.displayName}
+              size="xl"
+            />
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-extrabold text-white">{user.displayName}</h2>
@@ -287,6 +294,13 @@ export default function UserProfilePanel({
                 className="w-full bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-xl px-3 py-2 text-xs text-white outline-none resize-none"
               />
             </div>
+
+            <AvatarPicker
+              selectedAvatarId={avatarId}
+              totalXp={streak.xp}
+              longestStreak={streak.longestStreak}
+              onSelect={setAvatarId}
+            />
 
             {saveError && (
               <div className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-3 py-2">
