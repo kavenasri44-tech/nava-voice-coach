@@ -45,7 +45,7 @@ export function constantTimeEqualStrings(a: string, b: string): boolean {
 
 export async function hashAdminPassword(password: string, saltBytes?: Uint8Array): Promise<string> {
   const salt = saltBytes ?? crypto.getRandomValues(new Uint8Array(16));
-  const iterations = 120000;
+  const iterations = 100000;
   const keyMaterial = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(password),

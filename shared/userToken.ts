@@ -87,7 +87,7 @@ export function parseLoginIdentifier(raw: unknown): { kind: 'email' | 'phone'; v
 
 export async function hashUserPassword(password: string, saltBytes?: Uint8Array): Promise<string> {
   const salt = saltBytes ?? crypto.getRandomValues(new Uint8Array(16));
-  const iterations = 120000;
+  const iterations = 100000;
   const keyMaterial = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(password),
