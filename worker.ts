@@ -39,6 +39,22 @@ import {
 } from "./shared/adminAgent.ts";
 import { sanitizeAvatarId } from "./shared/avatars.ts";
 import {
+  buildSrtSubtitlesFromScript,
+  buildYouTubeMetadataPackage,
+  INITIAL_RADIO_SHOWS,
+  isValidRadioAudioMime,
+  MAX_RADIO_EPISODE_AUDIO_BYTES,
+  RADIO_CATEGORIES,
+  RadioAiAgentRole,
+  RadioEpisode,
+  RadioJobStage,
+  RadioLicenseScope,
+  RadioScheduleSlot,
+  RadioShow,
+  resolveCurrentSchedulePlayback,
+  YoutubePrivacyStatus,
+} from "./shared/radio2.ts";
+import {
   COMMUNITY_D1_CHUNK_CHARS,
   COMMUNITY_MAX_AUDIO_BYTES,
   COMMUNITY_MAX_VIDEO_BYTES,
@@ -95,6 +111,9 @@ interface Env {
   RADIO_AUDIO?: R2Bucket;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHANNEL_ID?: string;
+  YOUTUBE_CLIENT_ID?: string;
+  YOUTUBE_CLIENT_SECRET?: string;
+  YOUTUBE_REFRESH_TOKEN?: string;
   ASSETS: {
     fetch: (request: Request) => Promise<Response>;
   };
@@ -379,6 +398,357 @@ async function ensureRadioSchema(db: D1Database) {
       )`
     )
     .run();
+
+  // ======================== NAVA RADIO 2.0 SCHEMA ========================
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS podcast_categories (
+        slug TEXT PRIMARY KEY,
+        label TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS radio_shows (
+        id TEXT PRIMARY KEY,
+        slug TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        subtitle TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        host_name TEXT NOT NULL DEFAULT '',
+        host_persona TEXT NOT NULL DEFAULT '',
+        category_slug TEXT NOT NULL DEFAULT 'stories',
+        category_label TEXT NOT NULL DEFAULT '',
+        schedule_label TEXT NOT NULL DEFAULT '',
+        cover_tone TEXT NOT NULL DEFAULT '',
+        youtube_playlist_id TEXT NOT NULL DEFAULT '',
+        is_active INTEGER NOT NULL DEFAULT 1,
+        is_future_slot INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS media_licenses (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        source_name TEXT NOT NULL DEFAULT '',
+        source_url TEXT NOT NULL DEFAULT '',
+        scope TEXT NOT NULL DEFAULT 'pending_review',
+        site_allowed INTEGER NOT NULL DEFAULT 0,
+        youtube_allowed INTEGER NOT NULL DEFAULT 0,
+        ai_generated INTEGER NOT NULL DEFAULT 0,
+        attribution_text TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS radio_episodes (
+        id TEXT PRIMARY KEY,
+        show_id TEXT NOT NULL,
+        episode_number INTEGER NOT NULL DEFAULT 1,
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        transcript TEXT NOT NULL DEFAULT '',
+        host_name TEXT NOT NULL DEFAULT '',
+        category_slug TEXT NOT NULL DEFAULT 'stories',
+        category_label TEXT NOT NULL DEFAULT '',
+        duration_seconds INTEGER NOT NULL DEFAULT 0,
+        storage_type TEXT NOT NULL DEFAULT 'none',
+        r2_key TEXT,
+        mime_type TEXT NOT NULL DEFAULT 'audio/mpeg',
+        byte_size INTEGER NOT NULL DEFAULT 0,
+        cover_tone TEXT NOT NULL DEFAULT '',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        chapters_json TEXT NOT NULL DEFAULT '[]',
+        poll_question TEXT NOT NULL DEFAULT '',
+        poll_options_json TEXT NOT NULL DEFAULT '[]',
+        sources_json TEXT NOT NULL DEFAULT '[]',
+        license_id TEXT,
+        ai_disclosure_required INTEGER NOT NULL DEFAULT 1,
+        plays_count INTEGER NOT NULL DEFAULT 0,
+        likes_count INTEGER NOT NULL DEFAULT 0,
+        bookmarks_count INTEGER NOT NULL DEFAULT 0,
+        comments_count INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'published',
+        published_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS radio_episode_chunks (
+        episode_id TEXT NOT NULL,
+        chunk_index INTEGER NOT NULL,
+        data_base64 TEXT NOT NULL,
+        PRIMARY KEY (episode_id, chunk_index)
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS radio_schedule (
+        id TEXT PRIMARY KEY,
+        show_id TEXT NOT NULL,
+        episode_id TEXT,
+        day_of_week INTEGER NOT NULL DEFAULT 0,
+        start_minute INTEGER NOT NULL DEFAULT 480,
+        duration_minutes INTEGER NOT NULL DEFAULT 30,
+        is_live INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS radio_play_history (
+        id TEXT PRIMARY KEY,
+        episode_id TEXT NOT NULL,
+        user_id TEXT,
+        listener_key TEXT NOT NULL DEFAULT '',
+        seconds_listened INTEGER NOT NULL DEFAULT 0,
+        duration_seconds INTEGER NOT NULL DEFAULT 0,
+        completed INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS podcast_likes (
+        episode_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (episode_id, user_id)
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS podcast_bookmarks (
+        episode_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (episode_id, user_id)
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS podcast_comments (
+        id TEXT PRIMARY KEY,
+        episode_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS podcast_poll_votes (
+        episode_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        option_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (episode_id, user_id)
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS radio_suggestions (
+        id TEXT PRIMARY KEY,
+        show_id TEXT,
+        kind TEXT NOT NULL DEFAULT 'topic',
+        sender_name TEXT NOT NULL DEFAULT '',
+        message TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'new',
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS content_jobs (
+        id TEXT PRIMARY KEY,
+        show_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        topic TEXT NOT NULL DEFAULT '',
+        target_audience TEXT NOT NULL DEFAULT 'علاقه‌مندان موسیقی و صدا',
+        stage TEXT NOT NULL DEFAULT 'draft',
+        editor_notes TEXT NOT NULL DEFAULT '',
+        research_summary TEXT NOT NULL DEFAULT '',
+        script_text TEXT NOT NULL DEFAULT '',
+        music_expert_notes TEXT NOT NULL DEFAULT '',
+        presenter_notes TEXT NOT NULL DEFAULT '',
+        presenter_dual_host INTEGER NOT NULL DEFAULT 0,
+        producer_notes TEXT NOT NULL DEFAULT '',
+        publisher_title TEXT NOT NULL DEFAULT '',
+        publisher_description TEXT NOT NULL DEFAULT '',
+        publisher_tags_json TEXT NOT NULL DEFAULT '[]',
+        short_clips_json TEXT NOT NULL DEFAULT '[]',
+        has_uncertain_facts INTEGER NOT NULL DEFAULT 0,
+        storage_type TEXT NOT NULL DEFAULT 'none',
+        r2_key TEXT,
+        audio_mime_type TEXT,
+        audio_byte_size INTEGER NOT NULL DEFAULT 0,
+        duration_seconds INTEGER NOT NULL DEFAULT 0,
+        license_id TEXT,
+        published_episode_id TEXT,
+        ai_disclosure_required INTEGER NOT NULL DEFAULT 1,
+        last_error TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS content_sources (
+        id TEXT PRIMARY KEY,
+        job_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        url TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        verified INTEGER NOT NULL DEFAULT 0,
+        is_uncertain INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS content_assets (
+        id TEXT PRIMARY KEY,
+        job_id TEXT NOT NULL,
+        asset_type TEXT NOT NULL,
+        storage_type TEXT NOT NULL DEFAULT 'none',
+        r2_key TEXT,
+        mime_type TEXT NOT NULL DEFAULT '',
+        byte_size INTEGER NOT NULL DEFAULT 0,
+        license_id TEXT,
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS content_approvals (
+        id TEXT PRIMARY KEY,
+        job_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS youtube_publications (
+        id TEXT PRIMARY KEY,
+        episode_id TEXT,
+        job_id TEXT,
+        show_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        playlist_id TEXT NOT NULL DEFAULT '',
+        privacy_status TEXT NOT NULL DEFAULT 'private',
+        scheduled_for TEXT,
+        status TEXT NOT NULL DEFAULT 'ready',
+        youtube_video_id TEXT,
+        youtube_url TEXT,
+        srt_captions TEXT NOT NULL DEFAULT '',
+        ai_disclosure_text TEXT NOT NULL DEFAULT '',
+        last_error TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  // Helpful indexes (idempotent)
+  const indexes = [
+    `CREATE INDEX IF NOT EXISTS idx_radio_episodes_show_status ON radio_episodes (show_id, status, published_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_radio_schedule_active ON radio_schedule (is_active, day_of_week, start_minute)`,
+    `CREATE INDEX IF NOT EXISTS idx_radio_play_history_ep ON radio_play_history (episode_id, created_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_content_jobs_stage ON content_jobs (stage, updated_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_content_sources_job ON content_sources (job_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_youtube_pub_status ON youtube_publications (status, updated_at)`,
+  ];
+  for (const sql of indexes) {
+    await db.prepare(sql).run().catch(() => {});
+  }
+
+  // Seed categories & initial 8 Radio Shows safely (INSERT OR IGNORE keeps edits intact)
+  const nowIso = new Date().toISOString();
+  for (let i = 0; i < RADIO_CATEGORIES.length; i += 1) {
+    const cat = RADIO_CATEGORIES[i];
+    await db
+      .prepare(`INSERT OR IGNORE INTO podcast_categories (slug, label, sort_order) VALUES (?, ?, ?)`)
+      .bind(cat.slug, cat.label, i)
+      .run();
+  }
+  for (const show of INITIAL_RADIO_SHOWS) {
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO radio_shows (
+          id, slug, title, subtitle, description, host_name, host_persona,
+          category_slug, category_label, schedule_label, cover_tone,
+          youtube_playlist_id, is_active, is_future_slot, sort_order, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        show.id,
+        show.slug,
+        show.title,
+        show.subtitle,
+        show.description,
+        show.hostName,
+        show.hostPersona,
+        show.categorySlug,
+        show.categoryLabel,
+        show.scheduleLabel,
+        show.coverTone,
+        show.isActive ? 1 : 0,
+        show.isFutureSlot ? 1 : 0,
+        show.sortOrder,
+        nowIso,
+        nowIso
+      )
+      .run();
+  }
 }
 
 async function readWorkerUserStreak(db: D1Database | undefined, userId: string): Promise<UserStreakState> {
@@ -4059,6 +4429,1474 @@ ${sectionList.join("\n")}
       } catch (err) {
         console.error("Worker admin post delete failed:", err);
         return Response.json({ error: "خطا در حذف اثر." }, { status: 500 });
+      }
+    }
+
+    // ======================== NAVA RADIO 2.0 PUBLIC & USER ROUTES ========================
+    const hasYoutubeOAuth = Boolean(
+      env.YOUTUBE_CLIENT_ID?.trim() &&
+        env.YOUTUBE_CLIENT_SECRET?.trim() &&
+        env.YOUTUBE_REFRESH_TOKEN?.trim()
+    );
+
+    const safeParseJsonArray = <T,>(raw: string | null | undefined, fallback: T[] = []): T[] => {
+      if (!raw) return fallback;
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? (parsed as T[]) : fallback;
+      } catch {
+        return fallback;
+      }
+    };
+
+    const chunkBase64IntoD1 = async (
+      db: D1Database,
+      table: "radio_episode_chunks",
+      idCol: "episode_id",
+      recordId: string,
+      base64: string
+    ) => {
+      await db.prepare(`DELETE FROM ${table} WHERE ${idCol} = ?`).bind(recordId).run();
+      const chunkSize = 480000;
+      for (let idx = 0; idx * chunkSize < base64.length; idx += 1) {
+        const slice = base64.slice(idx * chunkSize, (idx + 1) * chunkSize);
+        await db
+          .prepare(`INSERT INTO ${table} (${idCol}, chunk_index, data_base64) VALUES (?, ?, ?)`)
+          .bind(recordId, idx, slice)
+          .run();
+      }
+    };
+
+    const readRadio2AudioBytes = async (
+      db: D1Database,
+      storageType: string,
+      r2Key: string | null,
+      chunkId: string
+    ): Promise<Uint8Array | null> => {
+      if (storageType === "r2" && r2Key && env.RADIO_AUDIO) {
+        const obj = await env.RADIO_AUDIO.get(r2Key);
+        if (obj) return new Uint8Array(await obj.arrayBuffer());
+      }
+      const { results = [] } = await db
+        .prepare(
+          `SELECT data_base64 FROM radio_episode_chunks WHERE episode_id = ? ORDER BY chunk_index ASC`
+        )
+        .bind(chunkId)
+        .all<{ data_base64: string }>();
+      if (!results.length) return null;
+      return base64ToUint8Array(results.map((r) => r.data_base64).join(""));
+    };
+
+    const mapEpisodeRow = (
+      row: Record<string, unknown>,
+      extras?: {
+        showTitle?: string;
+        likedSet?: Set<string>;
+        bookmarkedSet?: Set<string>;
+        userVotes?: Map<string, string>;
+        voteCounts?: Map<string, Map<string, number>>;
+        licenseMap?: Map<string, { label: string; youtubeAllowed: boolean }>;
+      }
+    ): RadioEpisode => {
+      const id = String(row.id || "");
+      const storageType = String(row.storage_type || "none");
+      const hasAudio = storageType !== "none";
+      const rawOptions = safeParseJsonArray<{ id: string; label: string; votes?: number }>(
+        String(row.poll_options_json || "[]")
+      );
+      const countMap = extras?.voteCounts?.get(id);
+      const lic = row.license_id ? extras?.licenseMap?.get(String(row.license_id)) : undefined;
+
+      return {
+        id,
+        showId: String(row.show_id || ""),
+        showTitle: extras?.showTitle || String(row.show_title || ""),
+        episodeNumber: Number(row.episode_number || 1),
+        title: String(row.title || ""),
+        summary: String(row.summary || ""),
+        description: String(row.description || ""),
+        transcript: String(row.transcript || ""),
+        hostName: String(row.host_name || ""),
+        categorySlug: String(row.category_slug || "stories"),
+        categoryLabel: String(row.category_label || ""),
+        durationSeconds: Number(row.duration_seconds || 0),
+        audioUrl: hasAudio ? `/api/radio2/audio/${encodeURIComponent(id)}` : null,
+        mimeType: String(row.mime_type || "audio/mpeg"),
+        byteSize: Number(row.byte_size || 0),
+        coverTone: String(row.cover_tone || "from-[#9B6BE0]/30 via-[#211B29] to-[#D66BA6]/20"),
+        tags: safeParseJsonArray<string>(String(row.tags_json || "[]")),
+        chapters: safeParseJsonArray<{ timeSec: number; label: string }>(
+          String(row.chapters_json || "[]")
+        ),
+        pollQuestion: String(row.poll_question || ""),
+        pollOptions: rawOptions.map((o) => ({
+          id: String(o.id),
+          label: String(o.label),
+          votes: countMap?.get(String(o.id)) ?? Number(o.votes || 0),
+        })),
+        userVotedOptionId: extras?.userVotes?.get(id) || null,
+        sources: safeParseJsonArray<{ title: string; url: string; verified: boolean; note?: string }>(
+          String(row.sources_json || "[]")
+        ),
+        licenseId: row.license_id ? String(row.license_id) : null,
+        licenseLabel: lic?.label || "",
+        youtubeAllowed: lic?.youtubeAllowed ?? false,
+        aiDisclosureRequired: Number(row.ai_disclosure_required ?? 1) === 1,
+        playsCount: Number(row.plays_count || 0),
+        likesCount: Number(row.likes_count || 0),
+        bookmarksCount: Number(row.bookmarks_count || 0),
+        commentsCount: Number(row.comments_count || 0),
+        likedByMe: extras?.likedSet?.has(id) ?? false,
+        bookmarkedByMe: extras?.bookmarkedSet?.has(id) ?? false,
+        status: (row.status === "archived" || row.status === "draft" ? row.status : "published") as
+          | "published"
+          | "archived"
+          | "draft",
+        publishedAt: String(row.published_at || row.created_at || new Date().toISOString()),
+        createdAt: String(row.created_at || new Date().toISOString()),
+        updatedAt: String(row.updated_at || new Date().toISOString()),
+      };
+    };
+
+    // GET /api/radio2/overview
+    if (url.pathname === "/api/radio2/overview" && request.method === "GET") {
+      if (!env.RADIO_DB) {
+        return Response.json({
+          shows: INITIAL_RADIO_SHOWS.map((s) => ({ ...s, episodesCount: 0, totalPlays: 0 })),
+          episodes: [],
+          schedule: [],
+          categories: [...RADIO_CATEGORIES],
+          mode: "standby",
+          nowPlaying: { slot: null, episode: null },
+          nextUp: { slot: null, episode: null },
+          storageMode: "d1-chunks",
+        });
+      }
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const userId = await getRequestUserId(request, env);
+
+        const [showsRes, epsRes, schedRes, catRes, licRes, votesRes] = await Promise.all([
+          env.RADIO_DB.prepare(`SELECT * FROM radio_shows ORDER BY sort_order ASC`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(
+            `SELECT * FROM radio_episodes WHERE status = 'published' ORDER BY published_at DESC LIMIT 60`
+          ).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(
+            `SELECT * FROM radio_schedule WHERE is_active = 1 ORDER BY day_of_week ASC, start_minute ASC`
+          ).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT slug, label FROM podcast_categories ORDER BY sort_order ASC`).all<{
+            slug: string;
+            label: string;
+          }>(),
+          env.RADIO_DB.prepare(`SELECT id, title, youtube_allowed FROM media_licenses`).all<{
+            id: string;
+            title: string;
+            youtube_allowed: number;
+          }>(),
+          env.RADIO_DB.prepare(
+            `SELECT episode_id, option_id, COUNT(*) as cnt FROM podcast_poll_votes GROUP BY episode_id, option_id`
+          ).all<{ episode_id: string; option_id: string; cnt: number }>(),
+        ]);
+
+        const likedSet = new Set<string>();
+        const bookmarkedSet = new Set<string>();
+        const userVotes = new Map<string, string>();
+        if (userId) {
+          const [lRes, bRes, vRes] = await Promise.all([
+            env.RADIO_DB.prepare(`SELECT episode_id FROM podcast_likes WHERE user_id = ?`).bind(userId).all<{ episode_id: string }>(),
+            env.RADIO_DB.prepare(`SELECT episode_id FROM podcast_bookmarks WHERE user_id = ?`).bind(userId).all<{ episode_id: string }>(),
+            env.RADIO_DB.prepare(`SELECT episode_id, option_id FROM podcast_poll_votes WHERE user_id = ?`).bind(userId).all<{ episode_id: string; option_id: string }>(),
+          ]);
+          (lRes.results || []).forEach((r) => likedSet.add(r.episode_id));
+          (bRes.results || []).forEach((r) => bookmarkedSet.add(r.episode_id));
+          (vRes.results || []).forEach((r) => userVotes.set(r.episode_id, r.option_id));
+        }
+
+        const voteCounts = new Map<string, Map<string, number>>();
+        (votesRes.results || []).forEach((v) => {
+          const m = voteCounts.get(v.episode_id) || new Map<string, number>();
+          m.set(v.option_id, Number(v.cnt || 0));
+          voteCounts.set(v.episode_id, m);
+        });
+
+        const licenseMap = new Map<string, { label: string; youtubeAllowed: boolean }>();
+        (licRes.results || []).forEach((l) =>
+          licenseMap.set(l.id, { label: l.title, youtubeAllowed: Number(l.youtube_allowed) === 1 })
+        );
+
+        const showTitleById = new Map<string, string>();
+        const showHostById = new Map<string, string>();
+        const epCounts = new Map<string, number>();
+        const epPlays = new Map<string, number>();
+        (epsRes.results || []).forEach((e) => {
+          const sid = String(e.show_id || "");
+          epCounts.set(sid, (epCounts.get(sid) || 0) + 1);
+          epPlays.set(sid, (epPlays.get(sid) || 0) + Number(e.plays_count || 0));
+        });
+
+        const shows: RadioShow[] = (showsRes.results || []).map((s) => {
+          const id = String(s.id);
+          const title = String(s.title);
+          showTitleById.set(id, title);
+          showHostById.set(id, String(s.host_name || ""));
+          return {
+            id,
+            slug: String(s.slug),
+            title,
+            subtitle: String(s.subtitle || ""),
+            description: String(s.description || ""),
+            hostName: String(s.host_name || ""),
+            hostPersona: String(s.host_persona || ""),
+            categorySlug: String(s.category_slug || "stories"),
+            categoryLabel: String(s.category_label || ""),
+            scheduleLabel: String(s.schedule_label || ""),
+            coverTone: String(s.cover_tone || ""),
+            youtubePlaylistId: String(s.youtube_playlist_id || ""),
+            isActive: Number(s.is_active ?? 1) === 1,
+            isFutureSlot: Number(s.is_future_slot ?? 0) === 1,
+            episodesCount: epCounts.get(id) || 0,
+            totalPlays: epPlays.get(id) || 0,
+            sortOrder: Number(s.sort_order || 0),
+          };
+        });
+
+        const episodes: RadioEpisode[] = (epsRes.results || []).map((e) =>
+          mapEpisodeRow(e, {
+            showTitle: showTitleById.get(String(e.show_id || "")) || "",
+            likedSet,
+            bookmarkedSet,
+            userVotes,
+            voteCounts,
+            licenseMap,
+          })
+        );
+        const epById = new Map(episodes.map((e) => [e.id, e]));
+
+        const schedule: RadioScheduleSlot[] = (schedRes.results || []).map((r) => {
+          const epId = r.episode_id ? String(r.episode_id) : null;
+          const ep = epId ? epById.get(epId) : undefined;
+          const sid = String(r.show_id || "");
+          return {
+            id: String(r.id),
+            showId: sid,
+            showTitle: showTitleById.get(sid) || "",
+            episodeId: epId,
+            episodeTitle: ep?.title || null,
+            episodeAudioUrl: ep?.audioUrl || null,
+            hostName: ep?.hostName || showHostById.get(sid) || "",
+            dayOfWeek: Number(r.day_of_week || 0),
+            startMinute: Number(r.start_minute || 480),
+            durationMinutes: Number(r.duration_minutes || 30),
+            isLive: Number(r.is_live || 0) === 1,
+            isActive: Number(r.is_active ?? 1) === 1,
+            sortOrder: Number(r.sort_order || 0),
+          };
+        });
+
+        const resolved = resolveCurrentSchedulePlayback(schedule, episodes, new Date());
+
+        return Response.json({
+          shows,
+          episodes,
+          schedule,
+          categories: catRes.results || [...RADIO_CATEGORIES],
+          mode: resolved.mode,
+          nowPlaying: resolved.nowPlaying,
+          nextUp: resolved.nextUp,
+          storageMode: env.RADIO_AUDIO ? "r2" : "d1-chunks",
+        });
+      } catch (err) {
+        console.error("Worker radio2 overview failed:", err);
+        return Response.json({ error: "خطا در دریافت اطلاعات رادیو نوا." }, { status: 500 });
+      }
+    }
+
+    // GET /api/radio2/episodes/:id
+    const radio2EpisodeMatch = url.pathname.match(/^\/api\/radio2\/episodes\/([^/]+)$/);
+    if (radio2EpisodeMatch && request.method === "GET") {
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const epId = decodeURIComponent(radio2EpisodeMatch[1]);
+        const userId = await getRequestUserId(request, env);
+        const row = await env.RADIO_DB.prepare(
+          `SELECT e.*, s.title as show_title FROM radio_episodes e LEFT JOIN radio_shows s ON s.id = e.show_id WHERE e.id = ?`
+        )
+          .bind(epId)
+          .first<Record<string, unknown>>();
+        if (!row) return Response.json({ error: "قسمت مورد نظر یافت نشد." }, { status: 404 });
+
+        const [commentsRes, votesRes, relatedRes] = await Promise.all([
+          env.RADIO_DB.prepare(
+            `SELECT c.id, c.episode_id, c.user_id, c.text, c.created_at, u.display_name, u.avatar_id
+             FROM podcast_comments c LEFT JOIN users u ON u.id = c.user_id
+             WHERE c.episode_id = ? ORDER BY c.created_at ASC LIMIT 80`
+          )
+            .bind(epId)
+            .all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(
+            `SELECT option_id, COUNT(*) as cnt FROM podcast_poll_votes WHERE episode_id = ? GROUP BY option_id`
+          )
+            .bind(epId)
+            .all<{ option_id: string; cnt: number }>(),
+          env.RADIO_DB.prepare(
+            `SELECT * FROM radio_episodes WHERE status = 'published' AND id != ? ORDER BY (show_id = ?) DESC, published_at DESC LIMIT 4`
+          )
+            .bind(epId, String(row.show_id || ""))
+            .all<Record<string, unknown>>(),
+        ]);
+
+        const likedSet = new Set<string>();
+        const bookmarkedSet = new Set<string>();
+        const userVotes = new Map<string, string>();
+        if (userId) {
+          const [lRow, bRow, vRow] = await Promise.all([
+            env.RADIO_DB.prepare(`SELECT 1 as ok FROM podcast_likes WHERE episode_id = ? AND user_id = ?`).bind(epId, userId).first(),
+            env.RADIO_DB.prepare(`SELECT 1 as ok FROM podcast_bookmarks WHERE episode_id = ? AND user_id = ?`).bind(epId, userId).first(),
+            env.RADIO_DB.prepare(`SELECT option_id FROM podcast_poll_votes WHERE episode_id = ? AND user_id = ?`).bind(epId, userId).first<{ option_id: string }>(),
+          ]);
+          if (lRow) likedSet.add(epId);
+          if (bRow) bookmarkedSet.add(epId);
+          if (vRow?.option_id) userVotes.set(epId, vRow.option_id);
+        }
+
+        const voteCounts = new Map<string, Map<string, number>>();
+        const m = new Map<string, number>();
+        (votesRes.results || []).forEach((v) => m.set(v.option_id, Number(v.cnt || 0)));
+        voteCounts.set(epId, m);
+
+        return Response.json({
+          episode: mapEpisodeRow(row, {
+            showTitle: String(row.show_title || ""),
+            likedSet,
+            bookmarkedSet,
+            userVotes,
+            voteCounts,
+          }),
+          comments: (commentsRes.results || []).map((c) => ({
+            id: String(c.id),
+            episodeId: String(c.episode_id),
+            userId: String(c.user_id),
+            authorName: String(c.display_name || "شنونده نوا"),
+            authorAvatarId: String(c.avatar_id || ""),
+            text: String(c.text || ""),
+            createdAt: String(c.created_at || ""),
+          })),
+          related: (relatedRes.results || []).map((r) => mapEpisodeRow(r)),
+        });
+      } catch (err) {
+        console.error("Worker radio2 episode detail failed:", err);
+        return Response.json({ error: "خطا در دریافت جزئیات قسمت." }, { status: 500 });
+      }
+    }
+
+    // GET /api/radio2/audio/:id (Supports HTTP 206 Partial Content)
+    const radio2AudioMatch = url.pathname.match(/^\/api\/radio2\/audio\/([^/]+)$/);
+    if (radio2AudioMatch && request.method === "GET") {
+      if (!env.RADIO_DB) return new Response("Database not configured", { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const rawId = decodeURIComponent(radio2AudioMatch[1]);
+        let row = await env.RADIO_DB.prepare(
+          `SELECT id, storage_type, r2_key, mime_type FROM radio_episodes WHERE id = ?`
+        )
+          .bind(rawId)
+          .first<{ id: string; storage_type: string; r2_key: string | null; mime_type: string }>();
+
+        // Allow previewing unpublished audio from content_jobs when prefixed with job:
+        if (!row && rawId.startsWith("job_")) {
+          const jRow = await env.RADIO_DB.prepare(
+            `SELECT id, storage_type, r2_key, audio_mime_type as mime_type FROM content_jobs WHERE id = ?`
+          )
+            .bind(rawId.slice(4))
+            .first<{ id: string; storage_type: string; r2_key: string | null; mime_type: string }>();
+          if (jRow) row = jRow;
+        }
+        if (!row || row.storage_type === "none") {
+          return new Response("Audio not found", { status: 404 });
+        }
+
+        const bytes = await readRadio2AudioBytes(env.RADIO_DB, row.storage_type, row.r2_key, row.id);
+        if (!bytes) return new Response("Audio bytes missing", { status: 404 });
+
+        const mime = row.mime_type || "audio/mpeg";
+        const total = bytes.byteLength;
+        const range = parseByteRangeHeader(request.headers.get("Range"), total);
+        if (range) {
+          const slice = bytes.slice(range.start, range.end + 1);
+          return new Response(slice, {
+            status: 206,
+            headers: {
+              "Content-Type": mime,
+              "Content-Length": String(slice.byteLength),
+              "Content-Range": `bytes ${range.start}-${range.end}/${total}`,
+              "Accept-Ranges": "bytes",
+              "Cache-Control": "public, max-age=3600",
+            },
+          });
+        }
+        return new Response(bytes, {
+          status: 200,
+          headers: {
+            "Content-Type": mime,
+            "Content-Length": String(total),
+            "Accept-Ranges": "bytes",
+            "Cache-Control": "public, max-age=3600",
+          },
+        });
+      } catch (err) {
+        console.error("Worker radio2 audio failed:", err);
+        return new Response("Audio streaming error", { status: 500 });
+      }
+    }
+
+    // POST /api/radio2/episodes/:id/play
+    const radio2PlayMatch = url.pathname.match(/^\/api\/radio2\/episodes\/([^/]+)\/play$/);
+    if (radio2PlayMatch && request.method === "POST") {
+      if (!env.RADIO_DB) return Response.json({ ok: false }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const epId = decodeURIComponent(radio2PlayMatch[1]);
+        const userId = await getRequestUserId(request, env);
+        const body = (await request.json().catch(() => ({}))) as {
+          secondsListened?: number;
+          durationSeconds?: number;
+          completed?: boolean;
+          listenerKey?: string;
+        };
+        const seconds = Math.max(0, Math.min(86400, Math.round(Number(body.secondsListened || 0))));
+        const duration = Math.max(0, Math.min(86400, Math.round(Number(body.durationSeconds || 0))));
+        const completed = body.completed ? 1 : 0;
+        const listenerKey = (body.listenerKey || userId || "anon").toString().slice(0, 64);
+
+        await Promise.all([
+          env.RADIO_DB.prepare(
+            `INSERT INTO radio_play_history (id, episode_id, user_id, listener_key, seconds_listened, duration_seconds, completed, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+            .bind(`play-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, epId, userId, listenerKey, seconds, duration, completed, new Date().toISOString())
+            .run(),
+          env.RADIO_DB.prepare(`UPDATE radio_episodes SET plays_count = plays_count + 1 WHERE id = ?`)
+            .bind(epId)
+            .run(),
+        ]);
+        return Response.json({ ok: true });
+      } catch (err) {
+        console.error("Worker radio2 play log failed:", err);
+        return Response.json({ ok: false }, { status: 500 });
+      }
+    }
+
+    // POST /api/radio2/episodes/:id/like
+    const radio2LikeMatch = url.pathname.match(/^\/api\/radio2\/episodes\/([^/]+)\/like$/);
+    if (radio2LikeMatch && request.method === "POST") {
+      const userId = await getRequestUserId(request, env);
+      if (!userId) return Response.json({ error: "برای پسندیدن برنامه وارد حساب شوید." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const epId = decodeURIComponent(radio2LikeMatch[1]);
+        const existing = await env.RADIO_DB.prepare(
+          `SELECT 1 as ok FROM podcast_likes WHERE episode_id = ? AND user_id = ?`
+        ).bind(epId, userId).first();
+        let liked = false;
+        if (existing) {
+          await env.RADIO_DB.prepare(`DELETE FROM podcast_likes WHERE episode_id = ? AND user_id = ?`).bind(epId, userId).run();
+        } else {
+          await env.RADIO_DB.prepare(`INSERT INTO podcast_likes (episode_id, user_id, created_at) VALUES (?, ?, ?)`).bind(epId, userId, new Date().toISOString()).run();
+          liked = true;
+        }
+        const cnt = await env.RADIO_DB.prepare(`SELECT COUNT(*) as c FROM podcast_likes WHERE episode_id = ?`).bind(epId).first<{ c: number }>();
+        const likesCount = Number(cnt?.c || 0);
+        await env.RADIO_DB.prepare(`UPDATE radio_episodes SET likes_count = ? WHERE id = ?`).bind(likesCount, epId).run();
+        return Response.json({ liked, likesCount });
+      } catch (err) {
+        console.error("Worker radio2 like failed:", err);
+        return Response.json({ error: "خطا در ثبت پسند." }, { status: 500 });
+      }
+    }
+
+    // POST /api/radio2/episodes/:id/bookmark
+    const radio2BookmarkMatch = url.pathname.match(/^\/api\/radio2\/episodes\/([^/]+)\/bookmark$/);
+    if (radio2BookmarkMatch && request.method === "POST") {
+      const userId = await getRequestUserId(request, env);
+      if (!userId) return Response.json({ error: "برای ذخیره برنامه وارد حساب شوید." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const epId = decodeURIComponent(radio2BookmarkMatch[1]);
+        const existing = await env.RADIO_DB.prepare(
+          `SELECT 1 as ok FROM podcast_bookmarks WHERE episode_id = ? AND user_id = ?`
+        ).bind(epId, userId).first();
+        let bookmarked = false;
+        if (existing) {
+          await env.RADIO_DB.prepare(`DELETE FROM podcast_bookmarks WHERE episode_id = ? AND user_id = ?`).bind(epId, userId).run();
+        } else {
+          await env.RADIO_DB.prepare(`INSERT INTO podcast_bookmarks (episode_id, user_id, created_at) VALUES (?, ?, ?)`).bind(epId, userId, new Date().toISOString()).run();
+          bookmarked = true;
+        }
+        const cnt = await env.RADIO_DB.prepare(`SELECT COUNT(*) as c FROM podcast_bookmarks WHERE episode_id = ?`).bind(epId).first<{ c: number }>();
+        const bookmarksCount = Number(cnt?.c || 0);
+        await env.RADIO_DB.prepare(`UPDATE radio_episodes SET bookmarks_count = ? WHERE id = ?`).bind(bookmarksCount, epId).run();
+        return Response.json({ bookmarked, bookmarksCount });
+      } catch (err) {
+        console.error("Worker radio2 bookmark failed:", err);
+        return Response.json({ error: "خطا در ذخیره برنامه." }, { status: 500 });
+      }
+    }
+
+    // POST /api/radio2/episodes/:id/comments
+    const radio2CommentMatch = url.pathname.match(/^\/api\/radio2\/episodes\/([^/]+)\/comments$/);
+    if (radio2CommentMatch && request.method === "POST") {
+      const userId = await getRequestUserId(request, env);
+      if (!userId) return Response.json({ error: "برای ثبت نظر وارد حساب شوید." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const epId = decodeURIComponent(radio2CommentMatch[1]);
+        const body = (await request.json()) as { text?: string };
+        const text = (body.text || "").trim().slice(0, 500);
+        if (!text) return Response.json({ error: "متن نظر خالی است." }, { status: 400 });
+        const cid = `pc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const now = new Date().toISOString();
+        await env.RADIO_DB.prepare(
+          `INSERT INTO podcast_comments (id, episode_id, user_id, text, created_at) VALUES (?, ?, ?, ?, ?)`
+        ).bind(cid, epId, userId, text, now).run();
+        const cnt = await env.RADIO_DB.prepare(`SELECT COUNT(*) as c FROM podcast_comments WHERE episode_id = ?`).bind(epId).first<{ c: number }>();
+        const commentsCount = Number(cnt?.c || 0);
+        await env.RADIO_DB.prepare(`UPDATE radio_episodes SET comments_count = ? WHERE id = ?`).bind(commentsCount, epId).run();
+        const uRow = await env.RADIO_DB.prepare(`SELECT display_name, avatar_id FROM users WHERE id = ?`).bind(userId).first<{ display_name: string; avatar_id?: string }>();
+        return Response.json({
+          comment: {
+            id: cid,
+            episodeId: epId,
+            userId,
+            authorName: uRow?.display_name || "شنونده نوا",
+            authorAvatarId: uRow?.avatar_id || "",
+            text,
+            createdAt: now,
+          },
+          commentsCount,
+        });
+      } catch (err) {
+        console.error("Worker radio2 comment failed:", err);
+        return Response.json({ error: "خطا در ثبت نظر." }, { status: 500 });
+      }
+    }
+
+    // POST /api/radio2/episodes/:id/poll
+    const radio2PollMatch = url.pathname.match(/^\/api\/radio2\/episodes\/([^/]+)\/poll$/);
+    if (radio2PollMatch && request.method === "POST") {
+      const userId = await getRequestUserId(request, env);
+      if (!userId) return Response.json({ error: "برای شرکت در نظرسنجی وارد حساب شوید." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const epId = decodeURIComponent(radio2PollMatch[1]);
+        const body = (await request.json()) as { optionId?: string };
+        const optionId = (body.optionId || "").trim().slice(0, 64);
+        if (!optionId) return Response.json({ error: "گزینه نامعتبر است." }, { status: 400 });
+        await env.RADIO_DB.prepare(
+          `INSERT OR REPLACE INTO podcast_poll_votes (episode_id, user_id, option_id, created_at) VALUES (?, ?, ?, ?)`
+        ).bind(epId, userId, optionId, new Date().toISOString()).run();
+        const votesRes = await env.RADIO_DB.prepare(
+          `SELECT option_id, COUNT(*) as cnt FROM podcast_poll_votes WHERE episode_id = ? GROUP BY option_id`
+        ).bind(epId).all<{ option_id: string; cnt: number }>();
+        const counts: Record<string, number> = {};
+        (votesRes.results || []).forEach((v) => {
+          counts[v.option_id] = Number(v.cnt || 0);
+        });
+        return Response.json({ ok: true, userVotedOptionId: optionId, counts });
+      } catch (err) {
+        console.error("Worker radio2 poll failed:", err);
+        return Response.json({ error: "خطا در ثبت رای." }, { status: 500 });
+      }
+    }
+
+    // POST /api/radio2/suggestions
+    if (url.pathname === "/api/radio2/suggestions" && request.method === "POST") {
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const body = (await request.json()) as {
+          showId?: string | null;
+          kind?: string;
+          senderName?: string;
+          message?: string;
+        };
+        const message = (body.message || "").trim().slice(0, 600);
+        if (message.length < 5) {
+          return Response.json({ error: "لطفاً پیشنهاد یا سؤال خود را کامل‌تر بنویسید." }, { status: 400 });
+        }
+        const id = `sug-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const kind = body.kind === "question" ? "question" : "topic";
+        const senderName = (body.senderName || "شنونده نوا").trim().slice(0, 60);
+        await env.RADIO_DB.prepare(
+          `INSERT INTO radio_suggestions (id, show_id, kind, sender_name, message, status, created_at)
+           VALUES (?, ?, ?, ?, ?, 'new', ?)`
+        ).bind(id, body.showId || null, kind, senderName, message, new Date().toISOString()).run();
+        return Response.json({ ok: true, id });
+      } catch (err) {
+        console.error("Worker radio2 suggestion failed:", err);
+        return Response.json({ error: "خطا در ثبت پیشنهاد." }, { status: 500 });
+      }
+    }
+
+    // ======================== NAVA AI CONTENT STUDIO ADMIN ROUTES ========================
+    if (url.pathname === "/api/admin/radio2/dashboard" && request.method === "GET") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const [showsRes, jobsRes, sourcesRes, epsRes, schedRes, licRes, ytRes, sugRes, playStats] = await Promise.all([
+          env.RADIO_DB.prepare(`SELECT * FROM radio_shows ORDER BY sort_order ASC`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT * FROM content_jobs ORDER BY updated_at DESC LIMIT 60`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT * FROM content_sources ORDER BY created_at DESC LIMIT 200`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT * FROM radio_episodes ORDER BY published_at DESC LIMIT 60`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT * FROM radio_schedule ORDER BY day_of_week ASC, start_minute ASC`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT * FROM media_licenses ORDER BY created_at DESC LIMIT 80`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT * FROM youtube_publications ORDER BY updated_at DESC LIMIT 60`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT * FROM radio_suggestions ORDER BY created_at DESC LIMIT 60`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(
+            `SELECT COUNT(DISTINCT listener_key) as listeners, AVG(seconds_listened) as avg_sec,
+             AVG(CASE WHEN duration_seconds > 0 THEN MIN(100, (seconds_listened * 100.0) / duration_seconds) ELSE 0 END) as avg_comp
+             FROM radio_play_history`
+          ).first<{ listeners: number; avg_sec: number; avg_comp: number }>(),
+        ]);
+
+        const showTitleMap = new Map<string, string>();
+        (showsRes.results || []).forEach((s) => showTitleMap.set(String(s.id), String(s.title)));
+
+        const sourcesByJob = new Map<string, Array<Record<string, unknown>>>();
+        (sourcesRes.results || []).forEach((src) => {
+          const jid = String(src.job_id || "");
+          const arr = sourcesByJob.get(jid) || [];
+          arr.push(src);
+          sourcesByJob.set(jid, arr);
+        });
+
+        const jobsByStage: Record<RadioJobStage, number> = {
+          draft: 0,
+          research: 0,
+          script: 0,
+          audio_production: 0,
+          review: 0,
+          approved: 0,
+          published: 0,
+        };
+
+        const jobs = (jobsRes.results || []).map((j) => {
+          const st = (String(j.stage || "draft") in jobsByStage ? String(j.stage) : "draft") as RadioJobStage;
+          jobsByStage[st] += 1;
+          const jid = String(j.id);
+          const hasAudio = String(j.storage_type || "none") !== "none";
+          return {
+            id: jid,
+            showId: String(j.show_id || ""),
+            showTitle: showTitleMap.get(String(j.show_id || "")) || "",
+            title: String(j.title || ""),
+            topic: String(j.topic || ""),
+            targetAudience: String(j.target_audience || ""),
+            stage: st,
+            editorNotes: String(j.editor_notes || ""),
+            researchSummary: String(j.research_summary || ""),
+            scriptText: String(j.script_text || ""),
+            musicExpertNotes: String(j.music_expert_notes || ""),
+            presenterNotes: String(j.presenter_notes || ""),
+            presenterDualHost: Number(j.presenter_dual_host || 0) === 1,
+            producerNotes: String(j.producer_notes || ""),
+            publisherTitle: String(j.publisher_title || ""),
+            publisherDescription: String(j.publisher_description || ""),
+            publisherTags: safeParseJsonArray<string>(String(j.publisher_tags_json || "[]")),
+            shortClips: safeParseJsonArray<{ title: string; startHint: string; hook: string }>(
+              String(j.short_clips_json || "[]")
+            ),
+            hasUncertainFacts: Number(j.has_uncertain_facts || 0) === 1,
+            audioUrl: hasAudio ? `/api/radio2/audio/${encodeURIComponent("job_" + jid)}` : null,
+            audioMimeType: j.audio_mime_type ? String(j.audio_mime_type) : null,
+            audioByteSize: Number(j.audio_byte_size || 0),
+            durationSeconds: Number(j.duration_seconds || 0),
+            licenseId: j.license_id ? String(j.license_id) : null,
+            publishedEpisodeId: j.published_episode_id ? String(j.published_episode_id) : null,
+            aiDisclosureRequired: Number(j.ai_disclosure_required ?? 1) === 1,
+            lastError: j.last_error ? String(j.last_error) : null,
+            sources: (sourcesByJob.get(jid) || []).map((s) => ({
+              id: String(s.id),
+              jobId: jid,
+              title: String(s.title || ""),
+              url: String(s.url || ""),
+              note: String(s.note || ""),
+              verified: Number(s.verified || 0) === 1,
+              isUncertain: Number(s.is_uncertain || 0) === 1,
+              createdAt: String(s.created_at || ""),
+            })),
+            createdAt: String(j.created_at || ""),
+            updatedAt: String(j.updated_at || ""),
+          };
+        });
+
+        const episodes = (epsRes.results || []).map((e) =>
+          mapEpisodeRow(e, { showTitle: showTitleMap.get(String(e.show_id || "")) || "" })
+        );
+        const totalPlays = episodes.reduce((acc, e) => acc + e.playsCount, 0);
+        const totalLikes = episodes.reduce((acc, e) => acc + e.likesCount, 0);
+        const totalBookmarks = episodes.reduce((acc, e) => acc + e.bookmarksCount, 0);
+        const totalComments = episodes.reduce((acc, e) => acc + e.commentsCount, 0);
+
+        const playsByShow = new Map<string, number>();
+        episodes.forEach((e) => playsByShow.set(e.showId, (playsByShow.get(e.showId) || 0) + e.playsCount));
+        let topShowTitle = "هنوز آماری ثبت نشده";
+        let maxPlays = 0;
+        playsByShow.forEach((cnt, sid) => {
+          if (cnt > maxPlays) {
+            maxPlays = cnt;
+            topShowTitle = showTitleMap.get(sid) || topShowTitle;
+          }
+        });
+
+        const youtubePublications = (ytRes.results || []).map((y) => ({
+          id: String(y.id),
+          episodeId: y.episode_id ? String(y.episode_id) : null,
+          jobId: y.job_id ? String(y.job_id) : null,
+          showId: String(y.show_id || ""),
+          title: String(y.title || ""),
+          description: String(y.description || ""),
+          tags: safeParseJsonArray<string>(String(y.tags_json || "[]")),
+          playlistId: String(y.playlist_id || ""),
+          privacyStatus: (String(y.privacy_status || "private") as YoutubePrivacyStatus),
+          scheduledFor: y.scheduled_for ? String(y.scheduled_for) : null,
+          status: String(y.status || "ready"),
+          youtubeVideoId: y.youtube_video_id ? String(y.youtube_video_id) : null,
+          youtubeUrl: y.youtube_url ? String(y.youtube_url) : null,
+          srtCaptions: String(y.srt_captions || ""),
+          aiDisclosureText: String(y.ai_disclosure_text || ""),
+          lastError: y.last_error ? String(y.last_error) : null,
+          createdAt: String(y.created_at || ""),
+          updatedAt: String(y.updated_at || ""),
+        }));
+
+        return Response.json({
+          shows: (showsRes.results || []).map((s) => ({
+            id: String(s.id),
+            slug: String(s.slug),
+            title: String(s.title),
+            subtitle: String(s.subtitle || ""),
+            description: String(s.description || ""),
+            hostName: String(s.host_name || ""),
+            hostPersona: String(s.host_persona || ""),
+            categorySlug: String(s.category_slug || ""),
+            categoryLabel: String(s.category_label || ""),
+            scheduleLabel: String(s.schedule_label || ""),
+            coverTone: String(s.cover_tone || ""),
+            youtubePlaylistId: String(s.youtube_playlist_id || ""),
+            isActive: Number(s.is_active ?? 1) === 1,
+            isFutureSlot: Number(s.is_future_slot ?? 0) === 1,
+            episodesCount: episodes.filter((e) => e.showId === String(s.id)).length,
+            totalPlays: playsByShow.get(String(s.id)) || 0,
+            sortOrder: Number(s.sort_order || 0),
+          })),
+          jobs,
+          episodes,
+          schedule: (schedRes.results || []).map((r) => ({
+            id: String(r.id),
+            showId: String(r.show_id || ""),
+            showTitle: showTitleMap.get(String(r.show_id || "")) || "",
+            episodeId: r.episode_id ? String(r.episode_id) : null,
+            dayOfWeek: Number(r.day_of_week || 0),
+            startMinute: Number(r.start_minute || 480),
+            durationMinutes: Number(r.duration_minutes || 30),
+            isLive: Number(r.is_live || 0) === 1,
+            isActive: Number(r.is_active ?? 1) === 1,
+            sortOrder: Number(r.sort_order || 0),
+          })),
+          licenses: (licRes.results || []).map((l) => ({
+            id: String(l.id),
+            title: String(l.title || ""),
+            sourceName: String(l.source_name || ""),
+            sourceUrl: String(l.source_url || ""),
+            scope: String(l.scope || "pending_review") as RadioLicenseScope,
+            siteAllowed: Number(l.site_allowed || 0) === 1,
+            youtubeAllowed: Number(l.youtube_allowed || 0) === 1,
+            aiGenerated: Number(l.ai_generated || 0) === 1,
+            attributionText: String(l.attribution_text || ""),
+            notes: String(l.notes || ""),
+            createdAt: String(l.created_at || ""),
+          })),
+          youtubePublications,
+          suggestions: (sugRes.results || []).map((sg) => ({
+            id: String(sg.id),
+            showId: sg.show_id ? String(sg.show_id) : null,
+            showTitle: sg.show_id ? showTitleMap.get(String(sg.show_id)) || "" : "",
+            kind: sg.kind === "question" ? "question" : "topic",
+            senderName: String(sg.sender_name || ""),
+            message: String(sg.message || ""),
+            status: sg.status === "converted" ? "converted" : sg.status === "reviewed" ? "reviewed" : "new",
+            createdAt: String(sg.created_at || ""),
+          })),
+          analytics: {
+            totalEpisodes: episodes.length,
+            totalPlays,
+            uniqueListeners: Number(playStats?.listeners || 0),
+            avgListenSeconds: Math.round(Number(playStats?.avg_sec || 0)),
+            avgCompletionPct: Math.round(Number(playStats?.avg_comp || 0)),
+            totalLikes,
+            totalBookmarks,
+            totalComments,
+            topShowTitle,
+            jobsByStage,
+            approvedJobsCount: jobsByStage.approved,
+            youtubeUploadedCount: youtubePublications.filter((y) => y.status === "uploaded").length,
+            youtubeReadyCount: youtubePublications.filter((y) => y.status === "ready").length,
+            youtubeFailedCount: youtubePublications.filter((y) => y.status === "failed").length,
+          },
+          storageMode: env.RADIO_AUDIO ? "r2" : "d1-chunks",
+          geminiConfigured: Boolean(env.GEMINI_API_KEY?.trim()),
+          youtubeConfigured: hasYoutubeOAuth,
+        });
+      } catch (err) {
+        console.error("Worker admin radio2 dashboard failed:", err);
+        return Response.json({ error: "خطا در دریافت داشبورد استودیو رادیو." }, { status: 500 });
+      }
+    }
+
+    // POST /api/admin/radio2/jobs
+    if (url.pathname === "/api/admin/radio2/jobs" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const body = (await request.json()) as {
+          showId?: string;
+          title?: string;
+          topic?: string;
+          targetAudience?: string;
+          presenterDualHost?: boolean;
+        };
+        const showId = (body.showId || "show-morning").trim();
+        const title = (body.title || "").trim().slice(0, 140);
+        const topic = (body.topic || title).trim().slice(0, 300);
+        if (!title) return Response.json({ error: "عنوان قسمت الزامی است." }, { status: 400 });
+        const id = `job-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const now = new Date().toISOString();
+        await env.RADIO_DB.prepare(
+          `INSERT INTO content_jobs (id, show_id, title, topic, target_audience, stage, presenter_dual_host, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?)`
+        ).bind(
+          id,
+          showId,
+          title,
+          topic,
+          (body.targetAudience || "علاقه‌مندان موسیقی و صدا").trim().slice(0, 120),
+          body.presenterDualHost || showId === "show-music-talk" ? 1 : 0,
+          now,
+          now
+        ).run();
+        return Response.json({ ok: true, id });
+      } catch (err) {
+        console.error("Worker admin radio2 create job failed:", err);
+        return Response.json({ error: "خطا در ایجاد برنامه جدید." }, { status: 500 });
+      }
+    }
+
+    // PATCH /api/admin/radio2/jobs/:id
+    const adminJobPatchMatch = url.pathname.match(/^\/api\/admin\/radio2\/jobs\/([^/]+)$/);
+    if (adminJobPatchMatch && request.method === "PATCH") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const jobId = decodeURIComponent(adminJobPatchMatch[1]);
+        const body = (await request.json()) as Record<string, unknown>;
+        const existing = await env.RADIO_DB.prepare(`SELECT * FROM content_jobs WHERE id = ?`).bind(jobId).first<Record<string, unknown>>();
+        if (!existing) return Response.json({ error: "برنامه یافت نشد." }, { status: 404 });
+
+        const allowedStages = new Set(["draft", "research", "script", "audio_production", "review", "approved"]);
+        const nextStage = typeof body.stage === "string" && allowedStages.has(body.stage)
+          ? body.stage
+          : String(existing.stage || "draft");
+        const now = new Date().toISOString();
+
+        await env.RADIO_DB.prepare(
+          `UPDATE content_jobs SET
+            title = ?, topic = ?, stage = ?, editor_notes = ?, research_summary = ?,
+            script_text = ?, music_expert_notes = ?, presenter_notes = ?, producer_notes = ?,
+            publisher_title = ?, publisher_description = ?, license_id = ?,
+            ai_disclosure_required = ?, has_uncertain_facts = ?, updated_at = ?
+           WHERE id = ?`
+        ).bind(
+          typeof body.title === "string" ? body.title.trim().slice(0, 140) : String(existing.title || ""),
+          typeof body.topic === "string" ? body.topic.trim().slice(0, 300) : String(existing.topic || ""),
+          nextStage,
+          typeof body.editorNotes === "string" ? body.editorNotes : String(existing.editor_notes || ""),
+          typeof body.researchSummary === "string" ? body.researchSummary : String(existing.research_summary || ""),
+          typeof body.scriptText === "string" ? body.scriptText : String(existing.script_text || ""),
+          typeof body.musicExpertNotes === "string" ? body.musicExpertNotes : String(existing.music_expert_notes || ""),
+          typeof body.presenterNotes === "string" ? body.presenterNotes : String(existing.presenter_notes || ""),
+          typeof body.producerNotes === "string" ? body.producerNotes : String(existing.producer_notes || ""),
+          typeof body.publisherTitle === "string" ? body.publisherTitle : String(existing.publisher_title || ""),
+          typeof body.publisherDescription === "string" ? body.publisherDescription : String(existing.publisher_description || ""),
+          body.licenseId === null ? null : typeof body.licenseId === "string" ? body.licenseId : existing.license_id ? String(existing.license_id) : null,
+          typeof body.aiDisclosureRequired === "boolean" ? (body.aiDisclosureRequired ? 1 : 0) : Number(existing.ai_disclosure_required ?? 1),
+          typeof body.hasUncertainFacts === "boolean" ? (body.hasUncertainFacts ? 1 : 0) : Number(existing.has_uncertain_facts || 0),
+          now,
+          jobId
+        ).run();
+
+        if (nextStage === "approved" && String(existing.stage) !== "approved") {
+          await env.RADIO_DB.prepare(
+            `INSERT INTO content_approvals (id, job_id, action, note, created_at) VALUES (?, ?, 'approved', ?, ?)`
+          ).bind(`app-${Date.now()}`, jobId, "تایید مدیر در پنل استودیو", now).run();
+        }
+        return Response.json({ ok: true, stage: nextStage });
+      } catch (err) {
+        console.error("Worker admin radio2 patch job failed:", err);
+        return Response.json({ error: "خطا در ذخیره تغییرات." }, { status: 500 });
+      }
+    }
+
+    // POST /api/admin/radio2/jobs/:id/run-stage (Server-side Gemini AI Agents)
+    const adminJobRunMatch = url.pathname.match(/^\/api\/admin\/radio2\/jobs\/([^/]+)\/run-stage$/);
+    if (adminJobRunMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      if (!env.GEMINI_API_KEY?.trim()) {
+        return Response.json({ error: "کلید GEMINI_API_KEY در تنظیمات سرور تعریف نشده است." }, { status: 503 });
+      }
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const jobId = decodeURIComponent(adminJobRunMatch[1]);
+        const body = (await request.json()) as { role?: RadioAiAgentRole };
+        const role = body.role;
+        if (!role || !["editor", "researcher", "scriptwriter", "music_expert", "publisher"].includes(role)) {
+          return Response.json({ error: "نقش هوش مصنوعی نامعتبر است." }, { status: 400 });
+        }
+
+        const job = await env.RADIO_DB.prepare(`SELECT * FROM content_jobs WHERE id = ?`).bind(jobId).first<Record<string, unknown>>();
+        if (!job) return Response.json({ error: "برنامه یافت نشد." }, { status: 404 });
+        const show = await env.RADIO_DB.prepare(`SELECT * FROM radio_shows WHERE id = ?`).bind(String(job.show_id)).first<Record<string, unknown>>();
+        const existingTitlesRes = await env.RADIO_DB.prepare(`SELECT title FROM radio_episodes LIMIT 30`).all<{ title: string }>();
+        const existingTitles = (existingTitlesRes.results || []).map((r) => r.title).join(" | ");
+
+        let prompt = "";
+        if (role === "editor") {
+          prompt = `تو سردبیر هوشمند رادیو نوا (AI Editor) هستی. فقط یک JSON معتبر فارسی برگردان:
+{"titleSuggestion":"عنوان جذاب و غیراجباری","editorNotes":"پیشنهاد زاویه دید، ساختار و جلوگیری از تکرار","audience":"مخاطب هدف"}
+برنامه: ${String(show?.title || "")} (${String(show?.subtitle || "")})
+موضوع فعلی: ${String(job.topic || job.title)}
+عناوین قبلی (تکرار نکن): ${existingTitles || "ندارد"}`;
+        } else if (role === "researcher") {
+          prompt = `تو پژوهشگر هوشمند رادیو نوا (AI Researcher) هستی. بدون ساختن نقل‌قول یا واقعیت جعلی، فقط اطلاعات قابل‌بررسی و معتبر ارائه کن. هرجا مطمئن نیستی hasUncertainFacts را true بگذار. فقط JSON:
+{"summary":"خلاصه پژوهش مستند فارسی","hasUncertainFacts":false,"sources":[{"title":"نام منبع معتبر","url":"","note":"چرا مهم است","verified":false,"isUncertain":false}]}
+برنامه: ${String(show?.title || "")} | موضوع: ${String(job.topic || job.title)}`;
+        } else if (role === "scriptwriter") {
+          const dual = Number(job.presenter_dual_host || 0) === 1;
+          prompt = `تو نویسنده حرفه‌ای رادیو نوا (AI Scriptwriter) هستی. یک متن رادیویی روان، طبیعی و شنیدنی فارسی بنویس شامل: شروع جذاب، معرفی موضوع، بدنه اصلی، روایت/مثال، پرسش از مخاطب، جمع‌بندی و دعوت به تعامل با سایت نوا (studionava.ir).
+${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه‌های متفاوت و دوستانه باشد." : `لحن مجری: ${String(show?.host_persona || "صمیمی و دقیق")}`}
+فقط متن آماده اجرا را بنویس (بدون JSON).
+برنامه: ${String(show?.title || "")}
+عنوان: ${String(job.title)}
+پژوهش: ${String(job.research_summary || job.topic || "")}`;
+        } else if (role === "music_expert") {
+          prompt = `تو کارشناس موسیقی رادیو نوا (AI Music Expert) هستی. این متن رادیویی را از نظر صحت اصطلاحات موسیقی، نام سازها، سبک‌ها، نکات آموزشی آواز و نبود ادعای جعلی بررسی کن و یک گزارش دقیق و کوتاه فارسی ارائه بده (اگر مورد نامطمئن هست صریح اعلام کن).
+متن:\n${String(job.script_text || job.research_summary || job.topic)}`;
+        } else {
+          prompt = `تو ناشر هوشمند رادیو نوا (AI Publisher) هستی. بر اساس متن برنامه، خروجی سئو و آماده انتشار برای سایت و یوتیوب بساز. فقط JSON:
+{"publisherTitle":"عنوان جذاب زیر ۹۰ کاراکتر","publisherDescription":"توضیحات کامل فارسی","tags":["برچسب۱","برچسب۲","برچسب۳"],"shortClips":[{"title":"عنوان کلیپ کوتاه اول","startHint":"دقیقه شروع","hook":"جمله شروع جذاب"},{"title":"عنوان کلیپ دوم","startHint":"دقیقه شروع","hook":"جمله شروع جذاب"}]}
+برنامه: ${String(show?.title || "")}
+عنوان: ${String(job.title)}
+متن:\n${String(job.script_text || job.topic).slice(0, 4000)}`;
+        }
+
+        const aiRes = await callGeminiRest(
+          env.GEMINI_API_KEY,
+          {
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: role === "researcher" || role === "music_expert" ? 0.25 : 0.65,
+            },
+          },
+          22000
+        );
+
+        if (!aiRes.ok) {
+          const errDetail = "detail" in aiRes ? aiRes.detail : "خطا در تماس با هوش مصنوعی.";
+          await env.RADIO_DB.prepare(`UPDATE content_jobs SET last_error = ?, updated_at = ? WHERE id = ?`)
+            .bind(errDetail, new Date().toISOString(), jobId).run();
+          return Response.json({ error: errDetail || "خطا در تماس با هوش مصنوعی." }, { status: 502 });
+        }
+
+        const rawText = aiRes.text.trim();
+        const parseJsonLoose = (s: string) => {
+          const cleaned = s.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/, "").trim();
+          const start = cleaned.indexOf("{");
+          const end = cleaned.lastIndexOf("}");
+          return JSON.parse(start >= 0 && end > start ? cleaned.slice(start, end + 1) : cleaned);
+        };
+        const now = new Date().toISOString();
+
+        if (role === "editor") {
+          try {
+            const parsed = parseJsonLoose(rawText) as { titleSuggestion?: string; editorNotes?: string; audience?: string };
+            await env.RADIO_DB.prepare(
+              `UPDATE content_jobs SET title = ?, editor_notes = ?, target_audience = ?, last_error = NULL, updated_at = ? WHERE id = ?`
+            ).bind(
+              parsed.titleSuggestion?.trim() || String(job.title),
+              parsed.editorNotes?.trim() || rawText,
+              parsed.audience?.trim() || String(job.target_audience),
+              now,
+              jobId
+            ).run();
+          } catch {
+            await env.RADIO_DB.prepare(`UPDATE content_jobs SET editor_notes = ?, last_error = NULL, updated_at = ? WHERE id = ?`)
+              .bind(rawText, now, jobId).run();
+          }
+        } else if (role === "researcher") {
+          try {
+            const parsed = parseJsonLoose(rawText) as {
+              summary?: string;
+              hasUncertainFacts?: boolean;
+              sources?: Array<{ title?: string; url?: string; note?: string; verified?: boolean; isUncertain?: boolean }>;
+            };
+            await env.RADIO_DB.prepare(
+              `UPDATE content_jobs SET research_summary = ?, has_uncertain_facts = ?, stage = 'research', last_error = NULL, updated_at = ? WHERE id = ?`
+            ).bind(parsed.summary || rawText, parsed.hasUncertainFacts ? 1 : 0, now, jobId).run();
+            if (Array.isArray(parsed.sources)) {
+              for (const s of parsed.sources.slice(0, 6)) {
+                await env.RADIO_DB.prepare(
+                  `INSERT INTO content_sources (id, job_id, title, url, note, verified, is_uncertain, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+                ).bind(
+                  `src-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  jobId,
+                  String(s.title || "منبع پیشنهادی").slice(0, 140),
+                  String(s.url || "").slice(0, 260),
+                  String(s.note || "").slice(0, 260),
+                  s.verified ? 1 : 0,
+                  s.isUncertain ? 1 : 0,
+                  now
+                ).run();
+              }
+            }
+          } catch {
+            await env.RADIO_DB.prepare(
+              `UPDATE content_jobs SET research_summary = ?, stage = 'research', last_error = NULL, updated_at = ? WHERE id = ?`
+            ).bind(rawText, now, jobId).run();
+          }
+        } else if (role === "scriptwriter") {
+          await env.RADIO_DB.prepare(
+            `UPDATE content_jobs SET script_text = ?, stage = 'script', last_error = NULL, updated_at = ? WHERE id = ?`
+          ).bind(rawText, now, jobId).run();
+        } else if (role === "music_expert") {
+          await env.RADIO_DB.prepare(
+            `UPDATE content_jobs SET music_expert_notes = ?, last_error = NULL, updated_at = ? WHERE id = ?`
+          ).bind(rawText, now, jobId).run();
+        } else if (role === "publisher") {
+          try {
+            const parsed = parseJsonLoose(rawText) as {
+              publisherTitle?: string;
+              publisherDescription?: string;
+              tags?: string[];
+              shortClips?: Array<{ title?: string; startHint?: string; hook?: string }>;
+            };
+            await env.RADIO_DB.prepare(
+              `UPDATE content_jobs SET publisher_title = ?, publisher_description = ?, publisher_tags_json = ?, short_clips_json = ?, last_error = NULL, updated_at = ? WHERE id = ?`
+            ).bind(
+              parsed.publisherTitle || String(job.title),
+              parsed.publisherDescription || "",
+              JSON.stringify(Array.isArray(parsed.tags) ? parsed.tags.slice(0, 12) : []),
+              JSON.stringify(Array.isArray(parsed.shortClips) ? parsed.shortClips.slice(0, 3) : []),
+              now,
+              jobId
+            ).run();
+          } catch {
+            await env.RADIO_DB.prepare(`UPDATE content_jobs SET publisher_description = ?, last_error = NULL, updated_at = ? WHERE id = ?`)
+              .bind(rawText, now, jobId).run();
+          }
+        }
+
+        return Response.json({ ok: true, model: aiRes.model, role });
+      } catch (err) {
+        console.error("Worker admin radio2 run-stage failed:", err);
+        return Response.json({ error: "خطا در اجرای مرحله هوش مصنوعی." }, { status: 500 });
+      }
+    }
+
+    // POST /api/admin/radio2/jobs/:id/upload-audio
+    const adminJobUploadMatch = url.pathname.match(/^\/api\/admin\/radio2\/jobs\/([^/]+)\/upload-audio$/);
+    if (adminJobUploadMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const jobId = decodeURIComponent(adminJobUploadMatch[1]);
+        const body = (await request.json()) as {
+          base64Audio?: string;
+          mimeType?: string;
+          durationSeconds?: number;
+          licenseId?: string | null;
+        };
+        const mimeType = (body.mimeType || "audio/mpeg").split(";")[0].trim().toLowerCase();
+        if (!isValidRadioAudioMime(mimeType)) {
+          return Response.json({ error: "فرمت فایل صوتی مجاز نیست." }, { status: 400 });
+        }
+        const cleanB64 = (body.base64Audio || "").replace(/^data:[^;]+;base64,/, "").trim();
+        if (!cleanB64) return Response.json({ error: "فایل صوتی خالی است." }, { status: 400 });
+        const bytes = base64ToUint8Array(cleanB64);
+        if (bytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
+          return Response.json({ error: "حداکثر حجم مجاز فایل صوتی ۱۲ مگابایت است." }, { status: 400 });
+        }
+
+        let storageType = "d1-chunks";
+        let r2Key: string | null = null;
+        if (env.RADIO_AUDIO) {
+          storageType = "r2";
+          r2Key = `radio2/jobs/${jobId}.${mimeType.includes("wav") ? "wav" : mimeType.includes("ogg") ? "ogg" : mimeType.includes("webm") ? "webm" : "mp3"}`;
+          await env.RADIO_AUDIO.put(r2Key, bytes, { httpMetadata: { contentType: mimeType } });
+        } else {
+          await chunkBase64IntoD1(env.RADIO_DB, "radio_episode_chunks", "episode_id", jobId, cleanB64);
+        }
+
+        const now = new Date().toISOString();
+        await Promise.all([
+          env.RADIO_DB.prepare(
+            `UPDATE content_jobs SET storage_type = ?, r2_key = ?, audio_mime_type = ?, audio_byte_size = ?,
+             duration_seconds = ?, license_id = COALESCE(?, license_id), stage = 'review', updated_at = ? WHERE id = ?`
+          ).bind(
+            storageType,
+            r2Key,
+            mimeType,
+            bytes.byteLength,
+            Math.max(0, Math.round(Number(body.durationSeconds || 0))),
+            body.licenseId || null,
+            now,
+            jobId
+          ).run(),
+          env.RADIO_DB.prepare(
+            `INSERT INTO content_assets (id, job_id, asset_type, storage_type, r2_key, mime_type, byte_size, license_id, created_at)
+             VALUES (?, ?, 'final_audio', ?, ?, ?, ?, ?, ?)`
+          ).bind(`ast-${Date.now()}`, jobId, storageType, r2Key, mimeType, bytes.byteLength, body.licenseId || null, now).run(),
+        ]);
+
+        return Response.json({ ok: true, storageType, byteSize: bytes.byteLength });
+      } catch (err) {
+        console.error("Worker admin radio2 upload audio failed:", err);
+        return Response.json({ error: "خطا در ذخیره فایل صوتی." }, { status: 500 });
+      }
+    }
+
+    // POST /api/admin/radio2/jobs/:id/publish-episode (Only after admin approval!)
+    const adminJobPublishMatch = url.pathname.match(/^\/api\/admin\/radio2\/jobs\/([^/]+)\/publish-episode$/);
+    if (adminJobPublishMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const jobId = decodeURIComponent(adminJobPublishMatch[1]);
+        const job = await env.RADIO_DB.prepare(`SELECT * FROM content_jobs WHERE id = ?`).bind(jobId).first<Record<string, unknown>>();
+        if (!job) return Response.json({ error: "برنامه یافت نشد." }, { status: 404 });
+        if (String(job.stage) !== "approved" && String(job.stage) !== "published") {
+          return Response.json({ error: "ابتدا باید وضعیت برنامه را به «تایید مدیر» تغییر دهید." }, { status: 400 });
+        }
+
+        const show = await env.RADIO_DB.prepare(`SELECT * FROM radio_shows WHERE id = ?`).bind(String(job.show_id)).first<Record<string, unknown>>();
+        const sourcesRes = await env.RADIO_DB.prepare(`SELECT title, url, verified, note FROM content_sources WHERE job_id = ?`).bind(jobId).all();
+        const countRes = await env.RADIO_DB.prepare(`SELECT COUNT(*) as c FROM radio_episodes WHERE show_id = ?`).bind(String(job.show_id)).first<{ c: number }>();
+
+        const epId = job.published_episode_id ? String(job.published_episode_id) : `ep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const now = new Date().toISOString();
+        const storageType = String(job.storage_type || "none");
+
+        // Copy D1 chunks to episode id if using D1 fallback
+        if (storageType === "d1-chunks" && !job.published_episode_id) {
+          const chunks = await env.RADIO_DB.prepare(`SELECT chunk_index, data_base64 FROM radio_episode_chunks WHERE episode_id = ?`).bind(jobId).all<{ chunk_index: number; data_base64: string }>();
+          for (const ch of chunks.results || []) {
+            await env.RADIO_DB.prepare(`INSERT OR REPLACE INTO radio_episode_chunks (episode_id, chunk_index, data_base64) VALUES (?, ?, ?)`)
+              .bind(epId, ch.chunk_index, ch.data_base64).run();
+          }
+        }
+
+        const epTitle = String(job.publisher_title || job.title || "قسمت جدید رادیو نوا");
+        const epDesc = String(job.publisher_description || job.research_summary || job.topic || "");
+        await env.RADIO_DB.prepare(
+          `INSERT OR REPLACE INTO radio_episodes (
+            id, show_id, episode_number, title, summary, description, transcript, host_name,
+            category_slug, category_label, duration_seconds, storage_type, r2_key, mime_type, byte_size,
+            cover_tone, tags_json, chapters_json, sources_json, license_id, ai_disclosure_required,
+            status, published_at, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, 'published', ?, ?, ?)`
+        ).bind(
+          epId,
+          String(job.show_id),
+          Number(countRes?.c || 0) + 1,
+          epTitle,
+          epDesc.slice(0, 220),
+          epDesc,
+          String(job.script_text || ""),
+          String(show?.host_name || "مجری هوشمند نوا"),
+          String(show?.category_slug || "stories"),
+          String(show?.category_label || "برنامه نوا"),
+          Number(job.duration_seconds || 0),
+          storageType,
+          job.r2_key ? String(job.r2_key) : null,
+          String(job.audio_mime_type || "audio/mpeg"),
+          Number(job.audio_byte_size || 0),
+          String(show?.cover_tone || "from-[#9B6BE0]/30 via-[#211B29] to-[#D66BA6]/20"),
+          String(job.publisher_tags_json || "[]"),
+          JSON.stringify(sourcesRes.results || []),
+          job.license_id ? String(job.license_id) : null,
+          Number(job.ai_disclosure_required ?? 1),
+          now,
+          now,
+          now
+        ).run();
+
+        await Promise.all([
+          env.RADIO_DB.prepare(`UPDATE content_jobs SET stage = 'published', published_episode_id = ?, updated_at = ? WHERE id = ?`).bind(epId, now, jobId).run(),
+          env.RADIO_DB.prepare(`INSERT INTO content_approvals (id, job_id, action, note, created_at) VALUES (?, ?, 'published', ?, ?)`).bind(`app-${Date.now()}`, jobId, `انتشار قسمت ${epId}`, now).run(),
+        ]);
+
+        return Response.json({ ok: true, episodeId: epId });
+      } catch (err) {
+        console.error("Worker admin radio2 publish failed:", err);
+        return Response.json({ error: "خطا در انتشار قسمت." }, { status: 500 });
+      }
+    }
+
+    // POST /api/admin/radio2/schedule & DELETE
+    if (url.pathname === "/api/admin/radio2/schedule" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const body = (await request.json()) as {
+          showId?: string;
+          episodeId?: string | null;
+          dayOfWeek?: number;
+          startMinute?: number;
+          durationMinutes?: number;
+          isLive?: boolean;
+        };
+        const id = `sch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const now = new Date().toISOString();
+        await env.RADIO_DB.prepare(
+          `INSERT INTO radio_schedule (id, show_id, episode_id, day_of_week, start_minute, duration_minutes, is_live, is_active, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`
+        ).bind(
+          id,
+          (body.showId || "show-morning").trim(),
+          body.episodeId || null,
+          Math.max(0, Math.min(6, Math.round(Number(body.dayOfWeek || 0)))),
+          Math.max(0, Math.min(1439, Math.round(Number(body.startMinute || 480)))),
+          Math.max(5, Math.min(240, Math.round(Number(body.durationMinutes || 30)))),
+          body.isLive ? 1 : 0,
+          now,
+          now
+        ).run();
+        return Response.json({ ok: true, id });
+      } catch (err) {
+        console.error("Worker admin radio2 schedule create failed:", err);
+        return Response.json({ error: "خطا در ثبت جدول پخش." }, { status: 500 });
+      }
+    }
+
+    const adminSchedDelMatch = url.pathname.match(/^\/api\/admin\/radio2\/schedule\/([^/]+)$/);
+    if (adminSchedDelMatch && request.method === "DELETE") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      await env.RADIO_DB.prepare(`DELETE FROM radio_schedule WHERE id = ?`).bind(decodeURIComponent(adminSchedDelMatch[1])).run();
+      return Response.json({ ok: true });
+    }
+
+    // POST /api/admin/radio2/licenses
+    if (url.pathname === "/api/admin/radio2/licenses" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const body = (await request.json()) as {
+          title?: string;
+          sourceName?: string;
+          sourceUrl?: string;
+          scope?: RadioLicenseScope;
+          siteAllowed?: boolean;
+          youtubeAllowed?: boolean;
+          aiGenerated?: boolean;
+          attributionText?: string;
+          notes?: string;
+        };
+        const title = (body.title || "").trim().slice(0, 140);
+        if (!title) return Response.json({ error: "عنوان مجوز الزامی است." }, { status: 400 });
+        const id = `lic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        await env.RADIO_DB.prepare(
+          `INSERT INTO media_licenses (id, title, source_name, source_url, scope, site_allowed, youtube_allowed, ai_generated, attribution_text, notes, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(
+          id,
+          title,
+          (body.sourceName || "").trim().slice(0, 140),
+          (body.sourceUrl || "").trim().slice(0, 300),
+          body.scope || "pending_review",
+          body.siteAllowed ? 1 : 0,
+          body.youtubeAllowed ? 1 : 0,
+          body.aiGenerated ? 1 : 0,
+          (body.attributionText || "").trim().slice(0, 300),
+          (body.notes || "").trim().slice(0, 500),
+          new Date().toISOString()
+        ).run();
+        return Response.json({ ok: true, id });
+      } catch (err) {
+        console.error("Worker admin radio2 license failed:", err);
+        return Response.json({ error: "خطا در ثبت مجوز." }, { status: 500 });
+      }
+    }
+
+    // POST /api/admin/radio2/youtube/prepare
+    if (url.pathname === "/api/admin/radio2/youtube/prepare" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const body = (await request.json()) as {
+          episodeId?: string | null;
+          jobId?: string | null;
+          privacyStatus?: YoutubePrivacyStatus;
+          scheduledFor?: string | null;
+        };
+        let title = "برنامه رادیو نوا";
+        let description = "";
+        let tags: string[] = [];
+        let script = "";
+        let durationSeconds = 180;
+        let showId = "show-morning";
+        let aiDisclosure = true;
+
+        if (body.episodeId) {
+          const ep = await env.RADIO_DB.prepare(`SELECT * FROM radio_episodes WHERE id = ?`).bind(body.episodeId).first<Record<string, unknown>>();
+          if (!ep) return Response.json({ error: "قسمت یافت نشد." }, { status: 404 });
+          title = String(ep.title || title);
+          description = String(ep.description || "");
+          tags = safeParseJsonArray<string>(String(ep.tags_json || "[]"));
+          script = String(ep.transcript || "");
+          durationSeconds = Number(ep.duration_seconds || 180);
+          showId = String(ep.show_id || showId);
+          aiDisclosure = Number(ep.ai_disclosure_required ?? 1) === 1;
+        } else if (body.jobId) {
+          const j = await env.RADIO_DB.prepare(`SELECT * FROM content_jobs WHERE id = ?`).bind(body.jobId).first<Record<string, unknown>>();
+          if (!j) return Response.json({ error: "برنامه یافت نشد." }, { status: 404 });
+          title = String(j.publisher_title || j.title || title);
+          description = String(j.publisher_description || j.research_summary || "");
+          tags = safeParseJsonArray<string>(String(j.publisher_tags_json || "[]"));
+          script = String(j.script_text || "");
+          durationSeconds = Number(j.duration_seconds || 180);
+          showId = String(j.show_id || showId);
+          aiDisclosure = Number(j.ai_disclosure_required ?? 1) === 1;
+        }
+
+        const show = await env.RADIO_DB.prepare(`SELECT title, youtube_playlist_id FROM radio_shows WHERE id = ?`).bind(showId).first<{ title: string; youtube_playlist_id: string }>();
+        const pkg = buildYouTubeMetadataPackage({
+          title,
+          showTitle: show?.title,
+          description,
+          tags,
+          aiDisclosureRequired: aiDisclosure,
+        });
+        const srt = buildSrtSubtitlesFromScript(script, durationSeconds);
+        const now = new Date().toISOString();
+
+        // Duplicate prevention: reuse existing non-failed record if episodeId already prepared
+        if (body.episodeId) {
+          const dup = await env.RADIO_DB.prepare(`SELECT id, status FROM youtube_publications WHERE episode_id = ?`).bind(body.episodeId).first<{ id: string; status: string }>();
+          if (dup?.status === "uploaded") {
+            return Response.json({ error: "این قسمت قبلاً در یوتوب منتشر شده است." }, { status: 409 });
+          }
+          if (dup) {
+            await env.RADIO_DB.prepare(
+              `UPDATE youtube_publications SET title = ?, description = ?, tags_json = ?, privacy_status = ?, scheduled_for = ?, srt_captions = ?, ai_disclosure_text = ?, updated_at = ? WHERE id = ?`
+            ).bind(pkg.title, pkg.description, JSON.stringify(pkg.tags), body.privacyStatus || "private", body.scheduledFor || null, srt, pkg.aiDisclosureText, now, dup.id).run();
+            return Response.json({ ok: true, id: dup.id, youtubeConfigured: hasYoutubeOAuth });
+          }
+        }
+
+        const id = `yt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        await env.RADIO_DB.prepare(
+          `INSERT INTO youtube_publications (
+            id, episode_id, job_id, show_id, title, description, tags_json, playlist_id,
+            privacy_status, scheduled_for, status, srt_captions, ai_disclosure_text, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?)`
+        ).bind(
+          id,
+          body.episodeId || null,
+          body.jobId || null,
+          showId,
+          pkg.title,
+          pkg.description,
+          JSON.stringify(pkg.tags),
+          show?.youtube_playlist_id || "",
+          body.privacyStatus || "private",
+          body.scheduledFor || null,
+          srt,
+          pkg.aiDisclosureText,
+          now,
+          now
+        ).run();
+        return Response.json({ ok: true, id, youtubeConfigured: hasYoutubeOAuth });
+      } catch (err) {
+        console.error("Worker admin youtube prepare failed:", err);
+        return Response.json({ error: "خطا در آماده‌سازی بسته یوتوب." }, { status: 500 });
+      }
+    }
+
+    // POST /api/admin/radio2/youtube/publish/:id (Honest OAuth check!)
+    const adminYtPublishMatch = url.pathname.match(/^\/api\/admin\/radio2\/youtube\/publish\/([^/]+)$/);
+    if (adminYtPublishMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      const pubId = decodeURIComponent(adminYtPublishMatch[1]);
+      if (!hasYoutubeOAuth) {
+        await env.RADIO_DB.prepare(
+          `UPDATE youtube_publications SET last_error = ?, updated_at = ? WHERE id = ?`
+        ).bind("اتصال رسمی YouTube OAuth هنوز در Cloudflare Secrets تنظیم نشده است.", new Date().toISOString(), pubId).run().catch(() => {});
+        return Response.json(
+          {
+            error: "اتصال رسمی YouTube Data API هنوز در تنظیمات سرور فعال نشده است. می‌توانید بسته آماده انتشار (عنوان، توضیحات، برچسب‌ها، زیرنویس فارسی و ویدئو) را دانلود و دستی منتشر کنید.",
+            youtubeConfigured: false,
+          },
+          { status: 503 }
+        );
+      }
+      return Response.json({
+        error: "آپلود مستقیم فایل ویدئویی به یوتوب نیازمند تولید باینری MP4 در سرویس پس‌زمینه است. اکنون می‌توانید فایل ویدئوی تولیدشده را همراه بسته اطلاعات دانلود کنید.",
+        youtubeConfigured: true,
+      }, { status: 501 });
+    }
+
+    // POST /api/admin/radio2/suggestions/:id/convert
+    const adminSugMatch = url.pathname.match(/^\/api\/admin\/radio2\/suggestions\/([^/]+)\/convert$/);
+    if (adminSugMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const sugId = decodeURIComponent(adminSugMatch[1]);
+        const sug = await env.RADIO_DB.prepare(`SELECT * FROM radio_suggestions WHERE id = ?`).bind(sugId).first<Record<string, unknown>>();
+        if (!sug) return Response.json({ error: "پیشنهاد یافت نشد." }, { status: 404 });
+        const jobId = `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const now = new Date().toISOString();
+        const msg = String(sug.message || "");
+        await Promise.all([
+          env.RADIO_DB.prepare(
+            `INSERT INTO content_jobs (id, show_id, title, topic, stage, editor_notes, created_at, updated_at)
+             VALUES (?, ?, ?, ?, 'draft', ?, ?, ?)`
+          ).bind(jobId, sug.show_id ? String(sug.show_id) : "show-music-talk", msg.slice(0, 80), msg, `برگرفته از پیام ${String(sug.sender_name || "شنونده نوا")}`, now, now).run(),
+          env.RADIO_DB.prepare(`UPDATE radio_suggestions SET status = 'converted' WHERE id = ?`).bind(sugId).run(),
+        ]);
+        return Response.json({ ok: true, jobId });
+      } catch (err) {
+        console.error("Worker admin suggestion convert failed:", err);
+        return Response.json({ error: "خطا در تبدیل پیشنهاد به برنامه." }, { status: 500 });
       }
     }
 

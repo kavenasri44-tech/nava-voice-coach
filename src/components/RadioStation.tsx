@@ -29,11 +29,28 @@ import {
   MonitorPlay,
   Download,
   X,
+  Bookmark,
+  Calendar,
+  Headphones,
+  MessageSquare,
+  Search,
+  Sparkles,
+  Clock,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { RadioBroadcastTrack } from '../types';
+import {
+  formatRadioDuration,
+  formatScheduleTime,
+  PERSIAN_WEEKDAYS,
+  RADIO_CATEGORIES,
+  Radio2OverviewResponse,
+  RadioEpisode,
+} from '../../shared/radio2';
+import { useAudioPlayer } from '../context/AudioPlayerContext';
 import SectionWatermark from './SectionWatermark';
 import RadioCardModal from './RadioCardModal';
+import RadioShowDetailModal from './RadioShowDetailModal';
 import { buildShareMetadata, RadioCardPayload } from '../utils/radioCardGenerator';
 import {
   generateWaveformVideo,
@@ -140,7 +157,40 @@ function formatSeconds(sec: number): string {
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
-export default function RadioStation() {
+interface RadioStationProps {
+  authToken?: string | null;
+  defaultSenderName?: string;
+  onRequireAuth?: () => void;
+}
+
+export default function RadioStation({
+  authToken = null,
+  defaultSenderName = '',
+  onRequireAuth,
+}: RadioStationProps = {}) {
+  const {
+    currentTrack: globalTrack,
+    isPlaying: isGlobalPlaying,
+    playTrack: playGlobalTrack,
+    togglePlayPause: toggleGlobalPlayPause,
+  } = useAudioPlayer();
+
+  // Radio 2.0 state
+  const [radio2Mode, setRadio2Mode] = useState<'online' | 'shows' | 'podcasts' | 'broadcasts'>('online');
+  const [radio2, setRadio2] = useState<Radio2OverviewResponse | null>(null);
+  const [radio2Loading, setRadio2Loading] = useState(true);
+  const [podcastQuery, setPodcastQuery] = useState('');
+  const [podcastCategory, setPodcastCategory] = useState('all');
+  const [podcastShowFilter, setPodcastShowFilter] = useState<string | null>(null);
+  const [podcastSort, setPodcastSort] = useState<'newest' | 'popular'>('newest');
+  const [selectedEpisodeId, setSelectedEpisodeId] = useState<string | null>(null);
+  const [sugKind, setSugKind] = useState<'topic' | 'question'>('topic');
+  const [sugShowId, setSugShowId] = useState('');
+  const [sugName, setSugName] = useState(defaultSenderName);
+  const [sugMessage, setSugMessage] = useState('');
+  const [sugBusy, setSugBusy] = useState(false);
+  const [sugNotice, setSugNotice] = useState<string | null>(null);
+
   const [broadcastTracks, setBroadcastTracks] = useState<RadioBroadcastTrack[]>([]);
   const [isLoadingTracks, setIsLoadingTracks] = useState(true);
   const [dbConfigured, setDbConfigured] = useState(true);
@@ -190,6 +240,185 @@ export default function RadioStation() {
   const adminPreviewUrlRef = useRef<string | null>(null);
   const videoAbortRef = useRef<AbortController | null>(null);
   const generatedVideoUrlRef = useRef<string | null>(null);
+
+  const fetchRadio2Overview = async () => {
+    setRadio2Loading(true);
+    try {
+      const headers: Record<string, string> = {};
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch('/api/radio2/overview', { headers });
+      if (res.ok) {
+        const data = (await res.json()) as Radio2OverviewResponse;
+        setRadio2(data);
+        if (data.shows.length > 0) {
+          setSugShowId((prev) => prev || data.shows[0].id);
+        }
+      }
+    } catch {
+      // Keep fallback empty state cleanly
+    } finally {
+      setRadio2Loading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchRadio2Overview();
+  }, [authToken]);
+
+  useEffect(() => {
+    if (defaultSenderName) setSugName((prev) => prev || defaultSenderName);
+  }, [defaultSenderName]);
+
+  const handlePlayRadio2Episode = (ep: RadioEpisode) => {
+    if (!ep.audioUrl) {
+      setSelectedEpisodeId(ep.id);
+      return;
+    }
+    const queue = (radio2?.episodes || [])
+      .filter((e) => Boolean(e.audioUrl))
+      .map((e) => ({
+        id: `radio2_${e.id}`,
+        title: e.title,
+        artist: e.showTitle || e.hostName,
+        audioUrl: e.audioUrl as string,
+        categoryLabel: e.categoryLabel,
+        durationHint: e.durationSeconds,
+        source: 'radio' as const,
+      }));
+    if (globalTrack?.id === `radio2_${ep.id}`) {
+      toggleGlobalPlayPause();
+      return;
+    }
+    playGlobalTrack(
+      {
+        id: `radio2_${ep.id}`,
+        title: ep.title,
+        artist: ep.showTitle || ep.hostName,
+        audioUrl: ep.audioUrl,
+        categoryLabel: ep.categoryLabel,
+        durationHint: ep.durationSeconds,
+        source: 'radio',
+      },
+      queue
+    );
+    fetch(`/api/radio2/episodes/${encodeURIComponent(ep.id)}/play`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      body: JSON.stringify({ listenSeconds: 0, completionPct: 0 }),
+    }).catch(() => {});
+  };
+
+  const handleToggleEpisodeLike = async (ep: RadioEpisode) => {
+    if (!authToken) {
+      onRequireAuth?.();
+      return;
+    }
+    try {
+      const res = await fetch(`/api/radio2/episodes/${encodeURIComponent(ep.id)}/like`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setRadio2((prev) =>
+        prev
+          ? {
+              ...prev,
+              episodes: prev.episodes.map((item) =>
+                item.id === ep.id
+                  ? { ...item, likedByMe: data.liked, likesCount: data.likesCount }
+                  : item
+              ),
+            }
+          : prev
+      );
+    } catch {
+      // ignore transient error
+    }
+  };
+
+  const handleToggleEpisodeBookmark = async (ep: RadioEpisode) => {
+    if (!authToken) {
+      onRequireAuth?.();
+      return;
+    }
+    try {
+      const res = await fetch(`/api/radio2/episodes/${encodeURIComponent(ep.id)}/bookmark`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setRadio2((prev) =>
+        prev
+          ? {
+              ...prev,
+              episodes: prev.episodes.map((item) =>
+                item.id === ep.id
+                  ? { ...item, bookmarkedByMe: data.bookmarked, bookmarksCount: data.bookmarksCount }
+                  : item
+              ),
+            }
+          : prev
+      );
+    } catch {
+      // ignore transient error
+    }
+  };
+
+  const handleSubmitSuggestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (sugMessage.trim().length < 4) {
+      setSugNotice('لطفاً متن پیشنهاد یا پرسش خود را کامل‌تر بنویسید.');
+      return;
+    }
+    setSugBusy(true);
+    setSugNotice(null);
+    try {
+      const res = await fetch('/api/radio2/suggestions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: sugKind,
+          showId: sugShowId || null,
+          senderName: sugName.trim() || 'شنونده نوا',
+          message: sugMessage.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'ارسال پیام ممکن نشد.');
+      setSugMessage('');
+      setSugNotice('پیام شما ثبت شد و در استودیو تحریریه رادیو نوا بررسی می‌شود.');
+    } catch (err) {
+      setSugNotice(err instanceof Error ? err.message : 'خطا در ارسال پیام.');
+    } finally {
+      setSugBusy(false);
+    }
+  };
+
+  const filteredPodcasts = (radio2?.episodes || [])
+    .filter((ep) => {
+      if (podcastShowFilter && ep.showId !== podcastShowFilter) return false;
+      if (podcastCategory !== 'all' && ep.categorySlug !== podcastCategory) return false;
+      if (podcastQuery.trim()) {
+        const q = podcastQuery.trim().toLowerCase();
+        return (
+          ep.title.toLowerCase().includes(q) ||
+          ep.summary.toLowerCase().includes(q) ||
+          (ep.showTitle || '').toLowerCase().includes(q) ||
+          ep.hostName.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    })
+    .sort((a, b) =>
+      podcastSort === 'popular'
+        ? b.playsCount - a.playsCount || b.likesCount - a.likesCount
+        : b.publishedAt.localeCompare(a.publishedAt)
+    );
 
   const fetchBroadcastQueue = async () => {
     setIsLoadingTracks(true);
@@ -835,9 +1064,32 @@ export default function RadioStation() {
     scoreOverall: track.scoreOverall ?? 95,
   }).telegramUrl;
 
+  const nowEp = radio2?.nowPlaying?.episode || null;
+  const nowSlot = radio2?.nowPlaying?.slot || null;
+  const nextSlot = radio2?.nextUp?.slot || null;
+  const nextEp = radio2?.nextUp?.episode || null;
+  const broadcastMode = radio2?.mode || 'standby';
+
   return (
     <div id="nava-radio-station-workspace" className="space-y-6">
       <RadioCardModal payload={cardPayload} onClose={() => setCardPayload(null)} />
+      <RadioShowDetailModal
+        episodeId={selectedEpisodeId}
+        authToken={authToken}
+        onRequireAuth={onRequireAuth}
+        onClose={() => setSelectedEpisodeId(null)}
+        onSelectEpisode={(id) => setSelectedEpisodeId(id)}
+        onEpisodeMutated={(updated) => {
+          setRadio2((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  episodes: prev.episodes.map((e) => (e.id === updated.id ? updated : e)),
+                }
+              : prev
+          );
+        }}
+      />
 
       <audio
         ref={realAudioRef}
@@ -859,6 +1111,466 @@ export default function RadioStation() {
         onError={() => setIsPlaying(false)}
       />
 
+      {/* Radio 2.0 Mode Switcher */}
+      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { id: 'online', label: 'پخش آنلاین', icon: <RadioTower className="w-4 h-4" /> },
+              { id: 'shows', label: 'برنامه‌ها', icon: <Sparkles className="w-4 h-4" /> },
+              { id: 'podcasts', label: 'آرشیو پادکست‌ها', icon: <Headphones className="w-4 h-4" /> },
+              { id: 'broadcasts', label: 'اجراهای +۹۰', icon: <Award className="w-4 h-4" /> },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setRadio2Mode(m.id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                radio2Mode === m.id
+                  ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
+                  : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
+              }`}
+            >
+              {m.icon}
+              <span>{m.label}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2 text-[11px] font-semibold">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border ${
+              broadcastMode === 'live'
+                ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                : broadcastMode === 'recorded'
+                  ? 'bg-[#9B6BE0]/15 border-[#9B6BE0]/40 text-[#F0A7C8]'
+                  : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                broadcastMode === 'live'
+                  ? 'bg-rose-400 animate-pulse'
+                  : broadcastMode === 'recorded'
+                    ? 'bg-[#9B6BE0]'
+                    : 'bg-[#AAA0B4]/60'
+              }`}
+            />
+            <span>
+              {broadcastMode === 'live'
+                ? 'پخش زنده واقعی'
+                : broadcastMode === 'recorded'
+                  ? 'ضبط‌شده (زمان‌بندی‌شده)'
+                  : 'در انتظار برنامه'}
+            </span>
+          </span>
+        </div>
+      </div>
+
+      {/* RADIO 2.0: ONLINE RADIO & SCHEDULE */}
+      {radio2Mode === 'online' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Now Playing */}
+            <div className="lg:col-span-7 rounded-2xl border border-[#382D42] bg-gradient-to-l from-[#9B6BE0]/20 via-[#211B29] to-[#D66BA6]/15 p-6 space-y-5 text-right">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-[#F0A7C8] flex items-center gap-1.5">
+                  <RadioTower className="w-4 h-4" />
+                  <span>{nowEp ? 'برنامه آماده پخش' : 'وضعیت آنتن رادیو نوا'}</span>
+                </span>
+                {nowSlot && (
+                  <span className="text-[11px] text-[#AAA0B4] flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>
+                      {PERSIAN_WEEKDAYS[nowSlot.dayOfWeek]} · {formatScheduleTime(nowSlot.startMinute)}
+                    </span>
+                  </span>
+                )}
+              </div>
+
+              {radio2Loading && !radio2 ? (
+                <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#AAA0B4]">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#9B6BE0]" />
+                  <span>در حال دریافت جدول پخش رادیو نوا...</span>
+                </div>
+              ) : nowEp ? (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-[#9B6BE0]">{nowEp.showTitle || 'رادیو نوا'}</p>
+                    <h3 className="text-xl font-extrabold text-[#F7F3FA] leading-snug">{nowEp.title}</h3>
+                    <p className="text-xs text-[#AAA0B4] leading-6">{nowEp.summary}</p>
+                    <p className="text-[11px] text-[#AAA0B4]">
+                      مجری: <span className="text-[#F7F3FA] font-medium">{nowEp.hostName}</span> · مدت:{' '}
+                      <span className="tabular-nums text-[#F7F3FA]">{formatRadioDuration(nowEp.durationSeconds)}</span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handlePlayRadio2Episode(nowEp)}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold transition cursor-pointer"
+                    >
+                      {globalTrack?.id === `radio2_${nowEp.id}` && isGlobalPlaying ? (
+                        <Pause className="w-4 h-4" />
+                      ) : (
+                        <Play className="w-4 h-4" />
+                      )}
+                      <span>
+                        {globalTrack?.id === `radio2_${nowEp.id}` && isGlobalPlaying
+                          ? 'توقف پخش'
+                          : 'پخش در پخش‌کننده نوا'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedEpisodeId(nowEp.id)}
+                      className="px-4 py-2.5 rounded-xl bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] transition cursor-pointer"
+                    >
+                      مشاهده متن و جزئیات
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="py-6 space-y-3">
+                  <h3 className="text-lg font-extrabold text-[#F7F3FA]">آنتن رادیو نوا آماده برنامه‌های جدید است</h3>
+                  <p className="text-xs text-[#AAA0B4] leading-7">
+                    هنوز قسمت ضبط‌شده‌ای از استودیو هوش مصنوعی تایید و منتشر نشده است. برای جلوگیری از نمایش اطلاعات نادرست، وضعیت پخش به‌صورت «در انتظار برنامه» نمایش داده می‌شود. تا انتشار نخستین قسمت می‌توانید به آثار برگزیده کاربران در بخش اجراهای +۹۰ گوش دهید یا موضوع دلخواه خود را پیشنهاد دهید.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setRadio2Mode('broadcasts')}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-bold text-[#F0A7C8] transition cursor-pointer"
+                  >
+                    <Award className="w-4 h-4" />
+                    <span>شنیدن اجراهای +۹۰ کاربران</span>
+                  </button>
+                </div>
+              )}
+
+              {nextSlot && (
+                <div className="pt-4 border-t border-[#382D42]/80 flex items-center justify-between gap-2 text-xs text-[#AAA0B4]">
+                  <span>
+                    برنامه بعدی:{' '}
+                    <span className="text-[#F7F3FA] font-bold">{nextEp?.title || nextSlot.showTitle}</span>
+                  </span>
+                  <span className="tabular-nums text-[11px]">
+                    {PERSIAN_WEEKDAYS[nextSlot.dayOfWeek]} · {formatScheduleTime(nextSlot.startMinute)}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Listener Participation Card */}
+            <form
+              onSubmit={handleSubmitSuggestion}
+              className="lg:col-span-5 rounded-2xl border border-[#382D42] bg-[#211B29] p-5 space-y-3.5 text-right"
+            >
+              <div className="space-y-1">
+                <h4 className="text-sm font-extrabold text-[#F7F3FA] flex items-center gap-1.5">
+                  <MessageSquare className="w-4 h-4 text-[#D66BA6]" />
+                  <span>پیشنهاد موضوع یا پرسش از مجری</span>
+                </h4>
+                <p className="text-[11px] text-[#AAA0B4]">
+                  پیام‌های شما مستقیم به استودیو تحریریه رادیو نوا می‌رسد و می‌تواند موضوع قسمت بعدی باشد.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSugKind('topic')}
+                  className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    sugKind === 'topic'
+                      ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
+                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                  }`}
+                >
+                  پیشنهاد موضوع
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSugKind('question')}
+                  className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    sugKind === 'question'
+                      ? 'bg-[#D66BA6]/20 border-[#D66BA6] text-[#F0A7C8]'
+                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                  }`}
+                >
+                  پرسش از مجری
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  value={sugShowId}
+                  onChange={(e) => setSugShowId(e.target.value)}
+                  className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+                >
+                  {(radio2?.shows || []).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={sugName}
+                  onChange={(e) => setSugName(e.target.value)}
+                  placeholder="نام شما (اختیاری)"
+                  className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60"
+                />
+              </div>
+              <textarea
+                rows={3}
+                value={sugMessage}
+                onChange={(e) => setSugMessage(e.target.value)}
+                maxLength={600}
+                placeholder="دوست دارید در قسمت بعدی درباره کدام آهنگ، ساز یا تکنیک صحبت کنیم؟"
+                className="w-full rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60"
+              />
+              {sugNotice && <p className="text-[11px] text-[#F0A7C8]">{sugNotice}</p>}
+              <button
+                type="submit"
+                disabled={sugBusy}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer"
+              >
+                {sugBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                <span>ارسال به استودیو رادیو</span>
+              </button>
+            </form>
+          </div>
+
+          {/* Weekly Schedule Table */}
+          <div className="rounded-2xl border border-[#382D42] bg-[#211B29] p-5 space-y-4 text-right">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-sm font-extrabold text-[#F7F3FA] flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#9B6BE0]" />
+                <span>جدول پخش هفتگی رادیو نوا</span>
+              </h4>
+              <span className="text-[11px] text-[#AAA0B4]">
+                {(radio2?.schedule || []).length > 0
+                  ? `${radio2?.schedule.length} نوبت فعال`
+                  : 'برنامه ثابت سری‌های رادیو'}
+              </span>
+            </div>
+
+            {(radio2?.schedule || []).length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {radio2?.schedule.map((slot) => (
+                  <div
+                    key={slot.id}
+                    className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] space-y-1.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#F7F3FA]">{slot.showTitle}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#292131] text-[#F0A7C8]">
+                        {slot.isLive ? 'زنده' : 'ضبط‌شده'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#AAA0B4]">
+                      {PERSIAN_WEEKDAYS[slot.dayOfWeek]} · ساعت {formatScheduleTime(slot.startMinute)} ({slot.durationMinutes} دقیقه)
+                    </p>
+                    {slot.episodeTitle && <p className="text-[11px] text-[#9B6BE0] line-clamp-1">{slot.episodeTitle}</p>}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {(radio2?.shows || []).map((show) => (
+                  <div
+                    key={show.id}
+                    className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] space-y-1 text-xs"
+                  >
+                    <p className="font-bold text-[#F7F3FA]">{show.title}</p>
+                    <p className="text-[11px] text-[#F0A7C8]">{show.scheduleLabel}</p>
+                    <p className="text-[11px] text-[#AAA0B4] line-clamp-1">{show.hostName}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* RADIO 2.0: SHOWS */}
+      {radio2Mode === 'shows' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-right">
+          {(radio2?.shows || []).map((show) => (
+            <button
+              key={show.id}
+              type="button"
+              onClick={() => {
+                setPodcastShowFilter(show.id);
+                setPodcastCategory('all');
+                setRadio2Mode('podcasts');
+              }}
+              className={`rounded-2xl border border-[#382D42] bg-gradient-to-b ${show.coverTone} p-5 text-right flex flex-col justify-between gap-4 hover:border-[#9B6BE0] transition cursor-pointer`}
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
+                  <span className="px-2 py-0.5 rounded-full bg-[#15121B]/70 text-[#F0A7C8]">
+                    {show.categoryLabel}
+                  </span>
+                  {show.isFutureSlot && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#D66BA6]/20 text-[#F7F3FA]">به‌زودی</span>
+                  )}
+                </div>
+                <h3 className="text-base font-extrabold text-[#F7F3FA]">{show.title}</h3>
+                <p className="text-xs text-[#AAA0B4] leading-6">{show.description}</p>
+              </div>
+              <div className="pt-3 border-t border-white/10 space-y-1 text-[11px] text-[#AAA0B4]">
+                <p className="text-[#F7F3FA] font-medium">{show.scheduleLabel}</p>
+                <p>
+                  {show.episodesCount} قسمت · {show.totalPlays} پخش
+                </p>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* RADIO 2.0: PODCASTS ARCHIVE */}
+      {radio2Mode === 'podcasts' && (
+        <div className="space-y-4 text-right">
+          <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="w-4 h-4 text-[#AAA0B4] absolute right-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={podcastQuery}
+                  onChange={(e) => setPodcastQuery(e.target.value)}
+                  placeholder="جست‌وجو در آرشیو پادکست‌ها..."
+                  className="w-full rounded-xl bg-[#15121B] border border-[#382D42] pr-9 pl-3 py-2 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60"
+                />
+              </div>
+              <select
+                value={podcastSort}
+                onChange={(e) => setPodcastSort(e.target.value === 'popular' ? 'popular' : 'newest')}
+                className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              >
+                <option value="newest">جدیدترین</option>
+                <option value="popular">پربازدیدترین</option>
+              </select>
+              {podcastShowFilter && (
+                <button
+                  type="button"
+                  onClick={() => setPodcastShowFilter(null)}
+                  className="px-3 py-2 rounded-xl bg-[#292131] border border-[#9B6BE0]/50 text-xs text-[#F0A7C8] cursor-pointer"
+                >
+                  حذف فیلتر برنامه
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {RADIO_CATEGORIES.map((cat) => (
+                <button
+                  key={cat.slug}
+                  type="button"
+                  onClick={() => {
+                    setPodcastCategory(cat.slug);
+                    setPodcastShowFilter(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                    podcastCategory === cat.slug && !podcastShowFilter
+                      ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
+                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredPodcasts.length === 0 ? (
+            <div className="p-10 rounded-2xl bg-[#211B29] border border-[#382D42] text-center space-y-2">
+              <Headphones className="w-7 h-7 text-[#9B6BE0] mx-auto opacity-75" />
+              <p className="text-sm font-bold text-[#F7F3FA]">هنوز قسمتی در این آرشیو منتشر نشده است</p>
+              <p className="text-xs text-[#AAA0B4]">
+                قسمت‌های جدید پس از تولید و تایید مدیر در استودیو رادیو هوشمند اینجا قرار می‌گیرند.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredPodcasts.map((ep) => {
+                const isEpPlaying = globalTrack?.id === `radio2_${ep.id}` && isGlobalPlaying;
+                return (
+                  <div
+                    key={ep.id}
+                    className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] hover:border-[#9B6BE0]/60 transition flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-[#F0A7C8] font-semibold">{ep.showTitle}</span>
+                        <span className="text-[#AAA0B4] tabular-nums">{formatRadioDuration(ep.durationSeconds)}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedEpisodeId(ep.id)}
+                        className="text-right w-full cursor-pointer"
+                      >
+                        <h4 className="text-sm font-extrabold text-[#F7F3FA] hover:text-[#F0A7C8] transition">
+                          {ep.title}
+                        </h4>
+                      </button>
+                      <p className="text-xs text-[#AAA0B4] line-clamp-2 leading-6">{ep.summary}</p>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#382D42]">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handlePlayRadio2Episode(ep)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold cursor-pointer"
+                        >
+                          {isEpPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                          <span>{isEpPlaying ? 'توقف' : 'پخش'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedEpisodeId(ep.id)}
+                          className="px-2.5 py-1.5 rounded-xl bg-[#292131] border border-[#382D42] text-[11px] text-[#F7F3FA] cursor-pointer"
+                        >
+                          متن و جزئیات
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[11px] text-[#AAA0B4]">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleEpisodeLike(ep)}
+                          className={`p-1.5 rounded-lg border cursor-pointer ${
+                            ep.likedByMe
+                              ? 'border-[#D66BA6] text-[#F0A7C8]'
+                              : 'border-[#382D42] hover:text-[#F7F3FA]'
+                          }`}
+                          aria-label="پسندیدن"
+                        >
+                          <Heart className={`w-3.5 h-3.5 ${ep.likedByMe ? 'fill-current' : ''}`} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleEpisodeBookmark(ep)}
+                          className={`p-1.5 rounded-lg border cursor-pointer ${
+                            ep.bookmarkedByMe
+                              ? 'border-[#9B6BE0] text-[#9B6BE0]'
+                              : 'border-[#382D42] hover:text-[#F7F3FA]'
+                          }`}
+                          aria-label="ذخیره"
+                        >
+                          <Bookmark className={`w-3.5 h-3.5 ${ep.bookmarkedByMe ? 'fill-current' : ''}`} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* EXISTING +90 BROADCASTS & REFERENCE STATION (100% preserved) */}
+      {radio2Mode === 'broadcasts' && (
+      <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* LEFT: Curated Audio Console */}
         <div className="lg:col-span-6 bg-[#221729] border border-white/10 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
@@ -1749,6 +2461,8 @@ export default function RadioStation() {
           </div>
         )}
       </div>
+      </div>
+      )}
     </div>
   );
 }

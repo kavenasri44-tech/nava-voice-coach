@@ -65,6 +65,30 @@ import {
   UserStreakState,
   XpActivityType,
 } from './shared/streak.ts';
+import {
+  buildSrtSubtitlesFromScript,
+  buildYouTubeMetadataPackage,
+  INITIAL_RADIO_SHOWS,
+  isValidRadioAudioMime,
+  MAX_RADIO_EPISODE_AUDIO_BYTES,
+  MediaLicenseRecord,
+  PodcastComment,
+  RADIO_CATEGORIES,
+  RADIO_JOB_STAGES,
+  RADIO_LICENSE_LABELS,
+  RadioAiAgentRole,
+  RadioContentJob,
+  RadioContentSource,
+  RadioEpisode,
+  RadioJobStage,
+  RadioLicenseScope,
+  RadioScheduleSlot,
+  RadioShow,
+  RadioSuggestion,
+  resolveCurrentSchedulePlayback,
+  YoutubePrivacyStatus,
+  YoutubePublicationRecord,
+} from './shared/radio2.ts';
 
 dotenv.config();
 
@@ -133,8 +157,225 @@ const COMMUNITY_LIKES_FILE = path.join(DATA_DIR, 'community-likes.json');
 const COMMUNITY_COMMENTS_FILE = path.join(DATA_DIR, 'community-comments.json');
 const COMMUNITY_FOLLOWS_FILE = path.join(DATA_DIR, 'community-follows.json');
 const COMMUNITY_REPORTS_FILE = path.join(DATA_DIR, 'community-reports.json');
+const RADIO2_MEDIA_DIR = path.join(DATA_DIR, 'radio2-media');
+const RADIO2_STORE_FILE = path.join(DATA_DIR, 'radio2-store.json');
 const EPHEMERAL_ADMIN_SECRET = crypto.randomBytes(32).toString('hex');
 const EPHEMERAL_USER_SECRET = crypto.randomBytes(32).toString('hex');
+
+interface LocalRadio2Approval {
+  id: string;
+  jobId: string;
+  episodeId: string | null;
+  action: 'approved' | 'published';
+  note: string;
+  createdAt: string;
+}
+
+interface LocalRadio2Store {
+  shows: RadioShow[];
+  episodes: RadioEpisode[];
+  schedule: RadioScheduleSlot[];
+  licenses: MediaLicenseRecord[];
+  jobs: RadioContentJob[];
+  youtubePublications: YoutubePublicationRecord[];
+  suggestions: RadioSuggestion[];
+  likes: Array<{ episodeId: string; userId: string }>;
+  bookmarks: Array<{ episodeId: string; userId: string }>;
+  comments: PodcastComment[];
+  pollVotes: Array<{ episodeId: string; userId: string; optionId: string }>;
+  playHistory: Array<{ id: string; episodeId: string; listenerKey: string; listenSeconds: number; completionPct: number; createdAt: string }>;
+  approvals: LocalRadio2Approval[];
+  audioIndex: Record<string, { fileName: string; mimeType: string; byteSize: number }>;
+}
+
+function createSeededRadio2Store(): LocalRadio2Store {
+  return {
+    shows: INITIAL_RADIO_SHOWS.map((s) => ({
+      ...s,
+      episodesCount: 0,
+      totalPlays: 0,
+    })),
+    episodes: [],
+    schedule: [],
+    licenses: [],
+    jobs: [],
+    youtubePublications: [],
+    suggestions: [],
+    likes: [],
+    bookmarks: [],
+    comments: [],
+    pollVotes: [],
+    playHistory: [],
+    approvals: [],
+    audioIndex: {},
+  };
+}
+
+function sanitizeSafeId(value: string): string {
+  return String(value || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 96);
+}
+
+function resolveSafeRadio2MediaPath(fileName: string): string | null {
+  const safeName = path.basename(fileName);
+  if (!safeName || safeName !== fileName) return null;
+  const resolvedRoot = path.resolve(RADIO2_MEDIA_DIR) + path.sep;
+  const resolvedTarget = path.resolve(RADIO2_MEDIA_DIR, safeName);
+  if (!resolvedTarget.startsWith(resolvedRoot)) return null;
+  return resolvedTarget;
+}
+
+async function readRadio2Store(): Promise<LocalRadio2Store> {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.mkdir(RADIO2_MEDIA_DIR, { recursive: true });
+  try {
+    const raw = await fs.readFile(RADIO2_STORE_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<LocalRadio2Store>;
+    const seed = createSeededRadio2Store();
+    const existingShowIds = new Set((parsed.shows || []).map((s) => s.id));
+    const mergedShows = [
+      ...(parsed.shows || []),
+      ...seed.shows.filter((s) => !existingShowIds.has(s.id)),
+    ].sort((a, b) => a.sortOrder - b.sortOrder);
+    return {
+      shows: mergedShows,
+      episodes: Array.isArray(parsed.episodes) ? parsed.episodes : [],
+      schedule: Array.isArray(parsed.schedule) ? parsed.schedule : [],
+      licenses: Array.isArray(parsed.licenses) ? parsed.licenses : [],
+      jobs: Array.isArray(parsed.jobs) ? parsed.jobs : [],
+      youtubePublications: Array.isArray(parsed.youtubePublications) ? parsed.youtubePublications : [],
+      suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
+      likes: Array.isArray(parsed.likes) ? parsed.likes : [],
+      bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
+      comments: Array.isArray(parsed.comments) ? parsed.comments : [],
+      pollVotes: Array.isArray(parsed.pollVotes) ? parsed.pollVotes : [],
+      playHistory: Array.isArray(parsed.playHistory) ? parsed.playHistory : [],
+      approvals: Array.isArray(parsed.approvals) ? parsed.approvals : [],
+      audioIndex: parsed.audioIndex && typeof parsed.audioIndex === 'object' ? parsed.audioIndex : {},
+    };
+  } catch {
+    const seeded = createSeededRadio2Store();
+    await fs.writeFile(RADIO2_STORE_FILE, JSON.stringify(seeded, null, 2), 'utf-8');
+    return seeded;
+  }
+}
+
+async function writeRadio2Store(store: LocalRadio2Store): Promise<void> {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.writeFile(RADIO2_STORE_FILE, JSON.stringify(store, null, 2), 'utf-8');
+}
+
+function hydrateRadio2Episode(store: LocalRadio2Store, ep: RadioEpisode, userId: string | null): RadioEpisode {
+  const show = store.shows.find((s) => s.id === ep.showId);
+  const license = ep.licenseId ? store.licenses.find((l) => l.id === ep.licenseId) : undefined;
+  const likesCount = store.likes.filter((l) => l.episodeId === ep.id).length;
+  const bookmarksCount = store.bookmarks.filter((b) => b.episodeId === ep.id).length;
+  const commentsCount = store.comments.filter((c) => c.episodeId === ep.id).length;
+  const plays = store.playHistory.filter((p) => p.episodeId === ep.id);
+  const avgCompletionPct = plays.length
+    ? Math.round(plays.reduce((acc, p) => acc + p.completionPct, 0) / plays.length)
+    : 0;
+  const userVote = userId
+    ? store.pollVotes.find((v) => v.episodeId === ep.id && v.userId === userId)?.optionId || null
+    : null;
+  const pollOptions = (ep.pollOptions || []).map((opt) => ({
+    ...opt,
+    votes: store.pollVotes.filter((v) => v.episodeId === ep.id && v.optionId === opt.id).length,
+  }));
+  return {
+    ...ep,
+    showTitle: show?.title || ep.showTitle || '',
+    licenseLabel: license ? RADIO_LICENSE_LABELS[license.scope] : ep.licenseLabel,
+    youtubeAllowed: license ? license.youtubeAllowed : ep.youtubeAllowed ?? false,
+    aiDisclosureRequired: license ? license.aiGenerated : ep.aiDisclosureRequired ?? true,
+    likesCount,
+    bookmarksCount,
+    commentsCount,
+    playsCount: Math.max(ep.playsCount || 0, plays.length),
+    avgCompletionPct,
+    likedByMe: userId ? store.likes.some((l) => l.episodeId === ep.id && l.userId === userId) : false,
+    bookmarkedByMe: userId ? store.bookmarks.some((b) => b.episodeId === ep.id && b.userId === userId) : false,
+    pollOptions,
+    userVotedOptionId: userVote,
+  };
+}
+
+function hydrateRadio2Shows(store: LocalRadio2Store): RadioShow[] {
+  return store.shows.map((s) => {
+    const showEps = store.episodes.filter((e) => e.showId === s.id && e.status === 'published');
+    const totalPlays = showEps.reduce((acc, ep) => {
+      const pCount = store.playHistory.filter((p) => p.episodeId === ep.id).length;
+      return acc + Math.max(ep.playsCount || 0, pCount);
+    }, 0);
+    return {
+      ...s,
+      episodesCount: showEps.length,
+      totalPlays,
+    };
+  });
+}
+
+function computeRadio2Analytics(store: LocalRadio2Store) {
+  const publishedEps = store.episodes.filter((e) => e.status === 'published');
+  const totalPlays = publishedEps.reduce((acc, ep) => {
+    const pCount = store.playHistory.filter((p) => p.episodeId === ep.id).length;
+    return acc + Math.max(ep.playsCount || 0, pCount);
+  }, 0);
+  const uniqueListeners = new Set(store.playHistory.map((p) => p.listenerKey)).size;
+  const avgListenSeconds = store.playHistory.length
+    ? Math.round(store.playHistory.reduce((a, p) => a + p.listenSeconds, 0) / store.playHistory.length)
+    : 0;
+  const avgCompletionPct = store.playHistory.length
+    ? Math.round(store.playHistory.reduce((a, p) => a + p.completionPct, 0) / store.playHistory.length)
+    : 0;
+  const shows = hydrateRadio2Shows(store);
+  const topShow = [...shows].sort((a, b) => b.totalPlays - a.totalPlays || b.episodesCount - a.episodesCount)[0];
+  const jobsByStage: Record<RadioJobStage, number> = {
+    draft: 0,
+    research: 0,
+    script: 0,
+    audio_production: 0,
+    review: 0,
+    approved: 0,
+    published: 0,
+  };
+  for (const j of store.jobs) {
+    jobsByStage[j.stage] = (jobsByStage[j.stage] || 0) + 1;
+  }
+  return {
+    totalEpisodes: publishedEps.length,
+    totalPlays,
+    uniqueListeners,
+    avgListenSeconds,
+    avgCompletionPct,
+    totalLikes: store.likes.length,
+    totalBookmarks: store.bookmarks.length,
+    totalComments: store.comments.length,
+    topShowTitle: topShow?.title || 'صبح نوا',
+    jobsByStage,
+    approvedJobsCount: jobsByStage.approved + jobsByStage.published,
+    youtubeUploadedCount: store.youtubePublications.filter((y) => y.status === 'uploaded').length,
+    youtubeReadyCount: store.youtubePublications.filter((y) => y.status === 'ready').length,
+    youtubeFailedCount: store.youtubePublications.filter((y) => y.status === 'failed').length,
+  };
+}
+
+function safeParseJsonObject(raw: string): Record<string, any> | null {
+  try {
+    const stripped = raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
+    return JSON.parse(stripped) as Record<string, any>;
+  } catch {
+    const first = raw.indexOf('{');
+    const last = raw.lastIndexOf('}');
+    if (first >= 0 && last > first) {
+      try {
+        return JSON.parse(raw.slice(first, last + 1)) as Record<string, any>;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
 
 interface StoredCommunityPost {
   id: string;
@@ -2825,6 +3066,905 @@ ${sectionList.join('\n')}
       res.json({ ok: true });
     } catch {
       res.status(500).json({ error: 'خطا در حذف اثر.' });
+    }
+  });
+
+  // =========================================================================
+  // NAVA RADIO 2.0 — Public & User Routes (local dev mirror of worker.ts)
+  // =========================================================================
+
+  app.get('/api/radio2/overview', async (req, res) => {
+    try {
+      const store = await readRadio2Store();
+      const userId = await getRequestUserId(req);
+      const shows = hydrateRadio2Shows(store);
+      const episodes = store.episodes
+        .filter((e) => e.status === 'published')
+        .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+        .map((ep) => hydrateRadio2Episode(store, ep, userId));
+      const schedule = store.schedule.map((slot) => {
+        const ep = slot.episodeId ? episodes.find((e) => e.id === slot.episodeId) : undefined;
+        const sh = shows.find((s) => s.id === slot.showId);
+        return {
+          ...slot,
+          showTitle: sh?.title || slot.showTitle,
+          hostName: sh?.hostName || slot.hostName,
+          episodeTitle: ep?.title || slot.episodeTitle || null,
+          episodeAudioUrl: ep?.audioUrl || slot.episodeAudioUrl || null,
+        };
+      });
+      const resolved = resolveCurrentSchedulePlayback(schedule, episodes, new Date());
+      res.json({
+        shows,
+        episodes,
+        schedule,
+        categories: RADIO_CATEGORIES,
+        mode: resolved.mode,
+        nowPlaying: resolved.nowPlaying,
+        nextUp: resolved.nextUp,
+        storageMode: 'local',
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در بارگذاری رادیو نوا.' });
+    }
+  });
+
+  app.get('/api/radio2/episodes/:id', async (req, res) => {
+    try {
+      const store = await readRadio2Store();
+      const userId = await getRequestUserId(req);
+      const rawEp = store.episodes.find((e) => e.id === req.params.id && e.status === 'published');
+      if (!rawEp) return res.status(404).json({ error: 'قسمت مورد نظر یافت نشد.' });
+      const episode = hydrateRadio2Episode(store, rawEp, userId);
+      const comments = store.comments
+        .filter((c) => c.episodeId === rawEp.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const relatedEpisodes = store.episodes
+        .filter((e) => e.id !== rawEp.id && e.status === 'published')
+        .sort((a, b) => {
+          const scoreA = a.showId === rawEp.showId ? 2 : a.categorySlug === rawEp.categorySlug ? 1 : 0;
+          const scoreB = b.showId === rawEp.showId ? 2 : b.categorySlug === rawEp.categorySlug ? 1 : 0;
+          return scoreB - scoreA || b.publishedAt.localeCompare(a.publishedAt);
+        })
+        .slice(0, 4)
+        .map((e) => hydrateRadio2Episode(store, e, userId));
+      res.json({ episode, comments, relatedEpisodes });
+    } catch {
+      res.status(500).json({ error: 'خطا در بارگذاری جزئیات قسمت.' });
+    }
+  });
+
+  app.get('/api/radio2/audio/:id', async (req, res) => {
+    try {
+      const safeKey = sanitizeSafeId(req.params.id);
+      if (!safeKey) return res.status(400).json({ error: 'شناسه نامعتبر است.' });
+      const store = await readRadio2Store();
+      const entry = store.audioIndex[safeKey];
+      if (!entry) return res.status(404).json({ error: 'فایل صوتی یافت نشد.' });
+      const mediaPath = resolveSafeRadio2MediaPath(entry.fileName);
+      if (!mediaPath) return res.status(400).json({ error: 'مسیر فایل نامعتبر است.' });
+      const fileBuf = await fs.readFile(mediaPath);
+      const total = fileBuf.byteLength;
+      const rangeHeader = req.headers.range;
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Content-Type', entry.mimeType || 'audio/mpeg');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      if (rangeHeader) {
+        const range = parseByteRangeHeader(rangeHeader, total);
+        if (!range) {
+          res.setHeader('Content-Range', `bytes */${total}`);
+          return res.status(416).end();
+        }
+        const chunk = fileBuf.subarray(range.start, range.end + 1);
+        res.status(206);
+        res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${total}`);
+        res.setHeader('Content-Length', String(chunk.byteLength));
+        return res.end(chunk);
+      }
+      res.setHeader('Content-Length', String(total));
+      return res.end(fileBuf);
+    } catch {
+      res.status(404).json({ error: 'فایل صوتی در دسترس نیست.' });
+    }
+  });
+
+  app.post('/api/radio2/episodes/:id/play', async (req, res) => {
+    try {
+      const store = await readRadio2Store();
+      const ep = store.episodes.find((e) => e.id === req.params.id);
+      if (!ep) return res.status(404).json({ error: 'قسمت یافت نشد.' });
+      const userId = await getRequestUserId(req);
+      const listenSeconds = Math.max(0, Math.min(86400, Number(req.body?.listenSeconds) || 0));
+      const completionPct = Math.max(0, Math.min(100, Number(req.body?.completionPct) || 0));
+      ep.playsCount = (ep.playsCount || 0) + 1;
+      const ipHash = crypto
+        .createHash('sha256')
+        .update(userId || String(req.ip || 'anon'))
+        .digest('hex')
+        .slice(0, 16);
+      store.playHistory.push({
+        id: `play_${crypto.randomUUID().slice(0, 12)}`,
+        episodeId: ep.id,
+        listenerKey: userId || ipHash,
+        listenSeconds,
+        completionPct,
+        createdAt: new Date().toISOString(),
+      });
+      if (store.playHistory.length > 5000) {
+        store.playHistory = store.playHistory.slice(-5000);
+      }
+      await writeRadio2Store(store);
+      res.json({ ok: true, playsCount: ep.playsCount });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت پخش.' });
+    }
+  });
+
+  app.post('/api/radio2/episodes/:id/like', async (req, res) => {
+    const userId = await getRequestUserId(req);
+    if (!userId) return res.status(401).json({ error: 'برای پسندیدن ابتدا وارد حساب شوید.' });
+    try {
+      const store = await readRadio2Store();
+      const ep = store.episodes.find((e) => e.id === req.params.id && e.status === 'published');
+      if (!ep) return res.status(404).json({ error: 'قسمت یافت نشد.' });
+      const idx = store.likes.findIndex((l) => l.episodeId === ep.id && l.userId === userId);
+      let liked = false;
+      if (idx >= 0) {
+        store.likes.splice(idx, 1);
+      } else {
+        store.likes.push({ episodeId: ep.id, userId });
+        liked = true;
+      }
+      await writeRadio2Store(store);
+      const likesCount = store.likes.filter((l) => l.episodeId === ep.id).length;
+      res.json({ liked, likesCount });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت پسند.' });
+    }
+  });
+
+  app.post('/api/radio2/episodes/:id/bookmark', async (req, res) => {
+    const userId = await getRequestUserId(req);
+    if (!userId) return res.status(401).json({ error: 'برای ذخیره ابتدا وارد حساب شوید.' });
+    try {
+      const store = await readRadio2Store();
+      const ep = store.episodes.find((e) => e.id === req.params.id && e.status === 'published');
+      if (!ep) return res.status(404).json({ error: 'قسمت یافت نشد.' });
+      const idx = store.bookmarks.findIndex((b) => b.episodeId === ep.id && b.userId === userId);
+      let bookmarked = false;
+      if (idx >= 0) {
+        store.bookmarks.splice(idx, 1);
+      } else {
+        store.bookmarks.push({ episodeId: ep.id, userId });
+        bookmarked = true;
+      }
+      await writeRadio2Store(store);
+      const bookmarksCount = store.bookmarks.filter((b) => b.episodeId === ep.id).length;
+      res.json({ bookmarked, bookmarksCount });
+    } catch {
+      res.status(500).json({ error: 'خطا در ذخیره‌سازی.' });
+    }
+  });
+
+  app.post('/api/radio2/episodes/:id/comments', async (req, res) => {
+    const userId = await getRequestUserId(req);
+    if (!userId) return res.status(401).json({ error: 'برای ارسال نظر ابتدا وارد حساب شوید.' });
+    const text = String(req.body?.text || '').trim().slice(0, 600);
+    if (!text) return res.status(400).json({ error: 'متن نظر نمی‌تواند خالی باشد.' });
+    try {
+      const store = await readRadio2Store();
+      const ep = store.episodes.find((e) => e.id === req.params.id && e.status === 'published');
+      if (!ep) return res.status(404).json({ error: 'قسمت یافت نشد.' });
+      const users = await readJsonArray<StoredUser>(USERS_FILE);
+      const user = users.find((u) => u.id === userId);
+      const comment: PodcastComment = {
+        id: `pc_${crypto.randomUUID().slice(0, 12)}`,
+        episodeId: ep.id,
+        userId,
+        authorName: user?.displayName || 'شنونده نوا',
+        authorAvatarId: user?.avatarId,
+        text,
+        createdAt: new Date().toISOString(),
+      };
+      store.comments.unshift(comment);
+      await writeRadio2Store(store);
+      res.status(201).json({ comment, commentsCount: store.comments.filter((c) => c.episodeId === ep.id).length });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت نظر.' });
+    }
+  });
+
+  app.post('/api/radio2/episodes/:id/poll', async (req, res) => {
+    const userId = await getRequestUserId(req);
+    if (!userId) return res.status(401).json({ error: 'برای شرکت در نظرسنجی ابتدا وارد حساب شوید.' });
+    const optionId = String(req.body?.optionId || '').trim();
+    if (!optionId) return res.status(400).json({ error: 'گزینه نظرسنجی مشخص نیست.' });
+    try {
+      const store = await readRadio2Store();
+      const ep = store.episodes.find((e) => e.id === req.params.id && e.status === 'published');
+      if (!ep || !ep.pollOptions?.some((o) => o.id === optionId)) {
+        return res.status(404).json({ error: 'گزینه نظرسنجی یافت نشد.' });
+      }
+      const existing = store.pollVotes.find((v) => v.episodeId === ep.id && v.userId === userId);
+      if (existing) {
+        existing.optionId = optionId;
+      } else {
+        store.pollVotes.push({ episodeId: ep.id, userId, optionId });
+      }
+      await writeRadio2Store(store);
+      const updated = hydrateRadio2Episode(store, ep, userId);
+      res.json({ pollOptions: updated.pollOptions, userVotedOptionId: optionId });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت رای.' });
+    }
+  });
+
+  app.post('/api/radio2/suggestions', async (req, res) => {
+    const message = String(req.body?.message || '').trim().slice(0, 600);
+    const senderName = String(req.body?.senderName || '').trim().slice(0, 80) || 'شنونده نوا';
+    const kind = req.body?.kind === 'question' ? 'question' : 'topic';
+    const showId = req.body?.showId ? String(req.body.showId).trim() : null;
+    if (message.length < 4) {
+      return res.status(400).json({ error: 'لطفاً متن پیشنهاد یا پرسش خود را کامل‌تر بنویسید.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const show = showId ? store.shows.find((s) => s.id === showId) : undefined;
+      const suggestion: RadioSuggestion = {
+        id: `sug_${crypto.randomUUID().slice(0, 12)}`,
+        showId: show ? show.id : null,
+        showTitle: show?.title,
+        kind,
+        senderName,
+        message,
+        status: 'new',
+        createdAt: new Date().toISOString(),
+      };
+      store.suggestions.unshift(suggestion);
+      await writeRadio2Store(store);
+      res.status(201).json({ suggestion });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت پیشنهاد.' });
+    }
+  });
+
+  // =========================================================================
+  // NAVA RADIO 2.0 — AI Content Studio Admin Routes
+  // =========================================================================
+
+  app.get('/api/admin/radio2/dashboard', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const shows = hydrateRadio2Shows(store);
+      const episodes = store.episodes
+        .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+        .map((ep) => hydrateRadio2Episode(store, ep, null));
+      const jobs = [...store.jobs]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((j) => ({
+          ...j,
+          showTitle: shows.find((s) => s.id === j.showId)?.title || j.showTitle || '',
+        }));
+      const youtubeConfigured = Boolean(
+        process.env.YOUTUBE_CLIENT_ID &&
+          process.env.YOUTUBE_CLIENT_SECRET &&
+          process.env.YOUTUBE_REFRESH_TOKEN
+      );
+      res.json({
+        shows,
+        jobs,
+        episodes,
+        schedule: store.schedule,
+        licenses: store.licenses,
+        youtubePublications: store.youtubePublications,
+        suggestions: store.suggestions,
+        analytics: computeRadio2Analytics(store),
+        storageMode: 'local',
+        geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+        youtubeConfigured,
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در بارگذاری استودیو رادیو.' });
+    }
+  });
+
+  app.post('/api/admin/radio2/jobs', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    const title = String(req.body?.title || '').trim().slice(0, 140);
+    const topic = String(req.body?.topic || '').trim().slice(0, 500);
+    const showId = String(req.body?.showId || '').trim();
+    const targetAudience = String(req.body?.targetAudience || 'علاقه‌مندان موسیقی و آواز فارسی').trim().slice(0, 140);
+    const presenterDualHost = Boolean(req.body?.presenterDualHost);
+    if (!title || !topic || !showId) {
+      return res.status(400).json({ error: 'برنامه، عنوان و موضوع الزامی است.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const show = store.shows.find((s) => s.id === showId);
+      if (!show) return res.status(404).json({ error: 'برنامه انتخاب‌شده یافت نشد.' });
+      const now = new Date().toISOString();
+      const job: RadioContentJob = {
+        id: `job_${crypto.randomUUID().slice(0, 10)}`,
+        showId: show.id,
+        showTitle: show.title,
+        title,
+        topic,
+        targetAudience,
+        stage: 'draft',
+        editorNotes: '',
+        researchSummary: '',
+        scriptText: '',
+        musicExpertNotes: '',
+        presenterNotes: '',
+        presenterDualHost: presenterDualHost || show.slug === 'gap-e-musighai',
+        producerNotes: '',
+        publisherTitle: title,
+        publisherDescription: '',
+        publisherTags: [show.title, show.categoryLabel, 'رادیو نوا'],
+        shortClips: [],
+        hasUncertainFacts: false,
+        audioUrl: null,
+        audioMimeType: null,
+        audioByteSize: 0,
+        durationSeconds: 0,
+        licenseId: null,
+        publishedEpisodeId: null,
+        aiDisclosureRequired: true,
+        lastError: null,
+        sources: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      store.jobs.unshift(job);
+      await writeRadio2Store(store);
+      res.status(201).json({ job });
+    } catch {
+      res.status(500).json({ error: 'خطا در ایجاد سفارش تولید.' });
+    }
+  });
+
+  app.patch('/api/admin/radio2/jobs/:id', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const job = store.jobs.find((j) => j.id === req.params.id);
+      if (!job) return res.status(404).json({ error: 'پرونده تولید یافت نشد.' });
+      const body = req.body || {};
+      const validStages = new Set<RadioJobStage>(RADIO_JOB_STAGES.map((s) => s.id));
+      if (typeof body.stage === 'string' && validStages.has(body.stage as RadioJobStage)) {
+        const nextStage = body.stage as RadioJobStage;
+        if (nextStage === 'published' && job.stage !== 'approved' && !job.publishedEpisodeId) {
+          return res.status(400).json({ error: 'انتشار تنها پس از تایید مدیر مجاز است.' });
+        }
+        job.stage = nextStage;
+        if (nextStage === 'approved') {
+          store.approvals.push({
+            id: `apr_${crypto.randomUUID().slice(0, 10)}`,
+            jobId: job.id,
+            episodeId: job.publishedEpisodeId,
+            action: 'approved',
+            note: 'تاییدشده توسط مدیر در پنل استودیو رادیو',
+            createdAt: new Date().toISOString(),
+          });
+        }
+      }
+      if (typeof body.title === 'string') job.title = body.title.trim().slice(0, 140) || job.title;
+      if (typeof body.topic === 'string') job.topic = body.topic.trim().slice(0, 500);
+      if (typeof body.editorNotes === 'string') job.editorNotes = body.editorNotes.slice(0, 4000);
+      if (typeof body.researchSummary === 'string') job.researchSummary = body.researchSummary.slice(0, 6000);
+      if (typeof body.scriptText === 'string') job.scriptText = body.scriptText.slice(0, 18000);
+      if (typeof body.musicExpertNotes === 'string') job.musicExpertNotes = body.musicExpertNotes.slice(0, 6000);
+      if (typeof body.presenterNotes === 'string') job.presenterNotes = body.presenterNotes.slice(0, 4000);
+      if (typeof body.presenterDualHost === 'boolean') job.presenterDualHost = body.presenterDualHost;
+      if (typeof body.producerNotes === 'string') job.producerNotes = body.producerNotes.slice(0, 4000);
+      if (typeof body.publisherTitle === 'string') job.publisherTitle = body.publisherTitle.trim().slice(0, 100);
+      if (typeof body.publisherDescription === 'string') job.publisherDescription = body.publisherDescription.slice(0, 4000);
+      if (Array.isArray(body.publisherTags)) {
+        job.publisherTags = body.publisherTags.map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 15);
+      }
+      if (typeof body.licenseId === 'string' || body.licenseId === null) job.licenseId = body.licenseId || null;
+      if (typeof body.aiDisclosureRequired === 'boolean') job.aiDisclosureRequired = body.aiDisclosureRequired;
+      if (typeof body.durationSeconds === 'number' && Number.isFinite(body.durationSeconds)) {
+        job.durationSeconds = Math.max(0, Math.min(14400, Math.floor(body.durationSeconds)));
+      }
+      if (Array.isArray(body.shortClips)) {
+        job.shortClips = body.shortClips.slice(0, 5).map((c: any) => ({
+          title: String(c?.title || '').slice(0, 90),
+          startHint: String(c?.startHint || '').slice(0, 30),
+          hook: String(c?.hook || '').slice(0, 200),
+        }));
+      }
+      job.updatedAt = new Date().toISOString();
+      await writeRadio2Store(store);
+      res.json({ job });
+    } catch {
+      res.status(500).json({ error: 'خطا در به‌روزرسانی پرونده.' });
+    }
+  });
+
+  app.post('/api/admin/radio2/jobs/:id/run-stage', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({ error: 'کلید هوش مصنوعی در سرور تنظیم نشده است.' });
+    }
+    const role = String(req.body?.role || '') as RadioAiAgentRole;
+    if (!['editor', 'researcher', 'scriptwriter', 'music_expert', 'publisher'].includes(role)) {
+      return res.status(400).json({ error: 'نقش ایجنت نامعتبر است.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const job = store.jobs.find((j) => j.id === req.params.id);
+      if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
+      const show = store.shows.find((s) => s.id === job.showId);
+      const showContext = `نام برنامه: ${show?.title || ''}\nلحن مجری: ${show?.hostPersona || ''}\nعنوان قسمت: ${job.title}\nموضوع: ${job.topic}\nمخاطب: ${job.targetAudience}\nدو مجری: ${job.presenterDualHost ? 'بله (آوا و رادین)' : 'خیر (تک‌گوینده)'}`;
+
+      let prompt = '';
+      if (role === 'editor') {
+        prompt = `تو سردبیر هوشمند رادیو نوا هستی. برای این قسمت برنامه یک طرح دقیق سردبیری به فارسی بنویس.\n${showContext}\nخروجی فقط JSON باشد:\n{"editorNotes":"...","angles":["..."],"suggestedDurationSec":240,"nextQuestions":["..."]}`;
+      } else if (role === 'researcher') {
+        prompt = `تو پژوهشگر موسیقی رادیو نوا هستی. نکات علمی و تاریخی معتبر و قابل استناد را بررسی کن و اگر نکته‌ای قطعی نیست صریحا به عنوان نامطمئن علامت بزن. از جعل منبع یا لینک خودداری کن.\n${showContext}\nیادداشت سردبیر:\n${job.editorNotes}\nخروجی فقط JSON باشد:\n{"researchSummary":"...","hasUncertainFacts":false,"sources":[{"title":"...","url":"","note":"...","verified":false,"isUncertain":false}]}`;
+      } else if (role === 'scriptwriter') {
+        prompt = `تو نویسنده رادیویی و پادکست فارسی رادیو نوا هستی. یک متن گویندگی گرم، روان، استاندارد و آماده اجرا به زبان فارسی بنویس (بدون پرگویی و بدون ادعای پخش زنده دروغین). ${job.presenterDualHost ? 'به صورت گفت‌وگوی طبیعی میان «آوا:» و «رادین:» بنویس.' : 'به صورت تک‌گویی صمیمی مجری بنویس.'}\n${showContext}\nخلاصه پژوهش:\n${job.researchSummary}\nیادداشت کارشناس موسیقی:\n${job.musicExpertNotes}\nخروجی فقط JSON باشد:\n{"scriptText":"...","presenterNotes":"...","durationSeconds":240,"pollQuestion":"...","pollOptions":["گزینه اول","گزینه دوم","گزینه سوم"]}`;
+      } else if (role === 'music_expert') {
+        prompt = `تو کارشناس موسیقی ایرانی و جهانی رادیو نوا هستی. درستی اصطلاحات سازی، دستگاه/گام، تلفظ نام هنرمندان، و پیشنهاد نکات فنی گوش‌دادن را بررسی کن.\n${showContext}\nپژوهش:\n${job.researchSummary}\nمتن:\n${job.scriptText.slice(0, 2500)}\nخروجی فقط JSON باشد:\n{"musicExpertNotes":"...","hasUncertainFacts":false}`;
+      } else {
+        prompt = `تو ناشر محتوای رادیو و یوتیوب نوا هستی. عنوان جذاب، توضیح استاندارد، برچسب‌ها و ۳ ایده برش کوتاه عمودی (۹:۱۶) بساز.\n${showContext}\nمتن خلاصه:\n${job.scriptText.slice(0, 2200)}\nخروجی فقط JSON باشد:\n{"publisherTitle":"...","publisherDescription":"...","publisherTags":["..."],"shortClips":[{"title":"...","startHint":"00:30","hook":"..."}]}`;
+      }
+
+      const aiResponse = await generateContentWithFallback({
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          temperature: 0.55,
+        },
+      });
+      const rawText = aiResponse?.text || '';
+      const parsed = safeParseJsonObject(rawText) || {};
+      const now = new Date().toISOString();
+
+      if (role === 'editor') {
+        job.editorNotes = String(parsed.editorNotes || rawText).slice(0, 4000);
+        if (typeof parsed.suggestedDurationSec === 'number') {
+          job.durationSeconds = Math.max(60, Math.min(3600, Math.floor(parsed.suggestedDurationSec)));
+        }
+        job.stage = 'research';
+      } else if (role === 'researcher') {
+        job.researchSummary = String(parsed.researchSummary || rawText).slice(0, 6000);
+        job.hasUncertainFacts = Boolean(parsed.hasUncertainFacts);
+        if (Array.isArray(parsed.sources)) {
+          const newSources: RadioContentSource[] = parsed.sources.slice(0, 8).map((s: any) => ({
+            id: `src_${crypto.randomUUID().slice(0, 8)}`,
+            jobId: job.id,
+            title: String(s?.title || 'منبع پژوهشی').slice(0, 140),
+            url: typeof s?.url === 'string' && /^https?:\/\//i.test(s.url) ? s.url.slice(0, 300) : '',
+            note: String(s?.note || '').slice(0, 300),
+            verified: Boolean(s?.verified),
+            isUncertain: Boolean(s?.isUncertain),
+            createdAt: now,
+          }));
+          job.sources = newSources;
+          if (newSources.some((s) => s.isUncertain)) job.hasUncertainFacts = true;
+        }
+        job.stage = 'script';
+      } else if (role === 'scriptwriter') {
+        job.scriptText = String(parsed.scriptText || rawText).slice(0, 18000);
+        job.presenterNotes = String(parsed.presenterNotes || '').slice(0, 3000);
+        if (typeof parsed.durationSeconds === 'number') {
+          job.durationSeconds = Math.max(60, Math.min(3600, Math.floor(parsed.durationSeconds)));
+        }
+        job.stage = 'audio_production';
+      } else if (role === 'music_expert') {
+        job.musicExpertNotes = String(parsed.musicExpertNotes || rawText).slice(0, 6000);
+        if (parsed.hasUncertainFacts) job.hasUncertainFacts = true;
+      } else if (role === 'publisher') {
+        if (typeof parsed.publisherTitle === 'string' && parsed.publisherTitle.trim()) {
+          job.publisherTitle = parsed.publisherTitle.trim().slice(0, 95);
+        }
+        job.publisherDescription = String(parsed.publisherDescription || rawText).slice(0, 4000);
+        if (Array.isArray(parsed.publisherTags)) {
+          job.publisherTags = parsed.publisherTags.map((t: any) => String(t).trim()).filter(Boolean).slice(0, 15);
+        }
+        if (Array.isArray(parsed.shortClips)) {
+          job.shortClips = parsed.shortClips.slice(0, 5).map((c: any) => ({
+            title: String(c?.title || '').slice(0, 90),
+            startHint: String(c?.startHint || '').slice(0, 30),
+            hook: String(c?.hook || '').slice(0, 200),
+          }));
+        }
+      }
+
+      job.lastError = null;
+      job.updatedAt = now;
+      await writeRadio2Store(store);
+      res.json({ job });
+    } catch (err: any) {
+      const store = await readRadio2Store();
+      const job = store.jobs.find((j) => j.id === req.params.id);
+      if (job) {
+        job.lastError = err?.message ? String(err.message).slice(0, 240) : 'خطا در اجرای مرحله هوش مصنوعی.';
+        job.updatedAt = new Date().toISOString();
+        await writeRadio2Store(store);
+      }
+      res.status(502).json({ error: 'اجرای مرحله هوش مصنوعی با خطا مواجه شد.' });
+    }
+  });
+
+  app.post('/api/admin/radio2/jobs/:id/upload-audio', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const job = store.jobs.find((j) => j.id === req.params.id);
+      if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
+      const rawBase64 = String(req.body?.audioBase64 || '');
+      const cleanBase64 = rawBase64.includes(',') ? rawBase64.split(',')[1] : rawBase64;
+      const mimeType = String(req.body?.mimeType || 'audio/mpeg').split(';')[0].trim().toLowerCase();
+      if (!cleanBase64) return res.status(400).json({ error: 'فایل صوتی ارسال نشده است.' });
+      if (!isValidRadioAudioMime(mimeType)) return res.status(400).json({ error: 'فرمت فایل صوتی پشتیبانی نمی‌شود.' });
+      const buffer = Buffer.from(cleanBase64, 'base64');
+      if (buffer.byteLength === 0 || buffer.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
+        return res.status(400).json({ error: 'حجم فایل صوتی باید کمتر از ۱۲ مگابایت باشد.' });
+      }
+      const ext = inferMediaExtension(mimeType, 'audio') || 'mp3';
+      const fileName = `${sanitizeSafeId(job.id)}.${ext}`;
+      const targetPath = resolveSafeRadio2MediaPath(fileName);
+      if (!targetPath) return res.status(400).json({ error: 'نام فایل نامعتبر است.' });
+      await fs.mkdir(RADIO2_MEDIA_DIR, { recursive: true });
+      await fs.writeFile(targetPath, buffer);
+      store.audioIndex[sanitizeSafeId(job.id)] = {
+        fileName,
+        mimeType,
+        byteSize: buffer.byteLength,
+      };
+      job.audioUrl = `/api/radio2/audio/${sanitizeSafeId(job.id)}`;
+      job.audioMimeType = mimeType;
+      job.audioByteSize = buffer.byteLength;
+      if (typeof req.body?.durationSeconds === 'number' && req.body.durationSeconds > 0) {
+        job.durationSeconds = Math.floor(req.body.durationSeconds);
+      }
+      if (typeof req.body?.licenseId === 'string') job.licenseId = req.body.licenseId || null;
+      job.stage = 'review';
+      job.updatedAt = new Date().toISOString();
+      await writeRadio2Store(store);
+      res.json({ job });
+    } catch {
+      res.status(500).json({ error: 'خطا در ذخیره‌سازی فایل صوتی.' });
+    }
+  });
+
+  app.post('/api/admin/radio2/jobs/:id/publish-episode', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const job = store.jobs.find((j) => j.id === req.params.id);
+      if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
+      if (job.stage !== 'approved' && job.stage !== 'published') {
+        return res.status(400).json({ error: 'انتشار عمومی تنها پس از تایید صریح مدیر مجاز است.' });
+      }
+      const show = store.shows.find((s) => s.id === job.showId);
+      if (!show) return res.status(404).json({ error: 'برنامه مرتبط یافت نشد.' });
+      const now = new Date().toISOString();
+      const existingEp = job.publishedEpisodeId
+        ? store.episodes.find((e) => e.id === job.publishedEpisodeId)
+        : undefined;
+      const showEpsCount = store.episodes.filter((e) => e.showId === show.id).length;
+      const license = job.licenseId ? store.licenses.find((l) => l.id === job.licenseId) : undefined;
+      const episodeId = existingEp?.id || `ep_${crypto.randomUUID().slice(0, 10)}`;
+
+      if (store.audioIndex[sanitizeSafeId(job.id)]) {
+        store.audioIndex[sanitizeSafeId(episodeId)] = { ...store.audioIndex[sanitizeSafeId(job.id)] };
+      }
+
+      const episode: RadioEpisode = {
+        id: episodeId,
+        showId: show.id,
+        showTitle: show.title,
+        episodeNumber: existingEp?.episodeNumber || showEpsCount + 1,
+        title: (job.publisherTitle || job.title).trim().slice(0, 140),
+        summary: (job.publisherDescription || job.editorNotes || job.topic).slice(0, 420),
+        description: (job.publisherDescription || job.researchSummary || job.topic).slice(0, 4000),
+        transcript: job.scriptText,
+        hostName: show.hostName,
+        categorySlug: show.categorySlug,
+        categoryLabel: show.categoryLabel,
+        durationSeconds: job.durationSeconds || 240,
+        audioUrl: job.audioUrl ? `/api/radio2/audio/${sanitizeSafeId(episodeId)}` : null,
+        mimeType: job.audioMimeType || 'audio/mpeg',
+        byteSize: job.audioByteSize || 0,
+        coverTone: show.coverTone,
+        tags: job.publisherTags.length ? job.publisherTags : [show.title, show.categoryLabel],
+        chapters: existingEp?.chapters || [],
+        pollQuestion: String(req.body?.pollQuestion || existingEp?.pollQuestion || '').slice(0, 200) || undefined,
+        pollOptions: existingEp?.pollOptions,
+        sources: job.sources.map((s) => ({
+          title: s.title,
+          url: s.url,
+          verified: s.verified,
+          note: s.note,
+        })),
+        licenseId: job.licenseId,
+        licenseLabel: license ? RADIO_LICENSE_LABELS[license.scope] : RADIO_LICENSE_LABELS.ai_generated,
+        youtubeAllowed: license ? license.youtubeAllowed : false,
+        aiDisclosureRequired: job.aiDisclosureRequired,
+        playsCount: existingEp?.playsCount || 0,
+        likesCount: existingEp?.likesCount || 0,
+        bookmarksCount: existingEp?.bookmarksCount || 0,
+        commentsCount: existingEp?.commentsCount || 0,
+        status: 'published',
+        publishedAt: existingEp?.publishedAt || now,
+        createdAt: existingEp?.createdAt || now,
+        updatedAt: now,
+      };
+
+      if (existingEp) {
+        const idx = store.episodes.findIndex((e) => e.id === existingEp.id);
+        store.episodes[idx] = episode;
+      } else {
+        store.episodes.unshift(episode);
+      }
+      job.publishedEpisodeId = episode.id;
+      job.stage = 'published';
+      job.updatedAt = now;
+      store.approvals.push({
+        id: `apr_${crypto.randomUUID().slice(0, 10)}`,
+        jobId: job.id,
+        episodeId: episode.id,
+        action: 'published',
+        note: 'منتشرشده روی رادیو و آرشیو پادکست نوا',
+        createdAt: now,
+      });
+      await writeRadio2Store(store);
+      res.json({ episode, job });
+    } catch {
+      res.status(500).json({ error: 'خطا در انتشار قسمت.' });
+    }
+  });
+
+  app.post('/api/admin/radio2/schedule', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const showId = String(req.body?.showId || '').trim();
+      const show = store.shows.find((s) => s.id === showId);
+      if (!show) return res.status(404).json({ error: 'برنامه یافت نشد.' });
+      const episodeId = req.body?.episodeId ? String(req.body.episodeId).trim() : null;
+      const ep = episodeId ? store.episodes.find((e) => e.id === episodeId) : undefined;
+      const slot: RadioScheduleSlot = {
+        id: `slot_${crypto.randomUUID().slice(0, 10)}`,
+        showId: show.id,
+        showTitle: show.title,
+        episodeId: ep ? ep.id : null,
+        episodeTitle: ep?.title || null,
+        episodeAudioUrl: ep?.audioUrl || null,
+        hostName: show.hostName,
+        dayOfWeek: Math.max(0, Math.min(6, Number(req.body?.dayOfWeek) || 0)),
+        startMinute: Math.max(0, Math.min(1439, Number(req.body?.startMinute) || 480)),
+        durationMinutes: Math.max(5, Math.min(240, Number(req.body?.durationMinutes) || 30)),
+        isLive: Boolean(req.body?.isLive),
+        isActive: req.body?.isActive !== false,
+        sortOrder: store.schedule.length + 1,
+      };
+      store.schedule.push(slot);
+      await writeRadio2Store(store);
+      res.status(201).json({ slot });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت نوبت پخش.' });
+    }
+  });
+
+  app.delete('/api/admin/radio2/schedule/:id', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      store.schedule = store.schedule.filter((s) => s.id !== req.params.id);
+      await writeRadio2Store(store);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'خطا در حذف نوبت پخش.' });
+    }
+  });
+
+  app.post('/api/admin/radio2/licenses', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    const title = String(req.body?.title || '').trim().slice(0, 140);
+    if (!title) return res.status(400).json({ error: 'عنوان مجوز الزامی است.' });
+    const allowedScopes = new Set<RadioLicenseScope>([
+      'original',
+      'licensed',
+      'ai_generated',
+      'user_consented',
+      'pending_review',
+    ]);
+    const scope = allowedScopes.has(req.body?.scope) ? (req.body.scope as RadioLicenseScope) : 'pending_review';
+    const rawUrl = String(req.body?.sourceUrl || '').trim();
+    const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl.slice(0, 300) : '';
+    try {
+      const store = await readRadio2Store();
+      const record: MediaLicenseRecord = {
+        id: `lic_${crypto.randomUUID().slice(0, 10)}`,
+        title,
+        sourceName: String(req.body?.sourceName || '').trim().slice(0, 120),
+        sourceUrl: safeUrl,
+        scope,
+        siteAllowed: Boolean(req.body?.siteAllowed),
+        youtubeAllowed: Boolean(req.body?.youtubeAllowed),
+        aiGenerated: Boolean(req.body?.aiGenerated),
+        attributionText: String(req.body?.attributionText || '').trim().slice(0, 300),
+        notes: String(req.body?.notes || '').trim().slice(0, 400),
+        createdAt: new Date().toISOString(),
+      };
+      store.licenses.unshift(record);
+      await writeRadio2Store(store);
+      res.status(201).json({ license: record });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت مجوز.' });
+    }
+  });
+
+  app.post('/api/admin/radio2/youtube/prepare', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const episodeId = req.body?.episodeId ? String(req.body.episodeId).trim() : null;
+      const jobId = req.body?.jobId ? String(req.body.jobId).trim() : null;
+      const ep = episodeId ? store.episodes.find((e) => e.id === episodeId) : undefined;
+      const job = jobId ? store.jobs.find((j) => j.id === jobId) : undefined;
+      if (!ep && !job) return res.status(404).json({ error: 'قسمت یا پرونده یافت نشد.' });
+
+      const existing = store.youtubePublications.find(
+        (y) => (ep && y.episodeId === ep.id) || (job && y.jobId === job.id)
+      );
+      if (existing && existing.status === 'uploaded') {
+        return res.status(409).json({ error: 'این قسمت قبلاً در یوتیوب ثبت شده است.' });
+      }
+      const show = store.shows.find((s) => s.id === (ep?.showId || job?.showId));
+      const pkg = buildYouTubeMetadataPackage({
+        title: String(req.body?.title || ep?.title || job?.publisherTitle || job?.title || 'رادیو نوا'),
+        showTitle: show?.title,
+        description: String(req.body?.description || ep?.description || job?.publisherDescription || job?.topic || ''),
+        tags: Array.isArray(req.body?.tags)
+          ? req.body.tags
+          : ep?.tags || job?.publisherTags || ['رادیو نوا'],
+        aiDisclosureRequired: ep ? ep.aiDisclosureRequired : job?.aiDisclosureRequired ?? true,
+      });
+      const srtCaptions = buildSrtSubtitlesFromScript(
+        ep?.transcript || job?.scriptText || '',
+        ep?.durationSeconds || job?.durationSeconds || 240
+      );
+      const privacy: YoutubePrivacyStatus =
+        req.body?.privacyStatus === 'public' || req.body?.privacyStatus === 'unlisted'
+          ? req.body.privacyStatus
+          : 'private';
+      const now = new Date().toISOString();
+      const record: YoutubePublicationRecord = {
+        id: existing?.id || `yt_${crypto.randomUUID().slice(0, 10)}`,
+        episodeId: ep?.id || null,
+        jobId: job?.id || null,
+        showId: show?.id || ep?.showId || job?.showId || '',
+        title: pkg.title,
+        description: pkg.description,
+        tags: pkg.tags,
+        playlistId: show?.youtubePlaylistId || '',
+        privacyStatus: privacy,
+        scheduledFor: req.body?.scheduledFor ? String(req.body.scheduledFor).slice(0, 40) : null,
+        status: 'ready',
+        youtubeVideoId: null,
+        youtubeUrl: null,
+        srtCaptions,
+        aiDisclosureText: pkg.aiDisclosureText,
+        lastError: null,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+      };
+      if (existing) {
+        const idx = store.youtubePublications.findIndex((y) => y.id === existing.id);
+        store.youtubePublications[idx] = record;
+      } else {
+        store.youtubePublications.unshift(record);
+      }
+      await writeRadio2Store(store);
+      res.json({ publication: record });
+    } catch {
+      res.status(500).json({ error: 'خطا در آماده‌سازی بسته یوتیوب.' });
+    }
+  });
+
+  app.post('/api/admin/radio2/youtube/publish/:id', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    const store = await readRadio2Store();
+    const pub = store.youtubePublications.find((y) => y.id === req.params.id);
+    if (!pub) return res.status(404).json({ error: 'بسته یوتیوب یافت نشد.' });
+    if (pub.status === 'uploaded') {
+      return res.status(409).json({ error: 'این ویدیو قبلاً بارگذاری شده است.' });
+    }
+    const youtubeConfigured = Boolean(
+      process.env.YOUTUBE_CLIENT_ID &&
+        process.env.YOUTUBE_CLIENT_SECRET &&
+        process.env.YOUTUBE_REFRESH_TOKEN
+    );
+    if (!youtubeConfigured) {
+      pub.lastError = 'اتصال مستقیم یوتیوب تنظیم نشده است. می‌توانید بسته ویدیو، زیرنویس و توضیحات را دانلود و دستی بارگذاری کنید.';
+      pub.updatedAt = new Date().toISOString();
+      await writeRadio2Store(store);
+      return res.status(503).json({ error: pub.lastError, youtubeConfigured: false });
+    }
+    return res.status(501).json({
+      error: 'اتصال مستقیم برای آپلود باینری ویدیو نیازمند فعال‌سازی سرویس تبدیل ویدیو سمت سرور است؛ بسته آماده دانلود در اختیار شماست.',
+      youtubeConfigured: true,
+    });
+  });
+
+  app.post('/api/admin/radio2/suggestions/:id/convert', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const sug = store.suggestions.find((s) => s.id === req.params.id);
+      if (!sug) return res.status(404).json({ error: 'پیشنهاد یافت نشد.' });
+      const show =
+        store.shows.find((s) => s.id === (req.body?.showId || sug.showId)) || store.shows[0];
+      const now = new Date().toISOString();
+      const job: RadioContentJob = {
+        id: `job_${crypto.randomUUID().slice(0, 10)}`,
+        showId: show.id,
+        showTitle: show.title,
+        title: sug.kind === 'question' ? `پاسخ به شنونده: ${sug.senderName}` : `پیشنهاد شنونده: ${sug.message.slice(0, 40)}`,
+        topic: `${sug.message}\n(فرستنده: ${sug.senderName})`,
+        targetAudience: 'شنوندگان و جامعه نوا',
+        stage: 'draft',
+        editorNotes: '',
+        researchSummary: '',
+        scriptText: '',
+        musicExpertNotes: '',
+        presenterNotes: '',
+        presenterDualHost: show.slug === 'gap-e-musighai',
+        producerNotes: '',
+        publisherTitle: '',
+        publisherDescription: '',
+        publisherTags: [show.title, 'رادیو نوا'],
+        shortClips: [],
+        hasUncertainFacts: false,
+        audioUrl: null,
+        audioMimeType: null,
+        audioByteSize: 0,
+        durationSeconds: 0,
+        licenseId: null,
+        publishedEpisodeId: null,
+        aiDisclosureRequired: true,
+        lastError: null,
+        sources: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      sug.status = 'converted';
+      store.jobs.unshift(job);
+      await writeRadio2Store(store);
+      res.status(201).json({ job, suggestion: sug });
+    } catch {
+      res.status(500).json({ error: 'خطا در تبدیل پیشنهاد.' });
     }
   });
 

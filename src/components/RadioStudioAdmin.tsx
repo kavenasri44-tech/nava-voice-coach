@@ -1,0 +1,1194 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  BarChart3,
+  Calendar,
+  CheckCircle2,
+  Download,
+  FileAudio,
+  Inbox,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Upload,
+  Youtube,
+} from 'lucide-react';
+import {
+  formatRadioDuration,
+  formatScheduleTime,
+  MAX_RADIO_EPISODE_AUDIO_BYTES,
+  MediaLicenseRecord,
+  PERSIAN_WEEKDAYS,
+  RADIO_JOB_STAGES,
+  RADIO_LICENSE_LABELS,
+  RADIO_STAGE_LABELS,
+  Radio2Analytics,
+  RadioAiAgentRole,
+  RadioContentJob,
+  RadioEpisode,
+  RadioJobStage,
+  RadioLicenseScope,
+  RadioScheduleSlot,
+  RadioShow,
+  RadioSuggestion,
+  YoutubePrivacyStatus,
+  YoutubePublicationRecord,
+} from '../../shared/radio2';
+
+type StudioTab = 'overview' | 'pipeline' | 'schedule' | 'licenses' | 'youtube' | 'suggestions';
+
+interface DashboardData {
+  shows: RadioShow[];
+  jobs: RadioContentJob[];
+  episodes: RadioEpisode[];
+  schedule: RadioScheduleSlot[];
+  licenses: MediaLicenseRecord[];
+  youtubePublications: YoutubePublicationRecord[];
+  suggestions: RadioSuggestion[];
+  analytics: Radio2Analytics;
+  storageMode: 'r2' | 'd1-chunks' | 'local';
+  geminiConfigured: boolean;
+  youtubeConfigured: boolean;
+}
+
+const AGENT_ROLE_BUTTONS: Array<{ role: RadioAiAgentRole; label: string }> = [
+  { role: 'editor', label: 'سردبیر هوشمند' },
+  { role: 'researcher', label: 'پژوهشگر منابع' },
+  { role: 'scriptwriter', label: 'نویسنده متن' },
+  { role: 'music_expert', label: 'کارشناس موسیقی' },
+  { role: 'publisher', label: 'ناشر یوتوب و سئو' },
+];
+
+export default function RadioStudioAdmin({ adminToken }: { adminToken: string }) {
+  const [tab, setTab] = useState<StudioTab>('overview');
+  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  // Pipeline state
+  const [stageFilter, setStageFilter] = useState<'all' | RadioJobStage>('all');
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [newJobTitle, setNewJobTitle] = useState('');
+  const [newJobTopic, setNewJobTopic] = useState('');
+  const [newJobShowId, setNewJobShowId] = useState('');
+  const [newJobDualHost, setNewJobDualHost] = useState(false);
+
+  // Schedule form
+  const [schedShowId, setSchedShowId] = useState('');
+  const [schedEpisodeId, setSchedEpisodeId] = useState('');
+  const [schedDay, setSchedDay] = useState(6);
+  const [schedTime, setSchedTime] = useState('08:00');
+  const [schedDuration, setSchedDuration] = useState(30);
+  const [schedIsLive, setSchedIsLive] = useState(false);
+
+  // License form
+  const [licTitle, setLicTitle] = useState('');
+  const [licSourceName, setLicSourceName] = useState('');
+  const [licSourceUrl, setLicSourceUrl] = useState('');
+  const [licScope, setLicScope] = useState<RadioLicenseScope>('ai_generated');
+  const [licSiteAllowed, setLicSiteAllowed] = useState(true);
+  const [licYoutubeAllowed, setLicYoutubeAllowed] = useState(true);
+  const [licAiGenerated, setLicAiGenerated] = useState(true);
+  const [licAttribution, setLicAttribution] = useState('');
+
+  // YouTube prep form
+  const [ytTargetType, setYtTargetType] = useState<'episode' | 'job'>('episode');
+  const [ytTargetId, setYtTargetId] = useState('');
+  const [ytPrivacy, setYtPrivacy] = useState<YoutubePrivacyStatus>('private');
+  const [ytSchedule, setYtSchedule] = useState('');
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/radio2/dashboard', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'بارگذاری استودیو رادیو ممکن نشد.');
+      setData(json as DashboardData);
+      if (json.shows?.length) {
+        setNewJobShowId((prev) => prev || json.shows[0].id);
+        setSchedShowId((prev) => prev || json.shows[0].id);
+      }
+      if (json.jobs?.length) {
+        setSelectedJobId((prev) => prev || json.jobs[0].id);
+      }
+      if (json.episodes?.length) {
+        setYtTargetId((prev) => prev || json.episodes[0].id);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در دریافت اطلاعات.');
+    } finally {
+      setLoading(false);
+    }
+  }, [adminToken]);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const selectedJob = data?.jobs.find((j) => j.id === selectedJobId) || null;
+  const filteredJobs = (data?.jobs || []).filter((j) => stageFilter === 'all' || j.stage === stageFilter);
+
+  const authHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${adminToken}`,
+  };
+
+  const handleCreateJob = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newJobTitle.trim() || !newJobTopic.trim() || !newJobShowId) return;
+    setBusyId('create-job');
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/radio2/jobs', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          title: newJobTitle.trim(),
+          topic: newJobTopic.trim(),
+          showId: newJobShowId,
+          presenterDualHost: newJobDualHost,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'ساخت پرونده ناموفق بود.');
+      setNewJobTitle('');
+      setNewJobTopic('');
+      setNewJobDualHost(false);
+      await loadDashboard();
+      setSelectedJobId(json.job.id);
+      setNotice('پرونده تولید جدید در مرحله پیش‌نویس ثبت شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در ایجاد پرونده.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRunAgent = async (jobId: string, role: RadioAiAgentRole) => {
+    setBusyId(`agent-${role}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/admin/radio2/jobs/${encodeURIComponent(jobId)}/run-stage`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ role }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'اجرای مرحله هوشمند با خطا مواجه شد.');
+      await loadDashboard();
+      setNotice('خروجی ایجنت با موفقیت در پرونده ذخیره شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در اجرای ایجنت.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleUpdateJob = async (jobId: string, patch: Record<string, unknown>, message?: string) => {
+    setBusyId(`patch-${jobId}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/admin/radio2/jobs/${encodeURIComponent(jobId)}`, {
+        method: 'PATCH',
+        headers: authHeaders,
+        body: JSON.stringify(patch),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'به‌روزرسانی پرونده ناموفق بود.');
+      await loadDashboard();
+      if (message) setNotice(message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در ذخیره تغییرات.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleUploadAudio = async (job: RadioContentJob, file: File | null) => {
+    if (!file) return;
+    if (file.size > MAX_RADIO_EPISODE_AUDIO_BYTES) {
+      setError('حجم فایل صوتی باید کمتر از ۱۲ مگابایت باشد.');
+      return;
+    }
+    setBusyId(`upload-${job.id}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('خواندن فایل صوتی ناموفق بود.'));
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch(`/api/admin/radio2/jobs/${encodeURIComponent(job.id)}/upload-audio`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          audioBase64: base64,
+          mimeType: file.type || 'audio/mpeg',
+          licenseId: job.licenseId,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'بارگذاری صوت ناموفق بود.');
+      await loadDashboard();
+      setNotice('فایل صوتی بارگذاری شد و پرونده به مرحله بازبینی رفت.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در آپلود صوت.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handlePublishEpisode = async (job: RadioContentJob) => {
+    setBusyId(`pub-${job.id}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/admin/radio2/jobs/${encodeURIComponent(job.id)}/publish-episode`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'انتشار قسمت ناموفق بود.');
+      await loadDashboard();
+      setNotice('قسمت با موفقیت روی رادیو و آرشیو پادکست نوا منتشر شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در انتشار.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAddSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!schedShowId) return;
+    const [hh, mm] = schedTime.split(':').map((n) => Number(n) || 0);
+    const startMinute = Math.max(0, Math.min(1439, hh * 60 + mm));
+    setBusyId('add-sched');
+    try {
+      const res = await fetch('/api/admin/radio2/schedule', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          showId: schedShowId,
+          episodeId: schedEpisodeId || null,
+          dayOfWeek: schedDay,
+          startMinute,
+          durationMinutes: schedDuration,
+          isLive: schedIsLive,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'ثبت نوبت پخش ناموفق بود.');
+      await loadDashboard();
+      setNotice('نوبت پخش جدید به جدول هفتگی اضافه شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در ثبت نوبت.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteSchedule = async (id: string) => {
+    setBusyId(`del-sched-${id}`);
+    try {
+      await fetch(`/api/admin/radio2/schedule/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      await loadDashboard();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAddLicense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!licTitle.trim()) return;
+    setBusyId('add-lic');
+    try {
+      const res = await fetch('/api/admin/radio2/licenses', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          title: licTitle.trim(),
+          sourceName: licSourceName.trim(),
+          sourceUrl: licSourceUrl.trim(),
+          scope: licScope,
+          siteAllowed: licSiteAllowed,
+          youtubeAllowed: licYoutubeAllowed,
+          aiGenerated: licAiGenerated,
+          attributionText: licAttribution.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'ثبت مجوز ناموفق بود.');
+      setLicTitle('');
+      setLicSourceName('');
+      setLicSourceUrl('');
+      setLicAttribution('');
+      await loadDashboard();
+      setNotice('سند مجوز جدید ثبت شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در ثبت مجوز.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handlePrepareYoutube = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ytTargetId) return;
+    setBusyId('prep-yt');
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/radio2/youtube/prepare', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          episodeId: ytTargetType === 'episode' ? ytTargetId : null,
+          jobId: ytTargetType === 'job' ? ytTargetId : null,
+          privacyStatus: ytPrivacy,
+          scheduledFor: ytSchedule || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'آماده‌سازی بسته یوتیوب ناموفق بود.');
+      await loadDashboard();
+      setNotice('بسته انتشار یوتیوب همراه زیرنویس فارسی ساخته شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در آماده‌سازی.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAttemptYoutubePublish = async (pubId: string) => {
+    setBusyId(`yt-pub-${pubId}`);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/radio2/youtube/publish/${encodeURIComponent(pubId)}`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'انتشار مستقیم در دسترس نیست.');
+      await loadDashboard();
+      setNotice('درخواست انتشار ثبت شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در انتشار یوتیوب.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConvertSuggestion = async (sugId: string) => {
+    setBusyId(`sug-${sugId}`);
+    try {
+      const res = await fetch(`/api/admin/radio2/suggestions/${encodeURIComponent(sugId)}/convert`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'تبدیل پیشنهاد ناموفق بود.');
+      await loadDashboard();
+      setTab('pipeline');
+      setSelectedJobId(json.job.id);
+      setNotice('پیشنهاد شنونده به پیش‌نویس تولید تبدیل شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در تبدیل پیشنهاد.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const downloadText = (fileName: string, content: string) => {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  if (loading && !data) {
+    return (
+      <div className="py-12 flex items-center justify-center gap-2 text-xs text-[#AAA0B4]">
+        <Loader2 className="w-4 h-4 animate-spin text-[#9B6BE0]" />
+        <span>در حال بارگذاری استودیو رادیو هوشمند...</span>
+      </div>
+    );
+  }
+
+  const tabs: Array<{ id: StudioTab; label: string; icon: React.ReactNode }> = [
+    { id: 'overview', label: 'آمار و وضعیت', icon: <BarChart3 className="w-3.5 h-3.5" /> },
+    { id: 'pipeline', label: 'خط تولید هوشمند', icon: <Sparkles className="w-3.5 h-3.5" /> },
+    { id: 'schedule', label: 'جدول پخش', icon: <Calendar className="w-3.5 h-3.5" /> },
+    { id: 'licenses', label: 'مجوزهای رسانه', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
+    { id: 'youtube', label: 'انتشار یوتوب', icon: <Youtube className="w-3.5 h-3.5" /> },
+    { id: 'suggestions', label: 'پیشنهادهای شنوندگان', icon: <Inbox className="w-3.5 h-3.5" /> },
+  ];
+
+  return (
+    <div className="space-y-5 text-right">
+      {/* Header & Tabs */}
+      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-extrabold text-[#F7F3FA]">استودیو تولید رادیو هوشمند نوا</h2>
+            <p className="text-xs text-[#AAA0B4] mt-1">
+              مدیریت کامل خط تولید هفت‌مرحله‌ای، زمان‌بندی پخش، مجوزها و آماده‌سازی انتشار یوتوب.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={loadDashboard}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] transition cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>بروزرسانی</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                tab === t.id
+                  ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
+                  : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
+              }`}
+            >
+              {t.icon}
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {error && (
+        <div className="px-4 py-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      {notice && (
+        <div className="px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
+
+      {/* TAB: OVERVIEW */}
+      {tab === 'overview' && data && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              { label: 'قسمت‌های منتشرشده', value: data.analytics.totalEpisodes },
+              { label: 'کل پخش‌ها', value: data.analytics.totalPlays },
+              { label: 'شنوندگان یکتا', value: data.analytics.uniqueListeners },
+              { label: 'درصد تکمیل میانگین', value: `${data.analytics.avgCompletionPct}%` },
+              { label: 'پسندها', value: data.analytics.totalLikes },
+              { label: 'ذخیره‌شده‌ها', value: data.analytics.totalBookmarks },
+              { label: 'آماده یوتوب', value: data.analytics.youtubeReadyCount },
+              { label: 'پیشنهادهای جدید', value: data.suggestions.filter((s) => s.status === 'new').length },
+            ].map((stat) => (
+              <div key={stat.label} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42]">
+                <p className="text-[11px] text-[#AAA0B4]">{stat.label}</p>
+                <p className="text-xl font-extrabold text-[#F7F3FA] mt-1 tabular-nums">{stat.value}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center gap-2.5 text-xs">
+            <span className="px-3 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-[#F7F3FA]">
+              فضای صوت:{' '}
+              {data.storageMode === 'r2'
+                ? 'فضای ابری متصل'
+                : data.storageMode === 'd1-chunks'
+                  ? 'پایگاه داده داخلی'
+                  : 'ذخیره‌سازی محلی'}
+            </span>
+            <span
+              className={`px-3 py-1.5 rounded-xl border ${
+                data.geminiConfigured
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+              }`}
+            >
+              هوش مصنوعی: {data.geminiConfigured ? 'فعال روی سرور' : 'تنظیم‌نشده'}
+            </span>
+            <span
+              className={`px-3 py-1.5 rounded-xl border ${
+                data.youtubeConfigured
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+              }`}
+            >
+              انتشار مستقیم یوتوب: {data.youtubeConfigured ? 'متصل' : 'غیرفعال (خروجی قابل دانلود)'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: PIPELINE */}
+      {tab === 'pipeline' && data && (
+        <div className="space-y-4">
+          <form
+            onSubmit={handleCreateJob}
+            className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] grid grid-cols-1 md:grid-cols-12 gap-3"
+          >
+            <select
+              value={newJobShowId}
+              onChange={(e) => setNewJobShowId(e.target.value)}
+              className="md:col-span-3 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            >
+              {data.shows.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={newJobTitle}
+              onChange={(e) => setNewJobTitle(e.target.value)}
+              placeholder="عنوان قسمت جدید..."
+              className="md:col-span-4 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60"
+            />
+            <input
+              type="text"
+              value={newJobTopic}
+              onChange={(e) => setNewJobTopic(e.target.value)}
+              placeholder="موضوع و هدف برنامه..."
+              className="md:col-span-3 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60"
+            />
+            <button
+              type="submit"
+              disabled={busyId === 'create-job'}
+              className="md:col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold px-3 py-2 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>ساخت پیش‌نویس</span>
+            </button>
+            <label className="md:col-span-12 inline-flex items-center gap-2 text-[11px] text-[#AAA0B4] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={newJobDualHost}
+                onChange={(e) => setNewJobDualHost(e.target.checked)}
+                className="rounded border-[#382D42]"
+              />
+              <span>حالت گفت‌وگوی دو مجری (مناسب گپ موسیقایی)</span>
+            </label>
+          </form>
+
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setStageFilter('all')}
+              className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                stageFilter === 'all'
+                  ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
+                  : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+              }`}
+            >
+              همه ({data.jobs.length})
+            </button>
+            {RADIO_JOB_STAGES.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => setStageFilter(st.id)}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                  stageFilter === st.id
+                    ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
+                    : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                }`}
+              >
+                {st.label} ({data.analytics.jobsByStage[st.id] || 0})
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-4 space-y-2 max-h-[540px] overflow-y-auto">
+              {filteredJobs.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+                  هنوز پرونده‌ای در این مرحله ثبت نشده است.
+                </div>
+              ) : (
+                filteredJobs.map((job) => (
+                  <button
+                    key={job.id}
+                    type="button"
+                    onClick={() => setSelectedJobId(job.id)}
+                    className={`w-full p-3.5 rounded-xl border text-right transition cursor-pointer ${
+                      selectedJobId === job.id
+                        ? 'bg-[#292131] border-[#9B6BE0]'
+                        : 'bg-[#211B29] border-[#382D42] hover:border-[#9B6BE0]/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[#F0A7C8] truncate">{job.showTitle}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#15121B] border border-[#382D42] text-[#AAA0B4] shrink-0">
+                        {RADIO_STAGE_LABELS[job.stage]}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-[#F7F3FA] mt-1.5 line-clamp-1">{job.title}</p>
+                    {job.hasUncertainFacts && (
+                      <p className="text-[10px] text-amber-300 mt-1 flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>نیازمند بررسی دقیق منابع</span>
+                      </p>
+                    )}
+                  </button>
+                ))
+              )}
+            </div>
+
+            <div className="lg:col-span-8">
+              {!selectedJob ? (
+                <div className="p-10 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+                  یک پرونده تولید را انتخاب کنید تا مراحل هوشمند آن نمایش داده شود.
+                </div>
+              ) : (
+                <div className="p-5 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#382D42] pb-3">
+                    <div>
+                      <p className="text-[11px] text-[#F0A7C8] font-semibold">{selectedJob.showTitle}</p>
+                      <h3 className="text-sm font-extrabold text-[#F7F3FA] mt-0.5">{selectedJob.title}</h3>
+                      <p className="text-xs text-[#AAA0B4] mt-1">{selectedJob.topic}</p>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-[#9B6BE0]/20 border border-[#9B6BE0]/40 text-xs font-bold text-[#F7F3FA]">
+                      {RADIO_STAGE_LABELS[selectedJob.stage]}
+                    </span>
+                  </div>
+
+                  {/* AI Role Actions */}
+                  <div className="flex flex-wrap gap-2">
+                    {AGENT_ROLE_BUTTONS.map((btn) => (
+                      <button
+                        key={btn.role}
+                        type="button"
+                        disabled={busyId !== null}
+                        onClick={() => handleRunAgent(selectedJob.id, btn.role)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] disabled:opacity-50 transition cursor-pointer"
+                      >
+                        {busyId === `agent-${btn.role}` ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#9B6BE0]" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5 text-[#F0A7C8]" />
+                        )}
+                        <span>{btn.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Stage Outputs */}
+                  <div className="space-y-3 text-xs">
+                    {selectedJob.editorNotes && (
+                      <div className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
+                        <p className="font-bold text-[#F0A7C8] mb-1">طرح سردبیری</p>
+                        <p className="text-[#F7F3FA]/90 leading-6 whitespace-pre-line">{selectedJob.editorNotes}</p>
+                      </div>
+                    )}
+                    {selectedJob.researchSummary && (
+                      <div className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
+                        <p className="font-bold text-[#F0A7C8] mb-1">خلاصه پژوهش</p>
+                        <p className="text-[#F7F3FA]/90 leading-6 whitespace-pre-line">{selectedJob.researchSummary}</p>
+                      </div>
+                    )}
+                    {selectedJob.musicExpertNotes && (
+                      <div className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
+                        <p className="font-bold text-[#F0A7C8] mb-1">بررسی کارشناس موسیقی</p>
+                        <p className="text-[#F7F3FA]/90 leading-6 whitespace-pre-line">{selectedJob.musicExpertNotes}</p>
+                      </div>
+                    )}
+                    {selectedJob.scriptText && (
+                      <div className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
+                        <p className="font-bold text-[#F0A7C8] mb-1">متن آماده گویندگی</p>
+                        <p className="text-[#F7F3FA]/90 leading-7 whitespace-pre-line max-h-60 overflow-y-auto">
+                          {selectedJob.scriptText}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Audio Upload & License */}
+                  <div className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs text-[#AAA0B4]">
+                      <FileAudio className="w-4 h-4 text-[#9B6BE0]" />
+                      <span>
+                        {selectedJob.audioUrl
+                          ? `فایل صوتی متصل (${formatRadioDuration(selectedJob.durationSeconds)})`
+                          : 'فایل صوتی ضبط‌شده یا تولیدشده را بارگذاری کنید (حداکثر ۱۲ مگابایت)'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={selectedJob.licenseId || ''}
+                        onChange={(e) =>
+                          handleUpdateJob(
+                            selectedJob.id,
+                            { licenseId: e.target.value || null },
+                            'مجوز پرونده ذخیره شد.'
+                          )
+                        }
+                        className="rounded-lg bg-[#211B29] border border-[#382D42] px-2.5 py-1.5 text-[11px] text-[#F7F3FA]"
+                      >
+                        <option value="">انتخاب مجوز رسانه...</option>
+                        {data.licenses.map((lic) => (
+                          <option key={lic.id} value={lic.id}>
+                            {lic.title}
+                          </option>
+                        ))}
+                      </select>
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{busyId === `upload-${selectedJob.id}` ? 'در حال آپلود...' : 'بارگذاری صوت'}</span>
+                        <input
+                          type="file"
+                          accept="audio/*"
+                          className="hidden"
+                          onChange={(e) => handleUploadAudio(selectedJob, e.target.files?.[0] || null)}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Approval Gate & Publish */}
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#382D42]">
+                    {selectedJob.stage !== 'approved' && selectedJob.stage !== 'published' && (
+                      <button
+                        type="button"
+                        disabled={busyId !== null}
+                        onClick={() =>
+                          handleUpdateJob(
+                            selectedJob.id,
+                            { stage: 'approved' },
+                            'پرونده توسط مدیر تایید شد و آماده انتشار است.'
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>تایید مدیر</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={
+                        busyId !== null ||
+                        (selectedJob.stage !== 'approved' && selectedJob.stage !== 'published')
+                      }
+                      onClick={() => handlePublishEpisode(selectedJob)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-40 text-white text-xs font-bold transition cursor-pointer"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>
+                        {selectedJob.stage === 'published' ? 'به‌روزرسانی انتشار' : 'انتشار در رادیو و پادکست'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: SCHEDULE */}
+      {tab === 'schedule' && data && (
+        <div className="space-y-4">
+          <form
+            onSubmit={handleAddSchedule}
+            className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3"
+          >
+            <select
+              value={schedShowId}
+              onChange={(e) => setSchedShowId(e.target.value)}
+              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            >
+              {data.shows.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+            <select
+              value={schedEpisodeId}
+              onChange={(e) => setSchedEpisodeId(e.target.value)}
+              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            >
+              <option value="">پخش خودکار جدیدترین قسمت</option>
+              {data.episodes.map((ep) => (
+                <option key={ep.id} value={ep.id}>
+                  {ep.title}
+                </option>
+              ))}
+            </select>
+            <select
+              value={schedDay}
+              onChange={(e) => setSchedDay(Number(e.target.value))}
+              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            >
+              {PERSIAN_WEEKDAYS.map((day, idx) => (
+                <option key={day} value={idx}>
+                  {day}
+                </option>
+              ))}
+            </select>
+            <input
+              type="time"
+              value={schedTime}
+              onChange={(e) => setSchedTime(e.target.value)}
+              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            />
+            <input
+              type="number"
+              min={5}
+              max={240}
+              value={schedDuration}
+              onChange={(e) => setSchedDuration(Number(e.target.value) || 30)}
+              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              placeholder="مدت (دقیقه)"
+            />
+            <button
+              type="submit"
+              disabled={busyId === 'add-sched'}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold px-3 py-2 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>افزودن نوبت</span>
+            </button>
+            <label className="sm:col-span-2 lg:col-span-6 inline-flex items-center gap-2 text-[11px] text-[#AAA0B4] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={schedIsLive}
+                onChange={(e) => setSchedIsLive(e.target.checked)}
+              />
+              <span>این نوبت پخش زنده واقعی است (فقط در صورت اجرای زنده علامت بزنید)</span>
+            </label>
+          </form>
+
+          <div className="space-y-2">
+            {data.schedule.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+                هنوز نوبت پخشی ثبت نشده است.
+              </div>
+            ) : (
+              data.schedule.map((slot) => (
+                <div
+                  key={slot.id}
+                  className="p-3.5 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div>
+                    <p className="font-bold text-[#F7F3FA]">{slot.showTitle}</p>
+                    <p className="text-[11px] text-[#AAA0B4] mt-0.5">
+                      {PERSIAN_WEEKDAYS[slot.dayOfWeek]} · ساعت {formatScheduleTime(slot.startMinute)} ·{' '}
+                      {slot.durationMinutes} دقیقه · {slot.isLive ? 'پخش زنده واقعی' : 'ضبط‌شده زمان‌بندی‌شده'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSchedule(slot.id)}
+                    className="p-2 rounded-lg text-rose-300 hover:bg-rose-500/15 transition cursor-pointer"
+                    aria-label="حذف نوبت"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: LICENSES */}
+      {tab === 'licenses' && data && (
+        <div className="space-y-4">
+          <form
+            onSubmit={handleAddLicense}
+            className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] grid grid-cols-1 md:grid-cols-2 gap-3"
+          >
+            <input
+              type="text"
+              value={licTitle}
+              onChange={(e) => setLicTitle(e.target.value)}
+              placeholder="عنوان فایل یا موسیقی..."
+              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            />
+            <select
+              value={licScope}
+              onChange={(e) => setLicScope(e.target.value as RadioLicenseScope)}
+              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            >
+              {(Object.keys(RADIO_LICENSE_LABELS) as RadioLicenseScope[]).map((sc) => (
+                <option key={sc} value={sc}>
+                  {RADIO_LICENSE_LABELS[sc]}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={licSourceName}
+              onChange={(e) => setLicSourceName(e.target.value)}
+              placeholder="نام صاحب اثر یا مرجع..."
+              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            />
+            <input
+              type="url"
+              value={licSourceUrl}
+              onChange={(e) => setLicSourceUrl(e.target.value)}
+              placeholder="نشانی منبع یا مجوز (اختیاری)"
+              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            />
+            <input
+              type="text"
+              value={licAttribution}
+              onChange={(e) => setLicAttribution(e.target.value)}
+              placeholder="متن ارجاع و ذکر نام در توضیحات..."
+              className="md:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            />
+            <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-4 text-[11px] text-[#AAA0B4]">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={licSiteAllowed} onChange={(e) => setLicSiteAllowed(e.target.checked)} />
+                  <span>مجاز برای پخش در سایت</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={licYoutubeAllowed}
+                    onChange={(e) => setLicYoutubeAllowed(e.target.checked)}
+                  />
+                  <span>مجاز برای انتشار در یوتوب</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={licAiGenerated} onChange={(e) => setLicAiGenerated(e.target.checked)} />
+                  <span>نیاز به شفاف‌سازی هوش مصنوعی</span>
+                </label>
+              </div>
+              <button
+                type="submit"
+                disabled={busyId === 'add-lic'}
+                className="px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold cursor-pointer"
+              >
+                ثبت مجوز
+              </button>
+            </div>
+          </form>
+
+          <div className="space-y-2">
+            {data.licenses.map((lic) => (
+              <div
+                key={lic.id}
+                className="p-3.5 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-2 text-xs"
+              >
+                <div>
+                  <p className="font-bold text-[#F7F3FA]">{lic.title}</p>
+                  <p className="text-[11px] text-[#AAA0B4] mt-0.5">
+                    {RADIO_LICENSE_LABELS[lic.scope]} · {lic.sourceName || 'منبع داخلی'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold">
+                  <span className={`px-2 py-0.5 rounded-full ${lic.siteAllowed ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}>
+                    سایت: {lic.siteAllowed ? 'مجاز' : 'نامطمئن'}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-full ${lic.youtubeAllowed ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}>
+                    یوتوب: {lic.youtubeAllowed ? 'مجاز' : 'نامطمئن'}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: YOUTUBE */}
+      {tab === 'youtube' && data && (
+        <div className="space-y-4">
+          {!data.youtubeConfigured && (
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-100 leading-6">
+              اتصال مستقیم به کانال یوتوب هنوز در تنظیمات سرور فعال نشده است. در این حالت می‌توانید بسته کامل شامل عنوان، توضیحات استاندارد، برچسب‌ها، شفاف‌سازی هوش مصنوعی و زیرنویس فارسی را تولید و دانلود کنید تا بدون خطا و به‌صورت دستی منتشر شود.
+            </div>
+          )}
+
+          <form
+            onSubmit={handlePrepareYoutube}
+            className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] grid grid-cols-1 md:grid-cols-12 gap-3"
+          >
+            <select
+              value={ytTargetType}
+              onChange={(e) => {
+                const next = e.target.value === 'job' ? 'job' : 'episode';
+                setYtTargetType(next);
+                setYtTargetId(next === 'episode' ? data.episodes[0]?.id || '' : data.jobs[0]?.id || '');
+              }}
+              className="md:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            >
+              <option value="episode">قسمت منتشرشده</option>
+              <option value="job">پرونده تولید</option>
+            </select>
+            <select
+              value={ytTargetId}
+              onChange={(e) => setYtTargetId(e.target.value)}
+              className="md:col-span-4 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            >
+              {ytTargetType === 'episode'
+                ? data.episodes.map((ep) => (
+                    <option key={ep.id} value={ep.id}>
+                      {ep.title}
+                    </option>
+                  ))
+                : data.jobs.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {j.title}
+                    </option>
+                  ))}
+            </select>
+            <select
+              value={ytPrivacy}
+              onChange={(e) => setYtPrivacy(e.target.value as YoutubePrivacyStatus)}
+              className="md:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            >
+              <option value="private">خصوصی</option>
+              <option value="unlisted">فقط با پیوند</option>
+              <option value="public">عمومی</option>
+            </select>
+            <input
+              type="date"
+              value={ytSchedule}
+              onChange={(e) => setYtSchedule(e.target.value)}
+              className="md:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+            />
+            <button
+              type="submit"
+              disabled={busyId === 'prep-yt' || !ytTargetId}
+              className="md:col-span-2 rounded-xl bg-[#D66BA6] hover:bg-[#c55994] disabled:opacity-40 text-white text-xs font-bold px-3 py-2 cursor-pointer"
+            >
+              آماده‌سازی بسته
+            </button>
+          </form>
+
+          <div className="space-y-3">
+            {data.youtubePublications.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+                هنوز بسته‌ای برای یوتوب آماده نشده است.
+              </div>
+            ) : (
+              data.youtubePublications.map((pub) => (
+                <div key={pub.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3 text-xs">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-[#F7F3FA]">{pub.title}</p>
+                      <p className="text-[11px] text-[#AAA0B4] mt-1">
+                        وضعیت: {pub.status === 'uploaded' ? 'منتشرشده' : pub.status === 'ready' ? 'آماده انتشار' : 'نیازمند بررسی'} · نمایش: {pub.privacyStatus}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {pub.srtCaptions && (
+                        <button
+                          type="button"
+                          onClick={() => downloadText(`${pub.id}-fa.srt`, pub.srtCaptions)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#292131] border border-[#382D42] text-[#F7F3FA] cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>زیرنویس</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadText(
+                            `${pub.id}-youtube.txt`,
+                            `عنوان:\n${pub.title}\n\nتوضیحات:\n${pub.description}\n\nبرچسب‌ها:\n${pub.tags.join(', ')}`
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#292131] border border-[#382D42] text-[#F7F3FA] cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>متادیتا</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === `yt-pub-${pub.id}` || pub.status === 'uploaded'}
+                        onClick={() => handleAttemptYoutubePublish(pub.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-600 disabled:opacity-40 text-white font-bold cursor-pointer"
+                      >
+                        <Youtube className="w-3.5 h-3.5" />
+                        <span>انتشار در یوتوب</span>
+                      </button>
+                    </div>
+                  </div>
+                  {pub.lastError && <p className="text-[11px] text-amber-200">{pub.lastError}</p>}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: SUGGESTIONS */}
+      {tab === 'suggestions' && data && (
+        <div className="space-y-2.5">
+          {data.suggestions.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+              هنوز پیشنهادی از شنوندگان دریافت نشده است.
+            </div>
+          ) : (
+            data.suggestions.map((sug) => (
+              <div
+                key={sug.id}
+                className="p-4 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <span className="font-bold text-[#F0A7C8]">{sug.senderName}</span>
+                    <span className="text-[#AAA0B4]">
+                      {sug.kind === 'question' ? 'پرسش از مجری' : 'پیشنهاد موضوع'}
+                    </span>
+                    {sug.showTitle && <span className="text-[#9B6BE0]">{sug.showTitle}</span>}
+                  </div>
+                  <p className="text-[#F7F3FA]/90 leading-6">{sug.message}</p>
+                </div>
+                {sug.status === 'converted' ? (
+                  <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-semibold">
+                    تبدیل‌شده به پرونده
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busyId === `sug-${sug.id}`}
+                    onClick={() => handleConvertSuggestion(sug.id)}
+                    className="px-3 py-1.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white font-bold cursor-pointer"
+                  >
+                    تبدیل به پیش‌نویس برنامه
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

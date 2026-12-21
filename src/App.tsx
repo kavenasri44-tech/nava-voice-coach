@@ -1217,7 +1217,11 @@ function NavaAppShell() {
               transition={{ duration: 0.2 }}
             >
               <Suspense fallback={<TabLoadingFallback />}>
-                <RadioStation />
+                <RadioStation
+                  authToken={authToken}
+                  defaultSenderName={currentUser?.displayName || ''}
+                  onRequireAuth={() => setIsAuthModalOpen(true)}
+                />
               </Suspense>
             </motion.div>
           )}

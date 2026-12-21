@@ -47,8 +47,9 @@ import {
 } from '../utils/waveformVideoGenerator';
 
 import AdminCommunityPanel from './AdminCommunityPanel';
+import RadioStudioAdmin from './RadioStudioAdmin';
 
-type AdminSection = 'overview' | 'agent' | 'radio' | 'community' | 'users' | 'settings';
+type AdminSection = 'overview' | 'agent' | 'radio' | 'radio-studio' | 'community' | 'users' | 'settings';
 
 interface AdminStats {
   totalUsers: number;
@@ -749,11 +750,13 @@ export default function AdminDashboard({
         ? 'ایجنت هوشمند ادمین'
         : section === 'radio'
           ? 'صف رادیو و ویدیو'
-          : section === 'community'
-            ? 'مدیریت انجمن و گزارش‌ها'
-            : section === 'users'
-              ? 'کاربران ثبت‌نام‌شده'
-              : 'تبلیغات و تنظیمات سایت';
+          : section === 'radio-studio'
+            ? 'استودیو رادیو هوشمند'
+            : section === 'community'
+              ? 'مدیریت انجمن و گزارش‌ها'
+              : section === 'users'
+                ? 'کاربران ثبت‌نام‌شده'
+                : 'تبلیغات و تنظیمات سایت';
 
   if (!adminToken) {
     return (
@@ -845,6 +848,7 @@ export default function AdminDashboard({
     { id: 'overview', label: 'نمای کلی', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'agent', label: 'ایجنت هوشمند', icon: <Sparkles className="w-4 h-4" />, count: agentState.weeklyDraft ? 1 : undefined },
     { id: 'radio', label: 'رادیو و ویدیو', icon: <Radio className="w-4 h-4" />, count: stats.pendingTracks },
+    { id: 'radio-studio', label: 'استودیو رادیو هوشمند', icon: <Sparkles className="w-4 h-4" /> },
     { id: 'community', label: 'انجمن و گزارش‌ها', icon: <ShieldAlert className="w-4 h-4" /> },
     { id: 'users', label: 'کاربران', icon: <Users className="w-4 h-4" />, count: stats.totalUsers },
     { id: 'settings', label: 'تبلیغات و تنظیمات', icon: <Megaphone className="w-4 h-4" /> },
@@ -1968,6 +1972,8 @@ export default function AdminDashboard({
               </div>
             </form>
           )}
+
+          {section === 'radio-studio' && <RadioStudioAdmin adminToken={adminToken} />}
 
           {section === 'community' && <AdminCommunityPanel adminToken={adminToken} />}
         </div>
