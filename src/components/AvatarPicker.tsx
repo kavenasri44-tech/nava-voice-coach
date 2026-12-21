@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Check, Lock, Sparkles, RotateCcw } from 'lucide-react';
+import { Check, Lock, Sparkles, RotateCcw, Share2 } from 'lucide-react';
 import {
   AVATAR_CATALOG,
+  AvatarMeta,
   AvatarOrigin,
   formatUnlockHint,
+  getAvatarMeta,
   getAvatarSpriteStyle,
   isAvatarUnlocked,
 } from '../../shared/avatars';
@@ -13,6 +15,7 @@ interface AvatarPickerProps {
   totalXp: number;
   longestStreak: number;
   onSelect: (avatarId: string) => void;
+  onShareAvatar?: (avatar: AvatarMeta) => void;
 }
 
 type FilterMode = 'all' | AvatarOrigin;
@@ -28,8 +31,10 @@ export default function AvatarPicker({
   totalXp,
   longestStreak,
   onSelect,
+  onShareAvatar,
 }: AvatarPickerProps) {
   const [filter, setFilter] = useState<FilterMode>('all');
+  const selectedAvatar = getAvatarMeta(selectedAvatarId);
 
   const visibleAvatars =
     filter === 'all'
@@ -140,16 +145,28 @@ export default function AvatarPicker({
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
         <span>پس از انتخاب چهره، دکمه «ذخیره تغییرات پروفایل» را بزنید.</span>
-        {selectedAvatarId && (
-          <button
-            type="button"
-            onClick={() => onSelect('')}
-            className="inline-flex items-center gap-1 text-[#F0B6C2] hover:text-white transition cursor-pointer"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>بازگشت به نشان حرف اول نام</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {selectedAvatar && onShareAvatar && (
+            <button
+              type="button"
+              onClick={() => onShareAvatar(selectedAvatar)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#B84A69]/20 hover:bg-[#B84A69]/35 border border-[#E2859B]/45 text-[#FAF3EA] font-bold transition cursor-pointer"
+            >
+              <Share2 className="w-3 h-3 text-[#E9BE82]" />
+              <span>کارت اشتراک‌گذاری {selectedAvatar.name}</span>
+            </button>
+          )}
+          {selectedAvatarId && (
+            <button
+              type="button"
+              onClick={() => onSelect('')}
+              className="inline-flex items-center gap-1 text-[#F0B6C2] hover:text-white transition cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>بازگشت به نشان حرف اول نام</span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

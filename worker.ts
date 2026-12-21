@@ -39,6 +39,17 @@ import {
 } from "./shared/adminAgent.ts";
 import { sanitizeAvatarId } from "./shared/avatars.ts";
 import {
+  COMMUNITY_D1_CHUNK_CHARS,
+  COMMUNITY_MAX_AUDIO_BYTES,
+  COMMUNITY_MAX_VIDEO_BYTES,
+  CommunityMediaType,
+  inferMediaExtension,
+  normalizeCommunityMediaMime,
+  parseByteRangeHeader,
+  sanitizeCommunityCategory,
+  sanitizeReportReason,
+} from "./shared/community.ts";
+import {
   applyStreakActivity,
   mergeGuestTrialIntoNewAccount,
   purchaseStreakFreeze,
@@ -286,6 +297,85 @@ async function ensureRadioSchema(db: D1Database) {
         user_id TEXT PRIMARY KEY,
         state_json TEXT NOT NULL,
         updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS community_posts (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        caption TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'singing',
+        media_type TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        storage_type TEXT NOT NULL,
+        r2_key TEXT,
+        byte_size INTEGER NOT NULL DEFAULT 0,
+        duration_seconds INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'published',
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS community_media_chunks (
+        post_id TEXT NOT NULL,
+        chunk_index INTEGER NOT NULL,
+        chunk_data TEXT NOT NULL,
+        PRIMARY KEY (post_id, chunk_index)
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS community_likes (
+        post_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (post_id, user_id)
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS community_comments (
+        id TEXT PRIMARY KEY,
+        post_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS community_follows (
+        follower_id TEXT NOT NULL,
+        following_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (follower_id, following_id)
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS community_reports (
+        id TEXT PRIMARY KEY,
+        post_id TEXT NOT NULL,
+        reporter_user_id TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        details TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT NOT NULL
       )`
     )
     .run();
@@ -2823,6 +2913,1152 @@ ${sectionList.join("\n")}
           { error: "مربی صوتی موقتاً در حنجره دچار تنش گردید! مایلید کمی بعد پیام دهید؟" },
           { status: 500 }
         );
+      }
+    }
+
+    // ---------------------------------------------------------
+    // NAVA COMMUNITY API (Feed, Audio/Video, Likes, Comments, Follows, Reports, Moderation)
+    // ---------------------------------------------------------
+    if (url.pathname === "/api/community/posts" && request.method === "GET") {
+      try {
+        if (!env.RADIO_DB) {
+          return Response.json({ posts: [] });
+        }
+        await ensureRadioSchema(env.RADIO_DB);
+        const viewerId = await getRequestUserId(request, env);
+        const tab = url.searchParams.get("tab") || "all";
+        const categoryParam = url.searchParams.get("category") || "all";
+        const authorFilter = (url.searchParams.get("userId") || "").trim();
+        const limitRaw = parseInt(url.searchParams.get("limit") || "40", 10);
+        const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 80) : 40;
+
+        if (tab === "following" && !viewerId) {
+          return Response.json({ posts: [] });
+        }
+
+        const conditions: string[] = [`p.status = 'published'`];
+        const params: (string | number)[] = [];
+
+        if (
+          categoryParam === "singing" ||
+          categoryParam === "poetry" ||
+          categoryParam === "voiceover" ||
+          categoryParam === "instrument"
+        ) {
+          conditions.push(`p.category = ?`);
+          params.push(categoryParam);
+        }
+
+        if (authorFilter) {
+          conditions.push(`p.user_id = ?`);
+          params.push(authorFilter);
+        }
+
+        if (tab === "following" && viewerId) {
+          conditions.push(
+            `EXISTS (SELECT 1 FROM community_follows f WHERE f.follower_id = ? AND f.following_id = p.user_id)`
+          );
+          params.push(viewerId);
+        }
+
+        const orderBy =
+          tab === "popular"
+            ? `likes_count DESC, p.created_at DESC`
+            : `p.created_at DESC`;
+
+        const sql = `
+          SELECT p.id, p.user_id, p.title, p.caption, p.category, p.media_type, p.mime_type,
+                 p.byte_size, p.duration_seconds, p.status, p.created_at,
+                 COALESCE(u.display_name, 'هنرمند نوا') AS author_name,
+                 COALESCE(u.avatar_id, '') AS author_avatar_id,
+                 COALESCE(u.specialty, 'all') AS author_specialty,
+                 COALESCE(u.favorite_instrument, '') AS author_instrument,
+                 (SELECT COUNT(*) FROM community_likes l WHERE l.post_id = p.id) AS likes_count,
+                 (SELECT COUNT(*) FROM community_comments c WHERE c.post_id = p.id) AS comments_count
+          FROM community_posts p
+          LEFT JOIN users u ON u.id = p.user_id
+          WHERE ${conditions.join(" AND ")}
+          ORDER BY ${orderBy}
+          LIMIT ?
+        `;
+        params.push(limit);
+
+        const { results = [] } = await env.RADIO_DB.prepare(sql)
+          .bind(...params)
+          .all<{
+            id: string;
+            user_id: string;
+            title: string;
+            caption: string;
+            category: string;
+            media_type: string;
+            mime_type: string;
+            byte_size: number;
+            duration_seconds: number;
+            status: string;
+            created_at: string;
+            author_name: string;
+            author_avatar_id: string;
+            author_specialty: string;
+            author_instrument: string;
+            likes_count: number;
+            comments_count: number;
+          }>();
+
+        const likedSet = new Set<string>();
+        const followedSet = new Set<string>();
+        if (viewerId) {
+          const [likesRows, followsRows] = await Promise.all([
+            env.RADIO_DB.prepare(`SELECT post_id FROM community_likes WHERE user_id = ?`)
+              .bind(viewerId)
+              .all<{ post_id: string }>(),
+            env.RADIO_DB.prepare(`SELECT following_id FROM community_follows WHERE follower_id = ?`)
+              .bind(viewerId)
+              .all<{ following_id: string }>(),
+          ]);
+          for (const row of likesRows.results || []) likedSet.add(row.post_id);
+          for (const row of followsRows.results || []) followedSet.add(row.following_id);
+        }
+
+        const posts = results.map((r) => ({
+          id: r.id,
+          userId: r.user_id,
+          author: {
+            id: r.user_id,
+            displayName: r.author_name || "هنرمند نوا",
+            avatarId: sanitizeAvatarId(r.author_avatar_id),
+            specialty: sanitizeSpecialty(r.author_specialty),
+            favoriteInstrument: r.author_instrument || "",
+          },
+          title: r.title,
+          caption: r.caption || "",
+          category: sanitizeCommunityCategory(r.category),
+          mediaType: (r.media_type === "video" ? "video" : "audio") as CommunityMediaType,
+          mediaUrl: `/api/community/media/${r.id}`,
+          mimeType: r.mime_type,
+          durationSeconds: r.duration_seconds || 0,
+          byteSize: r.byte_size || 0,
+          likesCount: Number(r.likes_count || 0),
+          commentsCount: Number(r.comments_count || 0),
+          likedByMe: likedSet.has(r.id),
+          followedByMe: followedSet.has(r.user_id),
+          status: r.status === "hidden" ? "hidden" : "published",
+          createdAt: r.created_at,
+        }));
+
+        return Response.json({ posts });
+      } catch (err) {
+        console.error("Worker community feed failed:", err);
+        return Response.json({ error: "خطا در دریافت فید جامعه نوا." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/community/posts" && request.method === "POST") {
+      try {
+        const userId = await getRequestUserId(request, env);
+        if (!userId) {
+          return Response.json({ error: "برای انتشار اجرا ابتدا وارد حساب کاربری شوید." }, { status: 401 });
+        }
+        if (!env.RADIO_DB) {
+          return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+        }
+        await ensureRadioSchema(env.RADIO_DB);
+
+        const body = (await request.json()) as {
+          title?: string;
+          caption?: string;
+          category?: string;
+          mediaType?: string;
+          mimeType?: string;
+          durationSeconds?: number;
+          base64Media?: string;
+        };
+
+        const title = typeof body.title === "string" ? body.title.trim().slice(0, 100) : "";
+        const caption = typeof body.caption === "string" ? body.caption.trim().slice(0, 600) : "";
+        if (title.length < 2) {
+          return Response.json({ error: "عنوان اجرا باید حداقل ۲ کاراکتر باشد." }, { status: 400 });
+        }
+
+        const mediaType: CommunityMediaType = body.mediaType === "video" ? "video" : "audio";
+        const cleanMime = normalizeCommunityMediaMime(body.mimeType, mediaType);
+        if (!cleanMime) {
+          return Response.json(
+            {
+              error:
+                mediaType === "video"
+                  ? "فرمت ویدئو پشتیبانی نمی‌شود. از MP4 یا WebM یا MOV استفاده کنید."
+                  : "فرمت صوت پشتیبانی نمی‌شود. از MP3 یا M4A یا WAV یا OGG یا WebM استفاده کنید.",
+            },
+            { status: 400 }
+          );
+        }
+
+        const rawBase64 =
+          typeof body.base64Media === "string"
+            ? body.base64Media.replace(/^data:[^;]+;base64,/, "").trim()
+            : "";
+        if (!rawBase64) {
+          return Response.json({ error: "فایل صوتی یا ویدئویی ارسال نشده است." }, { status: 400 });
+        }
+
+        const approxBytes = Math.floor((rawBase64.length * 3) / 4);
+        const maxBytes = mediaType === "video" ? COMMUNITY_MAX_VIDEO_BYTES : COMMUNITY_MAX_AUDIO_BYTES;
+        if (approxBytes > maxBytes) {
+          return Response.json(
+            {
+              error:
+                mediaType === "video"
+                  ? "حجم ویدئو نباید بیشتر از ۱۰ مگابایت باشد."
+                  : "حجم فایل صوتی نباید بیشتر از ۴ مگابایت باشد.",
+            },
+            { status: 413 }
+          );
+        }
+
+        const mediaBytes = base64ToUint8Array(rawBase64);
+        const byteSize = mediaBytes.byteLength;
+        const id = crypto.randomUUID();
+        const createdAt = new Date().toISOString();
+        const category = sanitizeCommunityCategory(body.category);
+        const durationSeconds =
+          typeof body.durationSeconds === "number" && Number.isFinite(body.durationSeconds)
+            ? Math.max(0, Math.min(Math.round(body.durationSeconds), 900))
+            : 0;
+
+        let storageType = "d1";
+        let r2Key: string | null = null;
+
+        if (env.RADIO_AUDIO) {
+          storageType = "r2";
+          const ext = inferMediaExtension(cleanMime, mediaType);
+          r2Key = `community/${id}.${ext}`;
+          await env.RADIO_AUDIO.put(r2Key, mediaBytes, {
+            httpMetadata: { contentType: cleanMime },
+          });
+        } else {
+          const totalChunks = Math.ceil(rawBase64.length / COMMUNITY_D1_CHUNK_CHARS);
+          for (let i = 0; i < totalChunks; i++) {
+            const chunk = rawBase64.slice(
+              i * COMMUNITY_D1_CHUNK_CHARS,
+              (i + 1) * COMMUNITY_D1_CHUNK_CHARS
+            );
+            await env.RADIO_DB.prepare(
+              `INSERT INTO community_media_chunks (post_id, chunk_index, chunk_data) VALUES (?, ?, ?)`
+            )
+              .bind(id, i, chunk)
+              .run();
+          }
+        }
+
+        await env.RADIO_DB.prepare(
+          `INSERT INTO community_posts (
+            id, user_id, title, caption, category, media_type, mime_type, storage_type, r2_key,
+            byte_size, duration_seconds, status, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?)`
+        )
+          .bind(
+            id,
+            userId,
+            title,
+            caption,
+            category,
+            mediaType,
+            cleanMime,
+            storageType,
+            r2Key,
+            byteSize,
+            durationSeconds,
+            createdAt
+          )
+          .run();
+
+        const authorRow = await env.RADIO_DB.prepare(
+          `SELECT id, display_name, avatar_id, specialty, favorite_instrument FROM users WHERE id = ?`
+        )
+          .bind(userId)
+          .first<{
+            id: string;
+            display_name: string;
+            avatar_id?: string;
+            specialty: string;
+            favorite_instrument: string;
+          }>();
+
+        return Response.json(
+          {
+            post: {
+              id,
+              userId,
+              author: {
+                id: userId,
+                displayName: authorRow?.display_name || "هنرمند نوا",
+                avatarId: sanitizeAvatarId(authorRow?.avatar_id),
+                specialty: sanitizeSpecialty(authorRow?.specialty),
+                favoriteInstrument: authorRow?.favorite_instrument || "",
+              },
+              title,
+              caption,
+              category,
+              mediaType,
+              mediaUrl: `/api/community/media/${id}`,
+              mimeType: cleanMime,
+              durationSeconds,
+              byteSize,
+              likesCount: 0,
+              commentsCount: 0,
+              likedByMe: false,
+              followedByMe: false,
+              status: "published",
+              createdAt,
+            },
+          },
+          { status: 201 }
+        );
+      } catch (err) {
+        console.error("Worker community post create failed:", err);
+        return Response.json({ error: "خطا در انتشار اثر در جامعه نوا." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname.startsWith("/api/community/media/") && request.method === "GET") {
+      try {
+        if (!env.RADIO_DB) {
+          return Response.json({ error: "رسانه در دسترس نیست." }, { status: 404 });
+        }
+        const id = decodeURIComponent(url.pathname.replace("/api/community/media/", "")).trim();
+        if (!id) {
+          return Response.json({ error: "شناسه فایل نامعتبر است." }, { status: 400 });
+        }
+        await ensureRadioSchema(env.RADIO_DB);
+        const row = await env.RADIO_DB.prepare(
+          `SELECT user_id, mime_type, storage_type, r2_key, status FROM community_posts WHERE id = ?`
+        )
+          .bind(id)
+          .first<{
+            user_id: string;
+            mime_type: string;
+            storage_type: string;
+            r2_key: string | null;
+            status: string;
+          }>();
+
+        if (!row) {
+          return Response.json({ error: "فایل یافت نشد." }, { status: 404 });
+        }
+
+        if (row.status === "hidden") {
+          const viewerId = await getRequestUserId(request, env);
+          const isAdmin = await isRequestAdmin(request, env);
+          if (!isAdmin && viewerId !== row.user_id) {
+            return Response.json({ error: "این اثر موقتاً مخفی شده است." }, { status: 403 });
+          }
+        }
+
+        const cacheControl =
+          row.status === "published" ? "public, max-age=86400" : "private, no-store";
+
+        if (row.storage_type === "r2" && row.r2_key && env.RADIO_AUDIO) {
+          const obj = await env.RADIO_AUDIO.get(row.r2_key);
+          if (!obj) {
+            return Response.json({ error: "فایل در حافظه یافت نشد." }, { status: 404 });
+          }
+          const rangeHeader = request.headers.get("Range");
+          if (rangeHeader) {
+            const bytes = new Uint8Array(await new Response(obj.body).arrayBuffer());
+            const parsed = parseByteRangeHeader(rangeHeader, bytes.byteLength);
+            if (parsed) {
+              const slice = bytes.subarray(parsed.start, parsed.end + 1);
+              return new Response(slice, {
+                status: 206,
+                headers: {
+                  "Content-Type": row.mime_type || "application/octet-stream",
+                  "Content-Range": `bytes ${parsed.start}-${parsed.end}/${bytes.byteLength}`,
+                  "Content-Length": String(slice.byteLength),
+                  "Accept-Ranges": "bytes",
+                  "Cache-Control": cacheControl,
+                },
+              });
+            }
+          }
+          return new Response(obj.body, {
+            headers: {
+              "Content-Type": row.mime_type || "application/octet-stream",
+              "Accept-Ranges": "bytes",
+              "Cache-Control": cacheControl,
+            },
+          });
+        }
+
+        const { results = [] } = await env.RADIO_DB.prepare(
+          `SELECT chunk_data FROM community_media_chunks WHERE post_id = ? ORDER BY chunk_index ASC`
+        )
+          .bind(id)
+          .all<{ chunk_data: string }>();
+
+        if (!results.length) {
+          return Response.json({ error: "محتوای رسانه یافت نشد." }, { status: 404 });
+        }
+
+        const bytes = base64ToUint8Array(results.map((r) => r.chunk_data).join(""));
+        const total = bytes.byteLength;
+        const range = parseByteRangeHeader(request.headers.get("Range"), total);
+
+        if (range) {
+          const slice = bytes.subarray(range.start, range.end + 1);
+          return new Response(slice, {
+            status: 206,
+            headers: {
+              "Content-Type": row.mime_type || "application/octet-stream",
+              "Content-Range": `bytes ${range.start}-${range.end}/${total}`,
+              "Content-Length": String(slice.byteLength),
+              "Accept-Ranges": "bytes",
+              "Cache-Control": cacheControl,
+            },
+          });
+        }
+
+        return new Response(bytes, {
+          headers: {
+            "Content-Type": row.mime_type || "application/octet-stream",
+            "Content-Length": String(total),
+            "Accept-Ranges": "bytes",
+            "Cache-Control": cacheControl,
+          },
+        });
+      } catch (err) {
+        console.error("Worker community media stream failed:", err);
+        return Response.json({ error: "خطا در پخش فایل رسانه." }, { status: 500 });
+      }
+    }
+
+    const communityLikeMatch = url.pathname.match(/^\/api\/community\/posts\/([^/]+)\/like$/);
+    if (communityLikeMatch && request.method === "POST") {
+      try {
+        const userId = await getRequestUserId(request, env);
+        if (!userId) {
+          return Response.json({ error: "برای پسندیدن اثر وارد حساب شوید." }, { status: 401 });
+        }
+        if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+        await ensureRadioSchema(env.RADIO_DB);
+        const postId = decodeURIComponent(communityLikeMatch[1]);
+
+        const postExists = await env.RADIO_DB.prepare(
+          `SELECT id FROM community_posts WHERE id = ? AND status = 'published'`
+        )
+          .bind(postId)
+          .first<{ id: string }>();
+        if (!postExists) return Response.json({ error: "اثر یافت نشد." }, { status: 404 });
+
+        const existing = await env.RADIO_DB.prepare(
+          `SELECT 1 AS ok FROM community_likes WHERE post_id = ? AND user_id = ?`
+        )
+          .bind(postId, userId)
+          .first<{ ok: number }>();
+
+        let liked = false;
+        if (existing) {
+          await env.RADIO_DB.prepare(
+            `DELETE FROM community_likes WHERE post_id = ? AND user_id = ?`
+          )
+            .bind(postId, userId)
+            .run();
+        } else {
+          await env.RADIO_DB.prepare(
+            `INSERT OR IGNORE INTO community_likes (post_id, user_id, created_at) VALUES (?, ?, ?)`
+          )
+            .bind(postId, userId, new Date().toISOString())
+            .run();
+          liked = true;
+        }
+
+        const countRow = await env.RADIO_DB.prepare(
+          `SELECT COUNT(*) AS cnt FROM community_likes WHERE post_id = ?`
+        )
+          .bind(postId)
+          .first<{ cnt: number }>();
+
+        return Response.json({ liked, likesCount: Number(countRow?.cnt || 0) });
+      } catch (err) {
+        console.error("Worker community like failed:", err);
+        return Response.json({ error: "خطا در ثبت پسند." }, { status: 500 });
+      }
+    }
+
+    const communityCommentsMatch = url.pathname.match(/^\/api\/community\/posts\/([^/]+)\/comments$/);
+    if (communityCommentsMatch && request.method === "GET") {
+      try {
+        if (!env.RADIO_DB) return Response.json({ comments: [] });
+        await ensureRadioSchema(env.RADIO_DB);
+        const postId = decodeURIComponent(communityCommentsMatch[1]);
+        const { results = [] } = await env.RADIO_DB.prepare(
+          `SELECT c.id, c.post_id, c.user_id, c.text, c.created_at,
+                  COALESCE(u.display_name, 'هنرمند نوا') AS author_name,
+                  COALESCE(u.avatar_id, '') AS author_avatar_id,
+                  COALESCE(u.specialty, 'all') AS author_specialty,
+                  COALESCE(u.favorite_instrument, '') AS author_instrument
+           FROM community_comments c
+           LEFT JOIN users u ON u.id = c.user_id
+           WHERE c.post_id = ?
+           ORDER BY c.created_at ASC
+           LIMIT 150`
+        )
+          .bind(postId)
+          .all<{
+            id: string;
+            post_id: string;
+            user_id: string;
+            text: string;
+            created_at: string;
+            author_name: string;
+            author_avatar_id: string;
+            author_specialty: string;
+            author_instrument: string;
+          }>();
+
+        return Response.json({
+          comments: results.map((r) => ({
+            id: r.id,
+            postId: r.post_id,
+            userId: r.user_id,
+            author: {
+              id: r.user_id,
+              displayName: r.author_name || "هنرمند نوا",
+              avatarId: sanitizeAvatarId(r.author_avatar_id),
+              specialty: sanitizeSpecialty(r.author_specialty),
+              favoriteInstrument: r.author_instrument || "",
+            },
+            text: r.text,
+            createdAt: r.created_at,
+          })),
+        });
+      } catch (err) {
+        console.error("Worker community comments fetch failed:", err);
+        return Response.json({ error: "خطا در دریافت نظرات." }, { status: 500 });
+      }
+    }
+
+    if (communityCommentsMatch && request.method === "POST") {
+      try {
+        const userId = await getRequestUserId(request, env);
+        if (!userId) {
+          return Response.json({ error: "برای ثبت نظر وارد حساب شوید." }, { status: 401 });
+        }
+        if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+        await ensureRadioSchema(env.RADIO_DB);
+        const postId = decodeURIComponent(communityCommentsMatch[1]);
+
+        const body = (await request.json()) as { text?: string };
+        const text = typeof body.text === "string" ? body.text.trim().slice(0, 400) : "";
+        if (!text) return Response.json({ error: "متن نظر نمی‌تواند خالی باشد." }, { status: 400 });
+
+        const postExists = await env.RADIO_DB.prepare(
+          `SELECT id FROM community_posts WHERE id = ? AND status = 'published'`
+        )
+          .bind(postId)
+          .first<{ id: string }>();
+        if (!postExists) return Response.json({ error: "اثر یافت نشد." }, { status: 404 });
+
+        const id = crypto.randomUUID();
+        const createdAt = new Date().toISOString();
+        await env.RADIO_DB.prepare(
+          `INSERT INTO community_comments (id, post_id, user_id, text, created_at) VALUES (?, ?, ?, ?, ?)`
+        )
+          .bind(id, postId, userId, text, createdAt)
+          .run();
+
+        const [authorRow, countRow] = await Promise.all([
+          env.RADIO_DB.prepare(
+            `SELECT display_name, avatar_id, specialty, favorite_instrument FROM users WHERE id = ?`
+          )
+            .bind(userId)
+            .first<{
+              display_name: string;
+              avatar_id?: string;
+              specialty: string;
+              favorite_instrument: string;
+            }>(),
+          env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM community_comments WHERE post_id = ?`)
+            .bind(postId)
+            .first<{ cnt: number }>(),
+        ]);
+
+        return Response.json(
+          {
+            comment: {
+              id,
+              postId,
+              userId,
+              author: {
+                id: userId,
+                displayName: authorRow?.display_name || "هنرمند نوا",
+                avatarId: sanitizeAvatarId(authorRow?.avatar_id),
+                specialty: sanitizeSpecialty(authorRow?.specialty),
+                favoriteInstrument: authorRow?.favorite_instrument || "",
+              },
+              text,
+              createdAt,
+            },
+            commentsCount: Number(countRow?.cnt || 1),
+          },
+          { status: 201 }
+        );
+      } catch (err) {
+        console.error("Worker community comment create failed:", err);
+        return Response.json({ error: "خطا در ثبت نظر." }, { status: 500 });
+      }
+    }
+
+    const communityCommentDeleteMatch = url.pathname.match(/^\/api\/community\/comments\/([^/]+)$/);
+    if (communityCommentDeleteMatch && request.method === "DELETE") {
+      try {
+        if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+        await ensureRadioSchema(env.RADIO_DB);
+        const commentId = decodeURIComponent(communityCommentDeleteMatch[1]);
+        const userId = await getRequestUserId(request, env);
+        const isAdmin = await isRequestAdmin(request, env);
+        if (!userId && !isAdmin) {
+          return Response.json({ error: "اجازه دسترسی ندارید." }, { status: 401 });
+        }
+
+        const existing = await env.RADIO_DB.prepare(
+          `SELECT id, user_id, post_id FROM community_comments WHERE id = ?`
+        )
+          .bind(commentId)
+          .first<{ id: string; user_id: string; post_id: string }>();
+        if (!existing) return Response.json({ error: "نظر یافت نشد." }, { status: 404 });
+
+        if (!isAdmin && existing.user_id !== userId) {
+          return Response.json({ error: "فقط نویسنده نظر یا مدیر مجاز به حذف است." }, { status: 403 });
+        }
+
+        await env.RADIO_DB.prepare(`DELETE FROM community_comments WHERE id = ?`)
+          .bind(commentId)
+          .run();
+        const countRow = await env.RADIO_DB.prepare(
+          `SELECT COUNT(*) AS cnt FROM community_comments WHERE post_id = ?`
+        )
+          .bind(existing.post_id)
+          .first<{ cnt: number }>();
+
+        return Response.json({ ok: true, commentsCount: Number(countRow?.cnt || 0) });
+      } catch (err) {
+        console.error("Worker community comment delete failed:", err);
+        return Response.json({ error: "خطا در حذف نظر." }, { status: 500 });
+      }
+    }
+
+    const communityFollowMatch = url.pathname.match(/^\/api\/community\/users\/([^/]+)\/follow$/);
+    if (communityFollowMatch && request.method === "POST") {
+      try {
+        const userId = await getRequestUserId(request, env);
+        if (!userId) {
+          return Response.json({ error: "برای دنبال‌کردن هنرمندان وارد حساب شوید." }, { status: 401 });
+        }
+        if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+        await ensureRadioSchema(env.RADIO_DB);
+        const targetId = decodeURIComponent(communityFollowMatch[1]);
+        if (targetId === userId) {
+          return Response.json({ error: "امکان دنبال‌کردن حساب خودتان وجود ندارد." }, { status: 400 });
+        }
+
+        const targetUser = await env.RADIO_DB.prepare(`SELECT id FROM users WHERE id = ?`)
+          .bind(targetId)
+          .first<{ id: string }>();
+        if (!targetUser) return Response.json({ error: "کاربر یافت نشد." }, { status: 404 });
+
+        const existing = await env.RADIO_DB.prepare(
+          `SELECT 1 AS ok FROM community_follows WHERE follower_id = ? AND following_id = ?`
+        )
+          .bind(userId, targetId)
+          .first<{ ok: number }>();
+
+        let following = false;
+        if (existing) {
+          await env.RADIO_DB.prepare(
+            `DELETE FROM community_follows WHERE follower_id = ? AND following_id = ?`
+          )
+            .bind(userId, targetId)
+            .run();
+        } else {
+          await env.RADIO_DB.prepare(
+            `INSERT OR IGNORE INTO community_follows (follower_id, following_id, created_at) VALUES (?, ?, ?)`
+          )
+            .bind(userId, targetId, new Date().toISOString())
+            .run();
+          following = true;
+        }
+
+        const cntRow = await env.RADIO_DB.prepare(
+          `SELECT COUNT(*) AS cnt FROM community_follows WHERE following_id = ?`
+        )
+          .bind(targetId)
+          .first<{ cnt: number }>();
+
+        return Response.json({ following, followersCount: Number(cntRow?.cnt || 0) });
+      } catch (err) {
+        console.error("Worker community follow failed:", err);
+        return Response.json({ error: "خطا در تغییر وضعیت دنبال‌کردن." }, { status: 500 });
+      }
+    }
+
+    const communityProfileMatch = url.pathname.match(/^\/api\/community\/users\/([^/]+)$/);
+    if (communityProfileMatch && request.method === "GET") {
+      try {
+        if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+        await ensureRadioSchema(env.RADIO_DB);
+        const targetId = decodeURIComponent(communityProfileMatch[1]);
+        const viewerId = await getRequestUserId(request, env);
+
+        const userRow = await env.RADIO_DB.prepare(
+          `SELECT id, display_name, avatar_id, specialty, favorite_instrument, bio, created_at
+           FROM users WHERE id = ?`
+        )
+          .bind(targetId)
+          .first<{
+            id: string;
+            display_name: string;
+            avatar_id?: string;
+            specialty: string;
+            favorite_instrument: string;
+            bio: string;
+            created_at: string;
+          }>();
+
+        if (!userRow) return Response.json({ error: "پروفایل هنری یافت نشد." }, { status: 404 });
+
+        const [followersRow, followingRow, isFollowRow, postsRes, likesTotalRow] = await Promise.all([
+          env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM community_follows WHERE following_id = ?`)
+            .bind(targetId)
+            .first<{ cnt: number }>(),
+          env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM community_follows WHERE follower_id = ?`)
+            .bind(targetId)
+            .first<{ cnt: number }>(),
+          viewerId
+            ? env.RADIO_DB.prepare(
+                `SELECT 1 AS ok FROM community_follows WHERE follower_id = ? AND following_id = ?`
+              )
+                .bind(viewerId, targetId)
+                .first<{ ok: number }>()
+            : Promise.resolve(null),
+          env.RADIO_DB.prepare(
+            `SELECT p.id, p.user_id, p.title, p.caption, p.category, p.media_type, p.mime_type,
+                    p.byte_size, p.duration_seconds, p.status, p.created_at,
+                    (SELECT COUNT(*) FROM community_likes l WHERE l.post_id = p.id) AS likes_count,
+                    (SELECT COUNT(*) FROM community_comments c WHERE c.post_id = p.id) AS comments_count
+             FROM community_posts p
+             WHERE p.user_id = ? AND p.status = 'published'
+             ORDER BY p.created_at DESC
+             LIMIT 40`
+          )
+            .bind(targetId)
+            .all<{
+              id: string;
+              user_id: string;
+              title: string;
+              caption: string;
+              category: string;
+              media_type: string;
+              mime_type: string;
+              byte_size: number;
+              duration_seconds: number;
+              status: string;
+              created_at: string;
+              likes_count: number;
+              comments_count: number;
+            }>(),
+          env.RADIO_DB.prepare(
+            `SELECT COUNT(*) AS cnt FROM community_likes l
+             JOIN community_posts p ON p.id = l.post_id
+             WHERE p.user_id = ? AND p.status = 'published'`
+          )
+            .bind(targetId)
+            .first<{ cnt: number }>(),
+        ]);
+
+        const likedSet = new Set<string>();
+        if (viewerId) {
+          const likedRows = await env.RADIO_DB.prepare(
+            `SELECT post_id FROM community_likes WHERE user_id = ?`
+          )
+            .bind(viewerId)
+            .all<{ post_id: string }>();
+          for (const row of likedRows.results || []) likedSet.add(row.post_id);
+        }
+
+        const isFollowing = Boolean(isFollowRow);
+        const authorSummary = {
+          id: userRow.id,
+          displayName: userRow.display_name,
+          avatarId: sanitizeAvatarId(userRow.avatar_id),
+          specialty: sanitizeSpecialty(userRow.specialty),
+          favoriteInstrument: userRow.favorite_instrument || "",
+        };
+
+        return Response.json({
+          profile: {
+            ...authorSummary,
+            bio: userRow.bio || "",
+            createdAt: userRow.created_at,
+            followersCount: Number(followersRow?.cnt || 0),
+            followingCount: Number(followingRow?.cnt || 0),
+            postsCount: (postsRes.results || []).length,
+            totalLikes: Number(likesTotalRow?.cnt || 0),
+            isFollowing,
+            posts: (postsRes.results || []).map((r) => ({
+              id: r.id,
+              userId: r.user_id,
+              author: authorSummary,
+              title: r.title,
+              caption: r.caption || "",
+              category: sanitizeCommunityCategory(r.category),
+              mediaType: (r.media_type === "video" ? "video" : "audio") as CommunityMediaType,
+              mediaUrl: `/api/community/media/${r.id}`,
+              mimeType: r.mime_type,
+              durationSeconds: r.duration_seconds || 0,
+              byteSize: r.byte_size || 0,
+              likesCount: Number(r.likes_count || 0),
+              commentsCount: Number(r.comments_count || 0),
+              likedByMe: likedSet.has(r.id),
+              followedByMe: isFollowing,
+              status: "published",
+              createdAt: r.created_at,
+            })),
+          },
+        });
+      } catch (err) {
+        console.error("Worker community profile failed:", err);
+        return Response.json({ error: "خطا در دریافت پروفایل هنری." }, { status: 500 });
+      }
+    }
+
+    const communityReportMatch = url.pathname.match(/^\/api\/community\/posts\/([^/]+)\/report$/);
+    if (communityReportMatch && request.method === "POST") {
+      try {
+        const userId = await getRequestUserId(request, env);
+        if (!userId) {
+          return Response.json({ error: "برای ثبت گزارش تخلف وارد حساب شوید." }, { status: 401 });
+        }
+        if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+        await ensureRadioSchema(env.RADIO_DB);
+        const postId = decodeURIComponent(communityReportMatch[1]);
+
+        const postRow = await env.RADIO_DB.prepare(`SELECT id FROM community_posts WHERE id = ?`)
+          .bind(postId)
+          .first<{ id: string }>();
+        if (!postRow) return Response.json({ error: "اثر یافت نشد." }, { status: 404 });
+
+        const body = (await request.json()) as { reason?: string; details?: string };
+        const reason = sanitizeReportReason(body.reason);
+        const details = typeof body.details === "string" ? body.details.trim().slice(0, 400) : "";
+
+        const dup = await env.RADIO_DB.prepare(
+          `SELECT id FROM community_reports WHERE post_id = ? AND reporter_user_id = ? AND status = 'open'`
+        )
+          .bind(postId, userId)
+          .first<{ id: string }>();
+        if (dup) {
+          return Response.json({ ok: true, alreadyReported: true });
+        }
+
+        await env.RADIO_DB.prepare(
+          `INSERT INTO community_reports (id, post_id, reporter_user_id, reason, details, status, created_at)
+           VALUES (?, ?, ?, ?, ?, 'open', ?)`
+        )
+          .bind(crypto.randomUUID(), postId, userId, reason, details, new Date().toISOString())
+          .run();
+
+        return Response.json({ ok: true }, { status: 201 });
+      } catch (err) {
+        console.error("Worker community report failed:", err);
+        return Response.json({ error: "خطا در ثبت گزارش." }, { status: 500 });
+      }
+    }
+
+    const communityPostDeleteMatch = url.pathname.match(/^\/api\/community\/posts\/([^/]+)$/);
+    if (communityPostDeleteMatch && request.method === "DELETE") {
+      try {
+        if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+        await ensureRadioSchema(env.RADIO_DB);
+        const postId = decodeURIComponent(communityPostDeleteMatch[1]);
+        const userId = await getRequestUserId(request, env);
+        const isAdmin = await isRequestAdmin(request, env);
+        if (!userId && !isAdmin) {
+          return Response.json({ error: "اجازه دسترسی ندارید." }, { status: 401 });
+        }
+
+        const existing = await env.RADIO_DB.prepare(
+          `SELECT id, user_id, storage_type, r2_key FROM community_posts WHERE id = ?`
+        )
+          .bind(postId)
+          .first<{ id: string; user_id: string; storage_type: string; r2_key: string | null }>();
+        if (!existing) return Response.json({ error: "اثر یافت نشد." }, { status: 404 });
+
+        if (!isAdmin && existing.user_id !== userId) {
+          return Response.json({ error: "فقط صاحب اثر یا مدیر مجاز به حذف آن است." }, { status: 403 });
+        }
+
+        if (existing.storage_type === "r2" && existing.r2_key && env.RADIO_AUDIO) {
+          await env.RADIO_AUDIO.delete(existing.r2_key).catch(() => {});
+        }
+        await Promise.all([
+          env.RADIO_DB.prepare(`DELETE FROM community_media_chunks WHERE post_id = ?`).bind(postId).run(),
+          env.RADIO_DB.prepare(`DELETE FROM community_likes WHERE post_id = ?`).bind(postId).run(),
+          env.RADIO_DB.prepare(`DELETE FROM community_comments WHERE post_id = ?`).bind(postId).run(),
+          env.RADIO_DB.prepare(`DELETE FROM community_reports WHERE post_id = ?`).bind(postId).run(),
+          env.RADIO_DB.prepare(`DELETE FROM community_posts WHERE id = ?`).bind(postId).run(),
+        ]);
+
+        return Response.json({ ok: true });
+      } catch (err) {
+        console.error("Worker community post delete failed:", err);
+        return Response.json({ error: "خطا در حذف اثر." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/admin/community/overview" && request.method === "GET") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({
+          stats: { totalPosts: 0, hiddenPosts: 0, openReports: 0, totalComments: 0, totalLikes: 0 },
+          reports: [],
+          posts: [],
+        });
+      }
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const [reportsRes, postsRes, statsLikes, statsComments] = await Promise.all([
+          env.RADIO_DB.prepare(
+            `SELECT r.id, r.post_id, r.reporter_user_id, r.reason, r.details, r.status, r.created_at,
+                    COALESCE(p.title, 'اثر حذف‌شده') AS post_title,
+                    COALESCE(p.status, 'hidden') AS post_status,
+                    COALESCE(p.media_type, 'audio') AS post_media_type,
+                    COALESCE(au.display_name, 'هنرمند نوا') AS post_author_name,
+                    COALESCE(ru.display_name, 'کاربر نوا') AS reporter_name
+             FROM community_reports r
+             LEFT JOIN community_posts p ON p.id = r.post_id
+             LEFT JOIN users au ON au.id = p.user_id
+             LEFT JOIN users ru ON ru.id = r.reporter_user_id
+             ORDER BY CASE WHEN r.status = 'open' THEN 0 ELSE 1 END, r.created_at DESC
+             LIMIT 100`
+          ).all<{
+            id: string;
+            post_id: string;
+            reporter_user_id: string;
+            reason: string;
+            details: string;
+            status: string;
+            created_at: string;
+            post_title: string;
+            post_status: string;
+            post_media_type: string;
+            post_author_name: string;
+            reporter_name: string;
+          }>(),
+          env.RADIO_DB.prepare(
+            `SELECT p.id, p.user_id, p.title, p.caption, p.category, p.media_type, p.mime_type,
+                    p.byte_size, p.duration_seconds, p.status, p.created_at,
+                    COALESCE(u.display_name, 'هنرمند نوا') AS author_name,
+                    COALESCE(u.avatar_id, '') AS author_avatar_id,
+                    COALESCE(u.specialty, 'all') AS author_specialty,
+                    COALESCE(u.favorite_instrument, '') AS author_instrument,
+                    (SELECT COUNT(*) FROM community_likes l WHERE l.post_id = p.id) AS likes_count,
+                    (SELECT COUNT(*) FROM community_comments c WHERE c.post_id = p.id) AS comments_count
+             FROM community_posts p
+             LEFT JOIN users u ON u.id = p.user_id
+             ORDER BY p.created_at DESC
+             LIMIT 100`
+          ).all<{
+            id: string;
+            user_id: string;
+            title: string;
+            caption: string;
+            category: string;
+            media_type: string;
+            mime_type: string;
+            byte_size: number;
+            duration_seconds: number;
+            status: string;
+            created_at: string;
+            author_name: string;
+            author_avatar_id: string;
+            author_specialty: string;
+            author_instrument: string;
+            likes_count: number;
+            comments_count: number;
+          }>(),
+          env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM community_likes`).first<{ cnt: number }>(),
+          env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM community_comments`).first<{ cnt: number }>(),
+        ]);
+
+        const postsList = postsRes.results || [];
+        const reportsList = reportsRes.results || [];
+
+        return Response.json({
+          stats: {
+            totalPosts: postsList.length,
+            hiddenPosts: postsList.filter((p) => p.status === "hidden").length,
+            openReports: reportsList.filter((r) => r.status === "open").length,
+            totalComments: Number(statsComments?.cnt || 0),
+            totalLikes: Number(statsLikes?.cnt || 0),
+          },
+          reports: reportsList.map((r) => ({
+            id: r.id,
+            postId: r.post_id,
+            postTitle: r.post_title,
+            postAuthorName: r.post_author_name,
+            postStatus: r.post_status === "hidden" ? "hidden" : "published",
+            postMediaType: r.post_media_type === "video" ? "video" : "audio",
+            postMediaUrl: `/api/community/media/${r.post_id}`,
+            reporterUserId: r.reporter_user_id,
+            reporterName: r.reporter_name,
+            reason: sanitizeReportReason(r.reason),
+            details: r.details || "",
+            status: r.status === "dismissed" ? "dismissed" : r.status === "actioned" ? "actioned" : "open",
+            createdAt: r.created_at,
+          })),
+          posts: postsList.map((r) => ({
+            id: r.id,
+            userId: r.user_id,
+            author: {
+              id: r.user_id,
+              displayName: r.author_name || "هنرمند نوا",
+              avatarId: sanitizeAvatarId(r.author_avatar_id),
+              specialty: sanitizeSpecialty(r.author_specialty),
+              favoriteInstrument: r.author_instrument || "",
+            },
+            title: r.title,
+            caption: r.caption || "",
+            category: sanitizeCommunityCategory(r.category),
+            mediaType: r.media_type === "video" ? "video" : "audio",
+            mediaUrl: `/api/community/media/${r.id}`,
+            mimeType: r.mime_type,
+            durationSeconds: r.duration_seconds || 0,
+            byteSize: r.byte_size || 0,
+            likesCount: Number(r.likes_count || 0),
+            commentsCount: Number(r.comments_count || 0),
+            likedByMe: false,
+            followedByMe: false,
+            status: r.status === "hidden" ? "hidden" : "published",
+            createdAt: r.created_at,
+          })),
+        });
+      } catch (err) {
+        console.error("Worker admin community overview failed:", err);
+        return Response.json({ error: "خطا در بارگذاری مدیریت انجمن." }, { status: 500 });
+      }
+    }
+
+    const adminReportResolveMatch = url.pathname.match(/^\/api\/admin\/community\/reports\/([^/]+)\/resolve$/);
+    if (adminReportResolveMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const reportId = decodeURIComponent(adminReportResolveMatch[1]);
+        const body = (await request.json()) as { action?: string };
+        const action = body.action === "delete" ? "delete" : body.action === "hide" ? "hide" : "dismiss";
+
+        const report = await env.RADIO_DB.prepare(
+          `SELECT id, post_id FROM community_reports WHERE id = ?`
+        )
+          .bind(reportId)
+          .first<{ id: string; post_id: string }>();
+        if (!report) return Response.json({ error: "گزارش یافت نشد." }, { status: 404 });
+
+        if (action === "dismiss") {
+          await env.RADIO_DB.prepare(`UPDATE community_reports SET status = 'dismissed' WHERE id = ?`)
+            .bind(reportId)
+            .run();
+        } else if (action === "hide") {
+          await Promise.all([
+            env.RADIO_DB.prepare(`UPDATE community_posts SET status = 'hidden' WHERE id = ?`)
+              .bind(report.post_id)
+              .run(),
+            env.RADIO_DB.prepare(`UPDATE community_reports SET status = 'actioned' WHERE post_id = ?`)
+              .bind(report.post_id)
+              .run(),
+          ]);
+        } else if (action === "delete") {
+          const post = await env.RADIO_DB.prepare(
+            `SELECT storage_type, r2_key FROM community_posts WHERE id = ?`
+          )
+            .bind(report.post_id)
+            .first<{ storage_type: string; r2_key: string | null }>();
+          if (post?.storage_type === "r2" && post.r2_key && env.RADIO_AUDIO) {
+            await env.RADIO_AUDIO.delete(post.r2_key).catch(() => {});
+          }
+          await Promise.all([
+            env.RADIO_DB.prepare(`DELETE FROM community_media_chunks WHERE post_id = ?`).bind(report.post_id).run(),
+            env.RADIO_DB.prepare(`DELETE FROM community_likes WHERE post_id = ?`).bind(report.post_id).run(),
+            env.RADIO_DB.prepare(`DELETE FROM community_comments WHERE post_id = ?`).bind(report.post_id).run(),
+            env.RADIO_DB.prepare(`DELETE FROM community_posts WHERE id = ?`).bind(report.post_id).run(),
+            env.RADIO_DB.prepare(`UPDATE community_reports SET status = 'actioned' WHERE post_id = ?`)
+              .bind(report.post_id)
+              .run(),
+          ]);
+        }
+
+        return Response.json({ ok: true });
+      } catch (err) {
+        console.error("Worker admin report resolve failed:", err);
+        return Response.json({ error: "خطا در رسیدگی به گزارش." }, { status: 500 });
+      }
+    }
+
+    const adminPostStatusMatch = url.pathname.match(/^\/api\/admin\/community\/posts\/([^/]+)\/status$/);
+    if (adminPostStatusMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const postId = decodeURIComponent(adminPostStatusMatch[1]);
+        const body = (await request.json()) as { status?: string };
+        const nextStatus = body.status === "hidden" ? "hidden" : "published";
+        await env.RADIO_DB.prepare(`UPDATE community_posts SET status = ? WHERE id = ?`)
+          .bind(nextStatus, postId)
+          .run();
+        return Response.json({ ok: true, status: nextStatus });
+      } catch (err) {
+        console.error("Worker admin post status failed:", err);
+        return Response.json({ error: "خطا در تغییر وضعیت اثر." }, { status: 500 });
+      }
+    }
+
+    const adminPostDeleteMatch = url.pathname.match(/^\/api\/admin\/community\/posts\/([^/]+)$/);
+    if (adminPostDeleteMatch && request.method === "DELETE") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const postId = decodeURIComponent(adminPostDeleteMatch[1]);
+        const post = await env.RADIO_DB.prepare(
+          `SELECT storage_type, r2_key FROM community_posts WHERE id = ?`
+        )
+          .bind(postId)
+          .first<{ storage_type: string; r2_key: string | null }>();
+        if (post?.storage_type === "r2" && post.r2_key && env.RADIO_AUDIO) {
+          await env.RADIO_AUDIO.delete(post.r2_key).catch(() => {});
+        }
+        await Promise.all([
+          env.RADIO_DB.prepare(`DELETE FROM community_media_chunks WHERE post_id = ?`).bind(postId).run(),
+          env.RADIO_DB.prepare(`DELETE FROM community_likes WHERE post_id = ?`).bind(postId).run(),
+          env.RADIO_DB.prepare(`DELETE FROM community_comments WHERE post_id = ?`).bind(postId).run(),
+          env.RADIO_DB.prepare(`DELETE FROM community_reports WHERE post_id = ?`).bind(postId).run(),
+          env.RADIO_DB.prepare(`DELETE FROM community_posts WHERE id = ?`).bind(postId).run(),
+        ]);
+        return Response.json({ ok: true });
+      } catch (err) {
+        console.error("Worker admin post delete failed:", err);
+        return Response.json({ error: "خطا در حذف اثر." }, { status: 500 });
       }
     }
 

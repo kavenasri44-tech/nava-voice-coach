@@ -12,14 +12,17 @@ import {
   RefreshCw,
   Loader2,
   Award,
+  Share2,
 } from 'lucide-react';
 import { AnalysisHistoryEntry, RadioBroadcastTrack, UserProfile, UserSpecialty } from '../types';
 import { UserStreakState } from '../../shared/streak';
+import { AvatarMeta, getAvatarMeta } from '../../shared/avatars';
 import SectionWatermark from './SectionWatermark';
 import ProgressReport from './ProgressReport';
 import StreakProfileCard from './StreakProfileCard';
 import LiteraryAvatar from './LiteraryAvatar';
 import AvatarPicker from './AvatarPicker';
+import AvatarShareModal from './AvatarShareModal';
 
 interface UserProfilePanelProps {
   user: UserProfile;
@@ -66,6 +69,7 @@ export default function UserProfilePanel({
   const [favoriteInstrument, setFavoriteInstrument] = useState(user.favoriteInstrument || '');
   const [bio, setBio] = useState(user.bio || '');
   const [avatarId, setAvatarId] = useState(user.avatarId || '');
+  const [sharingAvatar, setSharingAvatar] = useState<AvatarMeta | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -167,6 +171,19 @@ export default function UserProfilePanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {getAvatarMeta(avatarId) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const meta = getAvatarMeta(avatarId);
+                  if (meta) setSharingAvatar(meta);
+                }}
+                className="px-4 py-2 rounded-full bg-[#B84A69]/20 hover:bg-[#B84A69]/35 border border-[#E2859B]/45 text-xs font-bold text-[#FAF3EA] flex items-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5 text-[#E9BE82]" />
+                <span>اشتراک چهره</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleRefresh}
@@ -300,6 +317,7 @@ export default function UserProfilePanel({
               totalXp={streak.xp}
               longestStreak={streak.longestStreak}
               onSelect={setAvatarId}
+              onShareAvatar={setSharingAvatar}
             />
 
             {saveError && (
@@ -400,6 +418,16 @@ export default function UserProfilePanel({
       />
 
       <ProgressReport history={history} onClearHistory={onClearHistory} />
+
+      <AvatarShareModal
+        avatar={sharingAvatar}
+        displayName={displayName || user.displayName}
+        specialtyLabel={SPECIALTY_LABELS[specialty]}
+        xp={streak.xp}
+        currentStreak={streak.currentStreak}
+        userId={user.id}
+        onClose={() => setSharingAvatar(null)}
+      />
     </div>
   );
 }

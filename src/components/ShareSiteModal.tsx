@@ -12,6 +12,14 @@ interface ShareSiteModalProps {
   onShared?: () => void;
 }
 
+type ShareTemplateId = 'group' | 'story' | 'channel';
+
+const SHARE_TEMPLATE_TABS: readonly { id: ShareTemplateId; label: string }[] = [
+  { id: 'group', label: 'گروه‌ها (نظرخواهی)' },
+  { id: 'story', label: 'استوری کوتاه' },
+  { id: 'channel', label: 'معرفی کانال' },
+];
+
 export default function ShareSiteModal({
   isOpen,
   onClose,
@@ -21,12 +29,33 @@ export default function ShareSiteModal({
   onShared,
 }: ShareSiteModalProps) {
   const [copiedKey, setCopiedKey] = useState<'link' | 'text' | null>(null);
+  const [templateId, setTemplateId] = useState<ShareTemplateId>('group');
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://studionava.ir';
   const refCode = userId ? userId.slice(0, 8) : '';
   const shareUrl = refCode ? `${origin}/?ref=${encodeURIComponent(refCode)}` : origin;
-  const senderPrefix = displayName ? `من (${displayName}) ` : 'من ';
-  const shareMessage = `${senderPrefix}در استودیوی رایگان «نوا» روی آواز، دکلمه و ساز تمرین می‌کنم و از مربی هوشمند بازخورد می‌گیرم. تو هم با این لینک رایگان امتحان کن:`;
+  const senderPrefix = displayName ? `من (${displayName}) ` : '';
+
+  const templateMessages: Record<ShareTemplateId, string> = {
+    group: [
+      `سلام دوستان 🌿`,
+      `یک استودیوی رایگان فارسی به نام «نوا» برای تمرین آواز، دکلمه، ساز و فال حافظ صوتی ساخته شده که با چهره‌نگاره‌های اختصاصی مشاهیر (حافظ، مولانا، سهراب، فروغ، شاملو، بتهوون و...) همراه است.`,
+      `اگر فرصتی داشتید یک بار امتحانش کنید و نظرتان را درباره کیفیت و امکاناتش بگویید:`,
+    ].join('\n'),
+    story: [
+      `${senderPrefix}روی «نوا» فال حافظ صوتی می‌گیرم و تابلوی صدای خودم را می‌سازم ✨`,
+      `بین ۱۶ چهره‌نگاره ادبی و هنری ایرانی و جهان هم می‌شود پروفایل ساخت؛ کاملاً رایگان:`,
+    ].join('\n'),
+    channel: [
+      `🎙️ استودیوی رایگان «نوا» — خانه شعر، آواز و ساز`,
+      `• فال حافظ صوتی با ۵۰ غزل و کارت استوری`,
+      `• ارزیابی هوشمند آواز، دکلمه و ساز`,
+      `• ۱۶ چهره‌نگاره اختصاصی حافظ، فروغ، سهراب، شاملو و...`,
+      `• بدون نیاز به نصب و کاملاً رایگان:`,
+    ].join('\n'),
+  };
+
+  const shareMessage = templateMessages[templateId];
   const fullInviteText = `${shareMessage}\n${shareUrl}`;
 
   const telegramHref = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareMessage)}`;
@@ -146,10 +175,10 @@ export default function ShareSiteModal({
               </div>
             </div>
 
-            {/* Ready Invite Text */}
-            <div className="space-y-2">
+            {/* Ready Invite Texts */}
+            <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-300">متن آماده برای ارسال</span>
+                <span className="text-xs font-semibold text-slate-300">متن آماده برای انتشار</span>
                 <button
                   type="button"
                   onClick={handleCopyMessage}
@@ -158,6 +187,25 @@ export default function ShareSiteModal({
                   {copiedKey === 'text' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedKey === 'text' ? 'متن کپی شد' : 'کپی متن کامل'}</span>
                 </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {SHARE_TEMPLATE_TABS.map((tab) => {
+                  const active = templateId === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setTemplateId(tab.id)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                        active
+                          ? 'bg-[#B84A69]/25 border-[#E2859B]/70 text-white'
+                          : 'bg-[#160F1C] border-white/10 text-slate-300 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
               <div className="bg-[#160F1C] border border-white/10 rounded-xl p-3 text-xs text-slate-300 leading-relaxed whitespace-pre-line">
                 {shareMessage}

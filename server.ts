@@ -31,6 +31,16 @@ import {
 import { buildRobotsTxt, buildSitemapXml } from './shared/seo.ts';
 import { sanitizeAvatarId } from './shared/avatars.ts';
 import {
+  COMMUNITY_MAX_AUDIO_BYTES,
+  COMMUNITY_MAX_VIDEO_BYTES,
+  CommunityMediaType,
+  inferMediaExtension,
+  normalizeCommunityMediaMime,
+  parseByteRangeHeader,
+  sanitizeCommunityCategory,
+  sanitizeReportReason,
+} from './shared/community.ts';
+import {
   DEFAULT_SITE_CONFIG,
   sanitizeSiteConfig,
   SiteConfig,
@@ -117,12 +127,88 @@ const SITE_CONFIG_FILE = path.join(DATA_DIR, 'site-config.json');
 const AGENT_STATE_FILE = path.join(DATA_DIR, 'admin-agent.json');
 const WEEKLY_CONTENT_FILE = path.join(DATA_DIR, 'weekly-content.json');
 const USER_STREAKS_FILE = path.join(DATA_DIR, 'user-streaks.json');
+const COMMUNITY_MEDIA_DIR = path.join(DATA_DIR, 'community-media');
+const COMMUNITY_POSTS_FILE = path.join(DATA_DIR, 'community-posts.json');
+const COMMUNITY_LIKES_FILE = path.join(DATA_DIR, 'community-likes.json');
+const COMMUNITY_COMMENTS_FILE = path.join(DATA_DIR, 'community-comments.json');
+const COMMUNITY_FOLLOWS_FILE = path.join(DATA_DIR, 'community-follows.json');
+const COMMUNITY_REPORTS_FILE = path.join(DATA_DIR, 'community-reports.json');
 const EPHEMERAL_ADMIN_SECRET = crypto.randomBytes(32).toString('hex');
 const EPHEMERAL_USER_SECRET = crypto.randomBytes(32).toString('hex');
 
+interface StoredCommunityPost {
+  id: string;
+  userId: string;
+  title: string;
+  caption: string;
+  category: 'singing' | 'poetry' | 'voiceover' | 'instrument';
+  mediaType: 'audio' | 'video';
+  mimeType: string;
+  fileName: string;
+  byteSize: number;
+  durationSeconds: number;
+  status: 'published' | 'hidden';
+  createdAt: string;
+}
+
+interface StoredCommunityLike {
+  postId: string;
+  userId: string;
+  createdAt: string;
+}
+
+interface StoredCommunityComment {
+  id: string;
+  postId: string;
+  userId: string;
+  text: string;
+  createdAt: string;
+}
+
+interface StoredCommunityFollow {
+  followerId: string;
+  followingId: string;
+  createdAt: string;
+}
+
+interface StoredCommunityReport {
+  id: string;
+  postId: string;
+  reporterUserId: string;
+  reason: 'inappropriate' | 'spam' | 'copyright' | 'harassment' | 'other';
+  details: string;
+  status: 'open' | 'dismissed' | 'actioned';
+  createdAt: string;
+}
+
+async function readJsonArray<T>(filePath: string): Promise<T[]> {
+  try {
+    const raw = await fs.readFile(filePath, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeJsonArray<T>(filePath: string, data: T[]) {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.writeFile(filePath, JSON.stringify(data, null, 2), 'utf8');
+}
+
 async function ensureLocalRadioStore() {
   await fs.mkdir(AUDIO_DIR, { recursive: true });
-  for (const file of [TRACKS_FILE, USERS_FILE, USER_HISTORY_FILE]) {
+  await fs.mkdir(COMMUNITY_MEDIA_DIR, { recursive: true });
+  for (const file of [
+    TRACKS_FILE,
+    USERS_FILE,
+    USER_HISTORY_FILE,
+    COMMUNITY_POSTS_FILE,
+    COMMUNITY_LIKES_FILE,
+    COMMUNITY_COMMENTS_FILE,
+    COMMUNITY_FOLLOWS_FILE,
+    COMMUNITY_REPORTS_FILE,
+  ]) {
     try {
       await fs.access(file);
     } catch {
@@ -2061,6 +2147,684 @@ ${sectionList.join('\n')}
     } catch (err: any) {
       console.error("Chat backend failure:", err);
       res.status(500).json({ error: "مربی صوتی موقتاً در حنجره دچار تنش گردید! مایلید کمی بعد پیام دهید؟" });
+    }
+  });
+
+  // ---------------------------------------------------------
+  // NAVA COMMUNITY API (Local Persistence + Range Streaming + Admin Moderation)
+  // ---------------------------------------------------------
+  const buildLocalAuthorSummary = (userId: string, usersMap: Map<string, StoredUser>) => {
+    const u = usersMap.get(userId);
+    return {
+      id: userId,
+      displayName: u?.displayName || 'هنرمند نوا',
+      avatarId: sanitizeAvatarId(u?.avatarId),
+      specialty: sanitizeSpecialty(u?.specialty),
+      favoriteInstrument: u?.favoriteInstrument || '',
+    };
+  };
+
+  app.get('/api/community/posts', async (req, res) => {
+    try {
+      await ensureLocalRadioStore();
+      const viewerId = await getRequestUserId(req);
+      const tab = String(req.query.tab || 'all');
+      const categoryParam = String(req.query.category || 'all');
+      const authorFilter = String(req.query.userId || '').trim();
+      const limitRaw = parseInt(String(req.query.limit || '40'), 10);
+      const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 80) : 40;
+
+      if (tab === 'following' && !viewerId) {
+        return res.json({ posts: [] });
+      }
+
+      const [posts, users, likes, comments, follows] = await Promise.all([
+        readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE),
+        readLocalUsers(),
+        readJsonArray<StoredCommunityLike>(COMMUNITY_LIKES_FILE),
+        readJsonArray<StoredCommunityComment>(COMMUNITY_COMMENTS_FILE),
+        readJsonArray<StoredCommunityFollow>(COMMUNITY_FOLLOWS_FILE),
+      ]);
+
+      const usersMap = new Map(users.map((u) => [u.id, u]));
+      const followedSet = new Set(
+        viewerId ? follows.filter((f) => f.followerId === viewerId).map((f) => f.followingId) : []
+      );
+      const likesByPost = new Map<string, number>();
+      const likedByMe = new Set<string>();
+      for (const l of likes) {
+        likesByPost.set(l.postId, (likesByPost.get(l.postId) || 0) + 1);
+        if (viewerId && l.userId === viewerId) likedByMe.add(l.postId);
+      }
+      const commentsByPost = new Map<string, number>();
+      for (const c of comments) {
+        commentsByPost.set(c.postId, (commentsByPost.get(c.postId) || 0) + 1);
+      }
+
+      let filtered = posts.filter((p) => p.status === 'published');
+      if (
+        categoryParam === 'singing' ||
+        categoryParam === 'poetry' ||
+        categoryParam === 'voiceover' ||
+        categoryParam === 'instrument'
+      ) {
+        filtered = filtered.filter((p) => p.category === categoryParam);
+      }
+      if (authorFilter) {
+        filtered = filtered.filter((p) => p.userId === authorFilter);
+      }
+      if (tab === 'following' && viewerId) {
+        filtered = filtered.filter((p) => followedSet.has(p.userId));
+      }
+
+      filtered.sort((a, b) => {
+        if (tab === 'popular') {
+          const diff = (likesByPost.get(b.id) || 0) - (likesByPost.get(a.id) || 0);
+          if (diff !== 0) return diff;
+        }
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+
+      res.json({
+        posts: filtered.slice(0, limit).map((p) => ({
+          id: p.id,
+          userId: p.userId,
+          author: buildLocalAuthorSummary(p.userId, usersMap),
+          title: p.title,
+          caption: p.caption,
+          category: p.category,
+          mediaType: p.mediaType,
+          mediaUrl: `/api/community/media/${p.id}`,
+          mimeType: p.mimeType,
+          durationSeconds: p.durationSeconds,
+          byteSize: p.byteSize,
+          likesCount: likesByPost.get(p.id) || 0,
+          commentsCount: commentsByPost.get(p.id) || 0,
+          likedByMe: likedByMe.has(p.id),
+          followedByMe: followedSet.has(p.userId),
+          status: p.status,
+          createdAt: p.createdAt,
+        })),
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در دریافت فید جامعه نوا.' });
+    }
+  });
+
+  app.post('/api/community/posts', async (req, res) => {
+    try {
+      const userId = await getRequestUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: 'برای انتشار اجرا ابتدا وارد حساب کاربری شوید.' });
+      }
+      await ensureLocalRadioStore();
+      const body = req.body || {};
+      const title = typeof body.title === 'string' ? body.title.trim().slice(0, 100) : '';
+      const caption = typeof body.caption === 'string' ? body.caption.trim().slice(0, 600) : '';
+      if (title.length < 2) {
+        return res.status(400).json({ error: 'عنوان اجرا باید حداقل ۲ کاراکتر باشد.' });
+      }
+
+      const mediaType: CommunityMediaType = body.mediaType === 'video' ? 'video' : 'audio';
+      const cleanMime = normalizeCommunityMediaMime(body.mimeType, mediaType);
+      if (!cleanMime) {
+        return res.status(400).json({
+          error:
+            mediaType === 'video'
+              ? 'فرمت ویدئو پشتیبانی نمی‌شود. از MP4 یا WebM یا MOV استفاده کنید.'
+              : 'فرمت صوت پشتیبانی نمی‌شود. از MP3 یا M4A یا WAV یا OGG یا WebM استفاده کنید.',
+        });
+      }
+
+      const rawBase64 =
+        typeof body.base64Media === 'string'
+          ? body.base64Media.replace(/^data:[^;]+;base64,/, '').trim()
+          : '';
+      if (!rawBase64) {
+        return res.status(400).json({ error: 'فایل صوتی یا ویدئویی ارسال نشده است.' });
+      }
+
+      const buffer = Buffer.from(rawBase64, 'base64');
+      const maxBytes = mediaType === 'video' ? COMMUNITY_MAX_VIDEO_BYTES : COMMUNITY_MAX_AUDIO_BYTES;
+      if (buffer.byteLength > maxBytes) {
+        return res.status(413).json({
+          error:
+            mediaType === 'video'
+              ? 'حجم ویدئو نباید بیشتر از ۱۰ مگابایت باشد.'
+              : 'حجم فایل صوتی نباید بیشتر از ۴ مگابایت باشد.',
+        });
+      }
+
+      const id = crypto.randomUUID();
+      const ext = inferMediaExtension(cleanMime, mediaType);
+      const fileName = `${id}.${ext}`;
+      await fs.writeFile(path.join(COMMUNITY_MEDIA_DIR, fileName), buffer);
+
+      const newPost: StoredCommunityPost = {
+        id,
+        userId,
+        title,
+        caption,
+        category: sanitizeCommunityCategory(body.category),
+        mediaType,
+        mimeType: cleanMime,
+        fileName,
+        byteSize: buffer.byteLength,
+        durationSeconds:
+          typeof body.durationSeconds === 'number' && Number.isFinite(body.durationSeconds)
+            ? Math.max(0, Math.min(Math.round(body.durationSeconds), 900))
+            : 0,
+        status: 'published',
+        createdAt: new Date().toISOString(),
+      };
+
+      const [posts, users] = await Promise.all([
+        readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE),
+        readLocalUsers(),
+      ]);
+      posts.unshift(newPost);
+      await writeJsonArray(COMMUNITY_POSTS_FILE, posts);
+      const usersMap = new Map(users.map((u) => [u.id, u]));
+
+      res.status(201).json({
+        post: {
+          id: newPost.id,
+          userId: newPost.userId,
+          author: buildLocalAuthorSummary(newPost.userId, usersMap),
+          title: newPost.title,
+          caption: newPost.caption,
+          category: newPost.category,
+          mediaType: newPost.mediaType,
+          mediaUrl: `/api/community/media/${newPost.id}`,
+          mimeType: newPost.mimeType,
+          durationSeconds: newPost.durationSeconds,
+          byteSize: newPost.byteSize,
+          likesCount: 0,
+          commentsCount: 0,
+          likedByMe: false,
+          followedByMe: false,
+          status: newPost.status,
+          createdAt: newPost.createdAt,
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در انتشار اثر در جامعه نوا.' });
+    }
+  });
+
+  app.get('/api/community/media/:id', async (req, res) => {
+    try {
+      await ensureLocalRadioStore();
+      const postId = req.params.id;
+      const posts = await readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE);
+      const post = posts.find((p) => p.id === postId);
+      if (!post) return res.status(404).json({ error: 'فایل یافت نشد.' });
+
+      if (post.status === 'hidden') {
+        const viewerId = await getRequestUserId(req);
+        const isAdmin = await isRequestAdmin(req);
+        if (!isAdmin && viewerId !== post.userId) {
+          return res.status(403).json({ error: 'این اثر موقتاً مخفی شده است.' });
+        }
+      }
+
+      const filePath = path.join(COMMUNITY_MEDIA_DIR, path.basename(post.fileName));
+      const fileData = await fs.readFile(filePath);
+      const total = fileData.byteLength;
+      const range = parseByteRangeHeader(req.headers.range || null, total);
+      const cacheControl = post.status === 'published' ? 'public, max-age=86400' : 'private, no-store';
+
+      if (range) {
+        const chunk = fileData.subarray(range.start, range.end + 1);
+        res.status(206);
+        res.setHeader('Content-Type', post.mimeType);
+        res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${total}`);
+        res.setHeader('Content-Length', String(chunk.byteLength));
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Cache-Control', cacheControl);
+        return res.send(chunk);
+      }
+
+      res.setHeader('Content-Type', post.mimeType);
+      res.setHeader('Content-Length', String(total));
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Cache-Control', cacheControl);
+      res.send(fileData);
+    } catch {
+      res.status(404).json({ error: 'فایل رسانه یافت نشد.' });
+    }
+  });
+
+  app.post('/api/community/posts/:id/like', async (req, res) => {
+    try {
+      const userId = await getRequestUserId(req);
+      if (!userId) return res.status(401).json({ error: 'برای پسندیدن اثر وارد حساب شوید.' });
+      await ensureLocalRadioStore();
+      const postId = req.params.id;
+      const [posts, likes] = await Promise.all([
+        readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE),
+        readJsonArray<StoredCommunityLike>(COMMUNITY_LIKES_FILE),
+      ]);
+      if (!posts.some((p) => p.id === postId && p.status === 'published')) {
+        return res.status(404).json({ error: 'اثر یافت نشد.' });
+      }
+      const existingIdx = likes.findIndex((l) => l.postId === postId && l.userId === userId);
+      let liked = false;
+      if (existingIdx >= 0) {
+        likes.splice(existingIdx, 1);
+      } else {
+        likes.push({ postId, userId, createdAt: new Date().toISOString() });
+        liked = true;
+      }
+      await writeJsonArray(COMMUNITY_LIKES_FILE, likes);
+      res.json({ liked, likesCount: likes.filter((l) => l.postId === postId).length });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت پسند.' });
+    }
+  });
+
+  app.get('/api/community/posts/:id/comments', async (req, res) => {
+    try {
+      await ensureLocalRadioStore();
+      const postId = req.params.id;
+      const [comments, users] = await Promise.all([
+        readJsonArray<StoredCommunityComment>(COMMUNITY_COMMENTS_FILE),
+        readLocalUsers(),
+      ]);
+      const usersMap = new Map(users.map((u) => [u.id, u]));
+      const filtered = comments
+        .filter((c) => c.postId === postId)
+        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+      res.json({
+        comments: filtered.map((c) => ({
+          id: c.id,
+          postId: c.postId,
+          userId: c.userId,
+          author: buildLocalAuthorSummary(c.userId, usersMap),
+          text: c.text,
+          createdAt: c.createdAt,
+        })),
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در دریافت نظرات.' });
+    }
+  });
+
+  app.post('/api/community/posts/:id/comments', async (req, res) => {
+    try {
+      const userId = await getRequestUserId(req);
+      if (!userId) return res.status(401).json({ error: 'برای ثبت نظر وارد حساب شوید.' });
+      await ensureLocalRadioStore();
+      const postId = req.params.id;
+      const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 400) : '';
+      if (!text) return res.status(400).json({ error: 'متن نظر نمی‌تواند خالی باشد.' });
+
+      const [posts, comments, users] = await Promise.all([
+        readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE),
+        readJsonArray<StoredCommunityComment>(COMMUNITY_COMMENTS_FILE),
+        readLocalUsers(),
+      ]);
+      if (!posts.some((p) => p.id === postId && p.status === 'published')) {
+        return res.status(404).json({ error: 'اثر یافت نشد.' });
+      }
+      const newComment: StoredCommunityComment = {
+        id: crypto.randomUUID(),
+        postId,
+        userId,
+        text,
+        createdAt: new Date().toISOString(),
+      };
+      comments.push(newComment);
+      await writeJsonArray(COMMUNITY_COMMENTS_FILE, comments);
+      const usersMap = new Map(users.map((u) => [u.id, u]));
+
+      res.status(201).json({
+        comment: {
+          ...newComment,
+          author: buildLocalAuthorSummary(userId, usersMap),
+        },
+        commentsCount: comments.filter((c) => c.postId === postId).length,
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت نظر.' });
+    }
+  });
+
+  app.delete('/api/community/comments/:id', async (req, res) => {
+    try {
+      await ensureLocalRadioStore();
+      const userId = await getRequestUserId(req);
+      const isAdmin = await isRequestAdmin(req);
+      if (!userId && !isAdmin) return res.status(401).json({ error: 'اجازه دسترسی ندارید.' });
+      const comments = await readJsonArray<StoredCommunityComment>(COMMUNITY_COMMENTS_FILE);
+      const idx = comments.findIndex((c) => c.id === req.params.id);
+      if (idx === -1) return res.status(404).json({ error: 'نظر یافت نشد.' });
+      if (!isAdmin && comments[idx].userId !== userId) {
+        return res.status(403).json({ error: 'فقط نویسنده نظر یا مدیر مجاز به حذف است.' });
+      }
+      const postId = comments[idx].postId;
+      comments.splice(idx, 1);
+      await writeJsonArray(COMMUNITY_COMMENTS_FILE, comments);
+      res.json({ ok: true, commentsCount: comments.filter((c) => c.postId === postId).length });
+    } catch {
+      res.status(500).json({ error: 'خطا در حذف نظر.' });
+    }
+  });
+
+  app.post('/api/community/users/:id/follow', async (req, res) => {
+    try {
+      const userId = await getRequestUserId(req);
+      if (!userId) return res.status(401).json({ error: 'برای دنبال‌کردن وارد حساب شوید.' });
+      const targetId = req.params.id;
+      if (targetId === userId) {
+        return res.status(400).json({ error: 'امکان دنبال‌کردن حساب خودتان وجود ندارد.' });
+      }
+      await ensureLocalRadioStore();
+      const [users, follows] = await Promise.all([
+        readLocalUsers(),
+        readJsonArray<StoredCommunityFollow>(COMMUNITY_FOLLOWS_FILE),
+      ]);
+      if (!users.some((u) => u.id === targetId)) {
+        return res.status(404).json({ error: 'کاربر یافت نشد.' });
+      }
+      const idx = follows.findIndex((f) => f.followerId === userId && f.followingId === targetId);
+      let following = false;
+      if (idx >= 0) {
+        follows.splice(idx, 1);
+      } else {
+        follows.push({ followerId: userId, followingId: targetId, createdAt: new Date().toISOString() });
+        following = true;
+      }
+      await writeJsonArray(COMMUNITY_FOLLOWS_FILE, follows);
+      res.json({
+        following,
+        followersCount: follows.filter((f) => f.followingId === targetId).length,
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در تغییر وضعیت دنبال‌کردن.' });
+    }
+  });
+
+  app.get('/api/community/users/:id', async (req, res) => {
+    try {
+      await ensureLocalRadioStore();
+      const targetId = req.params.id;
+      const viewerId = await getRequestUserId(req);
+      const [users, posts, likes, comments, follows] = await Promise.all([
+        readLocalUsers(),
+        readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE),
+        readJsonArray<StoredCommunityLike>(COMMUNITY_LIKES_FILE),
+        readJsonArray<StoredCommunityComment>(COMMUNITY_COMMENTS_FILE),
+        readJsonArray<StoredCommunityFollow>(COMMUNITY_FOLLOWS_FILE),
+      ]);
+      const user = users.find((u) => u.id === targetId);
+      if (!user) return res.status(404).json({ error: 'پروفایل هنری یافت نشد.' });
+
+      const userPosts = posts
+        .filter((p) => p.userId === targetId && p.status === 'published')
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+      const authorSummary = {
+        id: user.id,
+        displayName: user.displayName,
+        avatarId: sanitizeAvatarId(user.avatarId),
+        specialty: sanitizeSpecialty(user.specialty),
+        favoriteInstrument: user.favoriteInstrument || '',
+      };
+      const isFollowing = Boolean(
+        viewerId && follows.some((f) => f.followerId === viewerId && f.followingId === targetId)
+      );
+      const likedIds = new Set(viewerId ? likes.filter((l) => l.userId === viewerId).map((l) => l.postId) : []);
+      const totalLikes = likes.filter((l) => userPosts.some((p) => p.id === l.postId)).length;
+
+      res.json({
+        profile: {
+          ...authorSummary,
+          bio: user.bio || '',
+          createdAt: user.createdAt,
+          followersCount: follows.filter((f) => f.followingId === targetId).length,
+          followingCount: follows.filter((f) => f.followerId === targetId).length,
+          postsCount: userPosts.length,
+          totalLikes,
+          isFollowing,
+          posts: userPosts.map((p) => ({
+            id: p.id,
+            userId: p.userId,
+            author: authorSummary,
+            title: p.title,
+            caption: p.caption,
+            category: p.category,
+            mediaType: p.mediaType,
+            mediaUrl: `/api/community/media/${p.id}`,
+            mimeType: p.mimeType,
+            durationSeconds: p.durationSeconds,
+            byteSize: p.byteSize,
+            likesCount: likes.filter((l) => l.postId === p.id).length,
+            commentsCount: comments.filter((c) => c.postId === p.id).length,
+            likedByMe: likedIds.has(p.id),
+            followedByMe: isFollowing,
+            status: p.status,
+            createdAt: p.createdAt,
+          })),
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در دریافت پروفایل هنری.' });
+    }
+  });
+
+  app.post('/api/community/posts/:id/report', async (req, res) => {
+    try {
+      const userId = await getRequestUserId(req);
+      if (!userId) return res.status(401).json({ error: 'برای ثبت گزارش تخلف وارد حساب شوید.' });
+      await ensureLocalRadioStore();
+      const postId = req.params.id;
+      const [posts, reports] = await Promise.all([
+        readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE),
+        readJsonArray<StoredCommunityReport>(COMMUNITY_REPORTS_FILE),
+      ]);
+      if (!posts.some((p) => p.id === postId)) {
+        return res.status(404).json({ error: 'اثر یافت نشد.' });
+      }
+      if (reports.some((r) => r.postId === postId && r.reporterUserId === userId && r.status === 'open')) {
+        return res.json({ ok: true, alreadyReported: true });
+      }
+      reports.unshift({
+        id: crypto.randomUUID(),
+        postId,
+        reporterUserId: userId,
+        reason: sanitizeReportReason(req.body?.reason),
+        details: typeof req.body?.details === 'string' ? req.body.details.trim().slice(0, 400) : '',
+        status: 'open',
+        createdAt: new Date().toISOString(),
+      });
+      await writeJsonArray(COMMUNITY_REPORTS_FILE, reports);
+      res.status(201).json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت گزارش.' });
+    }
+  });
+
+  const deleteLocalCommunityPost = async (postId: string) => {
+    const [posts, likes, comments, reports] = await Promise.all([
+      readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE),
+      readJsonArray<StoredCommunityLike>(COMMUNITY_LIKES_FILE),
+      readJsonArray<StoredCommunityComment>(COMMUNITY_COMMENTS_FILE),
+      readJsonArray<StoredCommunityReport>(COMMUNITY_REPORTS_FILE),
+    ]);
+    const target = posts.find((p) => p.id === postId);
+    if (target) {
+      await fs.unlink(path.join(COMMUNITY_MEDIA_DIR, path.basename(target.fileName))).catch(() => {});
+    }
+    await Promise.all([
+      writeJsonArray(COMMUNITY_POSTS_FILE, posts.filter((p) => p.id !== postId)),
+      writeJsonArray(COMMUNITY_LIKES_FILE, likes.filter((l) => l.postId !== postId)),
+      writeJsonArray(COMMUNITY_COMMENTS_FILE, comments.filter((c) => c.postId !== postId)),
+      writeJsonArray(
+        COMMUNITY_REPORTS_FILE,
+        reports.map((r) => (r.postId === postId ? { ...r, status: 'actioned' as const } : r))
+      ),
+    ]);
+    return Boolean(target);
+  };
+
+  app.delete('/api/community/posts/:id', async (req, res) => {
+    try {
+      await ensureLocalRadioStore();
+      const userId = await getRequestUserId(req);
+      const isAdmin = await isRequestAdmin(req);
+      if (!userId && !isAdmin) return res.status(401).json({ error: 'اجازه دسترسی ندارید.' });
+      const posts = await readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE);
+      const existing = posts.find((p) => p.id === req.params.id);
+      if (!existing) return res.status(404).json({ error: 'اثر یافت نشد.' });
+      if (!isAdmin && existing.userId !== userId) {
+        return res.status(403).json({ error: 'فقط صاحب اثر یا مدیر مجاز به حذف آن است.' });
+      }
+      await deleteLocalCommunityPost(existing.id);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'خطا در حذف اثر.' });
+    }
+  });
+
+  app.get('/api/admin/community/overview', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      await ensureLocalRadioStore();
+      const [posts, users, likes, comments, reports] = await Promise.all([
+        readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE),
+        readLocalUsers(),
+        readJsonArray<StoredCommunityLike>(COMMUNITY_LIKES_FILE),
+        readJsonArray<StoredCommunityComment>(COMMUNITY_COMMENTS_FILE),
+        readJsonArray<StoredCommunityReport>(COMMUNITY_REPORTS_FILE),
+      ]);
+      const usersMap = new Map(users.map((u) => [u.id, u]));
+      const postsMap = new Map(posts.map((p) => [p.id, p]));
+
+      const sortedReports = [...reports].sort((a, b) => {
+        if (a.status === 'open' && b.status !== 'open') return -1;
+        if (a.status !== 'open' && b.status === 'open') return 1;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+
+      res.json({
+        stats: {
+          totalPosts: posts.length,
+          hiddenPosts: posts.filter((p) => p.status === 'hidden').length,
+          openReports: reports.filter((r) => r.status === 'open').length,
+          totalComments: comments.length,
+          totalLikes: likes.length,
+        },
+        reports: sortedReports.map((r) => {
+          const post = postsMap.get(r.postId);
+          return {
+            id: r.id,
+            postId: r.postId,
+            postTitle: post?.title || 'اثر حذف‌شده',
+            postAuthorName: post ? usersMap.get(post.userId)?.displayName || 'هنرمند نوا' : '—',
+            postStatus: post?.status || 'hidden',
+            postMediaType: post?.mediaType || 'audio',
+            postMediaUrl: `/api/community/media/${r.postId}`,
+            reporterUserId: r.reporterUserId,
+            reporterName: usersMap.get(r.reporterUserId)?.displayName || 'کاربر نوا',
+            reason: r.reason,
+            details: r.details,
+            status: r.status,
+            createdAt: r.createdAt,
+          };
+        }),
+        posts: [...posts]
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          .map((p) => ({
+            id: p.id,
+            userId: p.userId,
+            author: buildLocalAuthorSummary(p.userId, usersMap),
+            title: p.title,
+            caption: p.caption,
+            category: p.category,
+            mediaType: p.mediaType,
+            mediaUrl: `/api/community/media/${p.id}`,
+            mimeType: p.mimeType,
+            durationSeconds: p.durationSeconds,
+            byteSize: p.byteSize,
+            likesCount: likes.filter((l) => l.postId === p.id).length,
+            commentsCount: comments.filter((c) => c.postId === p.id).length,
+            likedByMe: false,
+            followedByMe: false,
+            status: p.status,
+            createdAt: p.createdAt,
+          })),
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در بارگذاری مدیریت انجمن.' });
+    }
+  });
+
+  app.post('/api/admin/community/reports/:id/resolve', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      await ensureLocalRadioStore();
+      const action = req.body?.action === 'delete' ? 'delete' : req.body?.action === 'hide' ? 'hide' : 'dismiss';
+      const reports = await readJsonArray<StoredCommunityReport>(COMMUNITY_REPORTS_FILE);
+      const report = reports.find((r) => r.id === req.params.id);
+      if (!report) return res.status(404).json({ error: 'گزارش یافت نشد.' });
+
+      if (action === 'dismiss') {
+        report.status = 'dismissed';
+        await writeJsonArray(COMMUNITY_REPORTS_FILE, reports);
+      } else if (action === 'hide') {
+        const posts = await readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE);
+        for (const p of posts) {
+          if (p.id === report.postId) p.status = 'hidden';
+        }
+        for (const r of reports) {
+          if (r.postId === report.postId) r.status = 'actioned';
+        }
+        await Promise.all([
+          writeJsonArray(COMMUNITY_POSTS_FILE, posts),
+          writeJsonArray(COMMUNITY_REPORTS_FILE, reports),
+        ]);
+      } else if (action === 'delete') {
+        await deleteLocalCommunityPost(report.postId);
+      }
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'خطا در رسیدگی به گزارش.' });
+    }
+  });
+
+  app.post('/api/admin/community/posts/:id/status', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      await ensureLocalRadioStore();
+      const nextStatus = req.body?.status === 'hidden' ? 'hidden' : 'published';
+      const posts = await readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE);
+      const post = posts.find((p) => p.id === req.params.id);
+      if (!post) return res.status(404).json({ error: 'اثر یافت نشد.' });
+      post.status = nextStatus;
+      await writeJsonArray(COMMUNITY_POSTS_FILE, posts);
+      res.json({ ok: true, status: nextStatus });
+    } catch {
+      res.status(500).json({ error: 'خطا در تغییر وضعیت اثر.' });
+    }
+  });
+
+  app.delete('/api/admin/community/posts/:id', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      await ensureLocalRadioStore();
+      await deleteLocalCommunityPost(req.params.id);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'خطا در حذف اثر.' });
     }
   });
 

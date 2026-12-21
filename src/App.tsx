@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
-import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download, SlidersHorizontal, User, ShieldCheck, Megaphone, Share2, Sparkles, Palette } from 'lucide-react';
+import { Mic, BookOpen, MessageSquare, Flame, Coffee, Trophy, Wind, Radio, AlertCircle, Music2, Download, SlidersHorizontal, User, Users, ShieldCheck, Megaphone, Share2, Sparkles, Palette } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import VoiceRecorder from './components/VoiceRecorder';
 import PracticeTexts, {
@@ -35,6 +35,7 @@ const ProgressReport = lazy(() => import('./components/ProgressReport'));
 const LogoKitModal = lazy(() => import('./components/LogoKitModal'));
 const ShareSiteModal = lazy(() => import('./components/ShareSiteModal'));
 const FunAndPoetryHub = lazy(() => import('./components/FunAndPoetryHub'));
+const CommunityHub = lazy(() => import('./components/CommunityHub'));
 
 function TabLoadingFallback() {
   return (
@@ -106,7 +107,7 @@ function toPracticeText(item: DynamicPracticeItem): PracticeText {
   };
 }
 
-type StudioTab = 'practice' | 'instrument' | 'karaoke' | 'coach' | 'challenge' | 'breath' | 'radio' | 'fun' | 'profile' | 'admin';
+type StudioTab = 'practice' | 'instrument' | 'karaoke' | 'coach' | 'challenge' | 'breath' | 'radio' | 'community' | 'fun' | 'profile' | 'admin';
 
 const STATS_STORAGE_KEY = 'nava_user_stats';
 const HISTORY_STORAGE_KEY = 'nava_analysis_history';
@@ -151,6 +152,7 @@ export default function App() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('admin') === '1' || window.location.hash === '#admin') return 'admin';
+      if (params.get('community') === '1' || window.location.hash === '#community') return 'community';
       if (params.get('fun')) return 'fun';
       if (params.get('station')) return 'radio';
     }
@@ -635,6 +637,15 @@ export default function App() {
             >
               رادیو +۹۰
             </button>
+            <button
+              type="button"
+              onClick={() => navigateToStudio('community')}
+              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'community' ? 'text-white' : ''
+              }`}
+            >
+              جامعه نوا
+            </button>
           </nav>
 
           {/* Zone 3: User Account, In-App PWA Install & Primary Free CTA */}
@@ -795,6 +806,7 @@ export default function App() {
                 { id: 'coach', label: 'مربی هوشمند', icon: <MessageSquare className="w-4 h-4" /> },
                 { id: 'breath', label: 'تنفس و تیونر آواز', icon: <Wind className="w-4 h-4 text-emerald-300" /> },
                 { id: 'radio', label: 'رادیو نوا (+۹۰)', icon: <Radio className="w-4 h-4 text-rose-300" /> },
+                { id: 'community', label: 'جامعه نوا', icon: <Users className="w-4 h-4 text-[#E9BE82]" /> },
                 { id: 'challenge', label: 'چالش هفتگی', icon: <Trophy className="w-4 h-4 text-[#E9BE82]" /> },
               ] as const
             ).map((tab) => {
@@ -1106,6 +1118,22 @@ export default function App() {
                     navigateToStudio('practice');
                   }}
                   onShareBonus={() => recordStreakActivity('share_site')}
+                />
+              </Suspense>
+            </motion.div>
+          ) : activeTab === 'community' ? (
+            <motion.div
+              key="community-tab"
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.25 }}
+            >
+              <Suspense fallback={<TabLoadingFallback />}>
+                <CommunityHub
+                  currentUser={currentUser}
+                  authToken={authToken}
+                  onRequireAuth={() => setIsAuthModalOpen(true)}
                 />
               </Suspense>
             </motion.div>

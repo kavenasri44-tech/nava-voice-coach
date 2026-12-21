@@ -46,7 +46,9 @@ import {
   WaveformVideoFormat,
 } from '../utils/waveformVideoGenerator';
 
-type AdminSection = 'overview' | 'agent' | 'radio' | 'users' | 'settings';
+import AdminCommunityPanel from './AdminCommunityPanel';
+
+type AdminSection = 'overview' | 'agent' | 'radio' | 'community' | 'users' | 'settings';
 
 interface AdminStats {
   totalUsers: number;
@@ -747,9 +749,11 @@ export default function AdminDashboard({
         ? 'ایجنت هوشمند ادمین'
         : section === 'radio'
           ? 'صف رادیو و ویدیو'
-          : section === 'users'
-            ? 'کاربران ثبت‌نام‌شده'
-            : 'تبلیغات و تنظیمات سایت';
+          : section === 'community'
+            ? 'مدیریت انجمن و گزارش‌ها'
+            : section === 'users'
+              ? 'کاربران ثبت‌نام‌شده'
+              : 'تبلیغات و تنظیمات سایت';
 
   if (!adminToken) {
     return (
@@ -841,6 +845,7 @@ export default function AdminDashboard({
     { id: 'overview', label: 'نمای کلی', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'agent', label: 'ایجنت هوشمند', icon: <Sparkles className="w-4 h-4" />, count: agentState.weeklyDraft ? 1 : undefined },
     { id: 'radio', label: 'رادیو و ویدیو', icon: <Radio className="w-4 h-4" />, count: stats.pendingTracks },
+    { id: 'community', label: 'انجمن و گزارش‌ها', icon: <ShieldAlert className="w-4 h-4" /> },
     { id: 'users', label: 'کاربران', icon: <Users className="w-4 h-4" />, count: stats.totalUsers },
     { id: 'settings', label: 'تبلیغات و تنظیمات', icon: <Megaphone className="w-4 h-4" /> },
   ];
@@ -1963,6 +1968,8 @@ export default function AdminDashboard({
               </div>
             </form>
           )}
+
+          {section === 'community' && <AdminCommunityPanel adminToken={adminToken} />}
         </div>
       </div>
     </section>
