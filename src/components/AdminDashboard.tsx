@@ -48,8 +48,9 @@ import {
 
 import AdminCommunityPanel from './AdminCommunityPanel';
 import RadioStudioAdmin from './RadioStudioAdmin';
+import NavaAiManagerPanel from './NavaAiManagerPanel';
 
-type AdminSection = 'overview' | 'agent' | 'radio' | 'radio-studio' | 'community' | 'users' | 'settings';
+type AdminSection = 'overview' | 'ai-manager' | 'agent' | 'radio' | 'radio-studio' | 'community' | 'users' | 'settings';
 
 interface AdminStats {
   totalUsers: number;
@@ -746,17 +747,19 @@ export default function AdminDashboard({
   const sectionTitle =
     section === 'overview'
       ? 'نمای کلی و آمار'
-      : section === 'agent'
-        ? 'ایجنت هوشمند ادمین'
-        : section === 'radio'
-          ? 'صف رادیو و ویدیو'
-          : section === 'radio-studio'
-            ? 'استودیو رادیو هوشمند'
-            : section === 'community'
-              ? 'مدیریت انجمن و گزارش‌ها'
-              : section === 'users'
-                ? 'کاربران ثبت‌نام‌شده'
-                : 'تبلیغات و تنظیمات سایت';
+      : section === 'ai-manager'
+        ? 'مدیر هوشمند نوا'
+        : section === 'agent'
+          ? 'ایجنت هوشمند ادمین'
+          : section === 'radio'
+            ? 'صف رادیو و ویدیو'
+            : section === 'radio-studio'
+              ? 'استودیو رادیو هوشمند'
+              : section === 'community'
+                ? 'مدیریت انجمن و گزارش‌ها'
+                : section === 'users'
+                  ? 'کاربران ثبت‌نام‌شده'
+                  : 'تبلیغات و تنظیمات سایت';
 
   if (!adminToken) {
     return (
@@ -846,6 +849,7 @@ export default function AdminDashboard({
 
   const navItems: Array<{ id: AdminSection; label: string; icon: React.ReactNode; count?: number }> = [
     { id: 'overview', label: 'نمای کلی', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { id: 'ai-manager', label: 'مدیر هوشمند نوا', icon: <Sparkles className="w-4 h-4" /> },
     { id: 'agent', label: 'ایجنت هوشمند', icon: <Sparkles className="w-4 h-4" />, count: agentState.weeklyDraft ? 1 : undefined },
     { id: 'radio', label: 'رادیو و ویدیو', icon: <Radio className="w-4 h-4" />, count: stats.pendingTracks },
     { id: 'radio-studio', label: 'استودیو رادیو هوشمند', icon: <Sparkles className="w-4 h-4" /> },
@@ -1972,6 +1976,8 @@ export default function AdminDashboard({
               </div>
             </form>
           )}
+
+          {section === 'ai-manager' && <NavaAiManagerPanel adminToken={adminToken} />}
 
           {section === 'radio-studio' && <RadioStudioAdmin adminToken={adminToken} />}
 

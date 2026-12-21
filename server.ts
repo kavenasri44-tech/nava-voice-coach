@@ -89,6 +89,29 @@ import {
   YoutubePrivacyStatus,
   YoutubePublicationRecord,
 } from './shared/radio2.ts';
+import { VERIFIED_POEM_BANK } from './shared/adminAgent.ts';
+import {
+  AI_AGENTS,
+  AiAccessLevel,
+  AiActivityLogEntry,
+  AiAgentId,
+  AiApprovalRequest,
+  AiCalendarChannel,
+  AiCalendarEntry,
+  AiCalendarStatus,
+  AiChatMessage,
+  AiManagerTask,
+  AiTaskStatus,
+  buildIdempotencyKey,
+  buildLiveSeoAudit,
+  checkPersianSpellingBasics,
+  checkPoemDuplicate,
+  getAgentSpec,
+  IntegrationStatus,
+  ManagedPoemRecord,
+  planTasksFromCommandFallback,
+  PoemLicenseStatus,
+} from './shared/aiManager.ts';
 
 dotenv.config();
 
@@ -159,7 +182,152 @@ const COMMUNITY_FOLLOWS_FILE = path.join(DATA_DIR, 'community-follows.json');
 const COMMUNITY_REPORTS_FILE = path.join(DATA_DIR, 'community-reports.json');
 const RADIO2_MEDIA_DIR = path.join(DATA_DIR, 'radio2-media');
 const RADIO2_STORE_FILE = path.join(DATA_DIR, 'radio2-store.json');
+const AI_MANAGER_STORE_FILE = path.join(DATA_DIR, 'ai-manager-store.json');
 const EPHEMERAL_ADMIN_SECRET = crypto.randomBytes(32).toString('hex');
+
+interface LocalAiManagerStore {
+  tasks: AiManagerTask[];
+  approvals: AiApprovalRequest[];
+  logs: AiActivityLogEntry[];
+  calendar: AiCalendarEntry[];
+  chat: AiChatMessage[];
+  poems: ManagedPoemRecord[];
+}
+
+function emptyAiManagerStore(): LocalAiManagerStore {
+  return {
+    tasks: [],
+    approvals: [],
+    logs: [],
+    calendar: [],
+    chat: [],
+    poems: [],
+  };
+}
+
+async function readAiManagerStore(): Promise<LocalAiManagerStore> {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  try {
+    const raw = await fs.readFile(AI_MANAGER_STORE_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<LocalAiManagerStore>;
+    return {
+      tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
+      approvals: Array.isArray(parsed.approvals) ? parsed.approvals : [],
+      logs: Array.isArray(parsed.logs) ? parsed.logs : [],
+      calendar: Array.isArray(parsed.calendar) ? parsed.calendar : [],
+      chat: Array.isArray(parsed.chat) ? parsed.chat : [],
+      poems: Array.isArray(parsed.poems) ? parsed.poems : [],
+    };
+  } catch {
+    const empty = emptyAiManagerStore();
+    await fs.writeFile(AI_MANAGER_STORE_FILE, JSON.stringify(empty, null, 2), 'utf-8');
+    return empty;
+  }
+}
+
+async function writeAiManagerStore(store: LocalAiManagerStore): Promise<void> {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.writeFile(AI_MANAGER_STORE_FILE, JSON.stringify(store, null, 2), 'utf-8');
+}
+
+function pushAiLog(
+  store: LocalAiManagerStore,
+  entry: Omit<AiActivityLogEntry, 'id' | 'createdAt'>
+): void {
+  store.logs.unshift({
+    ...entry,
+    id: `log_${crypto.randomUUID().slice(0, 10)}`,
+    createdAt: new Date().toISOString(),
+  });
+  if (store.logs.length > 300) {
+    store.logs = store.logs.slice(0, 300);
+  }
+}
+
+function buildLocalIntegrations(): IntegrationStatus[] {
+  const geminiOk = Boolean(process.env.GEMINI_API_KEY);
+  const telegramOk = Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHANNEL_ID);
+  const youtubeOk = Boolean(
+    process.env.YOUTUBE_CLIENT_ID &&
+      process.env.YOUTUBE_CLIENT_SECRET &&
+      process.env.YOUTUBE_REFRESH_TOKEN
+  );
+  const instagramOk = Boolean(process.env.INSTAGRAM_ACCESS_TOKEN && process.env.INSTAGRAM_ACCOUNT_ID);
+  const gscOk = Boolean(process.env.GSC_SITE_URL && process.env.GSC_ACCESS_TOKEN);
+  const ttsOk = Boolean(process.env.TTS_API_URL && process.env.TTS_API_KEY);
+  return [
+    {
+      id: 'gemini',
+      name: 'سرویس هوش مصنوعی مرکزی',
+      category: 'مغز پردازشی ایجنت‌ها',
+      configured: geminiOk,
+      statusLabel: geminiOk ? 'متصل و فعال' : 'تنظیم‌نشده',
+      requiredEnvVars: ['GEMINI_API_KEY'],
+      capabilities: ['گفت‌وگو و برنامه‌ریزی', 'تولید متن و سناریو', 'تحلیل سئو و محتوا'],
+      fallbackMode: 'برنامه‌ریزی پایه‌ای وظایف بدون تولید متن هوشمند',
+    },
+    {
+      id: 'telegram',
+      name: 'ربات کانال تلگرام نوا',
+      category: 'شبکه اجتماعی',
+      configured: telegramOk,
+      statusLabel: telegramOk ? 'متصل (ارسال پس از تایید مدیر)' : 'غیرفعال — حالت کپی و ارسال دستی',
+      requiredEnvVars: ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHANNEL_ID'],
+      capabilities: ['ارسال پیام به کانال رسمی', 'معرفی پادکست و چالش‌ها'],
+      fallbackMode: 'آماده‌سازی متن کامل جهت کپی و انتشار دستی',
+    },
+    {
+      id: 'youtube',
+      name: 'کانال یوتوب نوا',
+      category: 'ویدیو و پادکست',
+      configured: youtubeOk,
+      statusLabel: youtubeOk ? 'کلید ثبت شده (نیازمند تبدیل ویدیو سرور)' : 'غیرفعال — بسته دانلودی آماده',
+      requiredEnvVars: ['YOUTUBE_CLIENT_ID', 'YOUTUBE_CLIENT_SECRET', 'YOUTUBE_REFRESH_TOKEN'],
+      capabilities: ['عنوان، توضیحات و تگ استاندارد', 'زیرنویس فارسی', 'آماده‌سازی ویدیوی موج صوتی'],
+      fallbackMode: 'دانلود مستقیم ویدیوی ۱۶:۹ و ۹:۱۶ همراه زیرنویس و توضیحات',
+    },
+    {
+      id: 'instagram',
+      name: 'اینستاگرام نوا',
+      category: 'شبکه اجتماعی',
+      configured: instagramOk,
+      statusLabel: instagramOk ? 'متصل' : 'غیرفعال — تولید کپشن و سناریو',
+      requiredEnvVars: ['INSTAGRAM_ACCESS_TOKEN', 'INSTAGRAM_ACCOUNT_ID'],
+      capabilities: ['تقویم هفتگی', 'کپشن، هشتگ و متن کاروسل', 'سناریوی ریلز و استوری'],
+      fallbackMode: 'خروجی آماده برای طراحی و انتشار دستی',
+    },
+    {
+      id: 'gsc',
+      name: 'سرچ کنسول گوگل',
+      category: 'سئو و جست‌وجو',
+      configured: gscOk,
+      statusLabel: gscOk ? 'متصل' : 'غیرفعال — بررسی فنی داخلی',
+      requiredEnvVars: ['GSC_SITE_URL', 'GSC_ACCESS_TOKEN'],
+      capabilities: ['گزارش کلیک و رتبه کلمات کلیدی', 'پایش وضعیت ایندکس'],
+      fallbackMode: 'ممیزی فنی واقعی کد، متاتگ، نقشه سایت و داده‌های ساختاریافته',
+    },
+    {
+      id: 'tts',
+      name: 'تبدیل متن به گفتار',
+      category: 'تولید صوت',
+      configured: ttsOk,
+      statusLabel: ttsOk ? 'متصل' : 'غیرفعال — بارگذاری دستی فایل صوتی',
+      requiredEnvVars: ['TTS_API_URL', 'TTS_API_KEY'],
+      capabilities: ['تولید صدای گوینده هوشمند'],
+      fallbackMode: 'بارگذاری فایل صوتی ضبط‌شده در استودیو رادیو هوشمند',
+    },
+    {
+      id: 'media',
+      name: 'پردازش صوت و ویدیو',
+      category: 'رسانه',
+      configured: true,
+      statusLabel: 'فعال در مرورگر مدیر',
+      requiredEnvVars: [],
+      capabilities: ['تولید ویدیوی موج صوتی ۱۶:۹ و ۹:۱۶', 'پخش جریانی و کارت اشتراک‌گذاری'],
+      fallbackMode: 'پردازش امن درون مرورگر بدون نیاز به سرور ویدیو',
+    },
+  ];
+}
 const EPHEMERAL_USER_SECRET = crypto.randomBytes(32).toString('hex');
 
 interface LocalRadio2Approval {
@@ -3965,6 +4133,633 @@ ${sectionList.join('\n')}
       res.status(201).json({ job, suggestion: sug });
     } catch {
       res.status(500).json({ error: 'خطا در تبدیل پیشنهاد.' });
+    }
+  });
+
+  // =========================================================================
+  // NAVA AI MANAGER — Central Orchestrator & 8 Specialist Sub-Agents
+  // =========================================================================
+
+  app.get('/api/admin/ai-manager/dashboard', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const [mgr, radio2, users, tracks, communityPosts] = await Promise.all([
+        readAiManagerStore(),
+        readRadio2Store(),
+        readJsonArray<StoredUser>(USERS_FILE).catch(() => []),
+        readJsonArray<StoredRadioTrack>(TRACKS_FILE).catch(() => []),
+        readJsonArray<StoredCommunityPost>(COMMUNITY_POSTS_FILE).catch(() => []),
+      ]);
+      const approvedTracks = tracks.filter((t) => t.status === 'approved').length;
+      const publishedEpisodes = radio2.episodes.filter((e) => e.status === 'published');
+      const totalRadio2Plays = publishedEpisodes.reduce((a, e) => a + (e.playsCount || 0), 0);
+      const gscOk = Boolean(process.env.GSC_SITE_URL && process.env.GSC_ACCESS_TOKEN);
+      const origin = process.env.APP_URL || `${req.protocol}://${req.get('host') || 'studionava.ir'}`;
+      const seoAudit = buildLiveSeoAudit({
+        origin,
+        approvedTracksCount: approvedTracks,
+        publishedEpisodesCount: publishedEpisodes.length,
+        gscConnected: gscOk,
+      });
+
+      const tasksByStatus: Record<AiTaskStatus, number> = {
+        queued: 0,
+        running: 0,
+        awaiting_approval: 0,
+        approved: 0,
+        completed: 0,
+        failed: 0,
+        cancelled: 0,
+      };
+      const tasksByAgent: Record<AiAgentId, number> = {
+        content: 0,
+        radio: 0,
+        youtube: 0,
+        instagram: 0,
+        telegram: 0,
+        seo: 0,
+        lyrics: 0,
+        community: 0,
+      };
+      for (const t of mgr.tasks) {
+        tasksByStatus[t.status] = (tasksByStatus[t.status] || 0) + 1;
+        tasksByAgent[t.agentId] = (tasksByAgent[t.agentId] || 0) + 1;
+      }
+
+      res.json({
+        tasks: mgr.tasks,
+        approvals: mgr.approvals,
+        logs: mgr.logs,
+        calendar: mgr.calendar,
+        chat: mgr.chat,
+        poems: mgr.poems,
+        integrations: buildLocalIntegrations(),
+        seoAudit,
+        geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+        analytics: {
+          totalUsers: users.length,
+          totalRadioTracks: approvedTracks,
+          totalCommunityPosts: communityPosts.filter((p) => p.status === 'published').length,
+          totalRadio2Episodes: publishedEpisodes.length,
+          totalRadio2Plays,
+          verifiedBankPoems: VERIFIED_POEM_BANK.length,
+          proposedPoems: mgr.poems.filter((p) => p.status === 'proposed').length,
+          approvedPoems: mgr.poems.filter((p) => p.status === 'approved').length,
+          tasksByStatus,
+          tasksByAgent,
+          pendingApprovals: mgr.approvals.filter((a) => a.status === 'pending').length,
+          calendarCount: mgr.calendar.length,
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در بارگذاری مدیر هوشمند نوا.' });
+    }
+  });
+
+  app.get('/api/admin/ai-manager/seo-audit', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const [radio2, tracks] = await Promise.all([
+        readRadio2Store(),
+        readJsonArray<StoredRadioTrack>(TRACKS_FILE).catch(() => []),
+      ]);
+      const origin = process.env.APP_URL || `${req.protocol}://${req.get('host') || 'studionava.ir'}`;
+      const seoAudit = buildLiveSeoAudit({
+        origin,
+        approvedTracksCount: tracks.filter((t) => t.status === 'approved').length,
+        publishedEpisodesCount: radio2.episodes.filter((e) => e.status === 'published').length,
+        gscConnected: Boolean(process.env.GSC_SITE_URL && process.env.GSC_ACCESS_TOKEN),
+      });
+      res.json({ seoAudit });
+    } catch {
+      res.status(500).json({ error: 'خطا در اجرای بررسی سئو.' });
+    }
+  });
+
+  app.post('/api/admin/ai-manager/chat', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    const message = String(req.body?.message || '').trim().slice(0, 1500);
+    if (!message) return res.status(400).json({ error: 'متن دستور نمی‌تواند خالی باشد.' });
+
+    try {
+      const mgr = await readAiManagerStore();
+      const now = new Date().toISOString();
+      const userMsg: AiChatMessage = {
+        id: `msg_${crypto.randomUUID().slice(0, 10)}`,
+        role: 'user',
+        text: message,
+        createdTaskIds: [],
+        createdAt: now,
+      };
+      mgr.chat.push(userMsg);
+
+      let replyText = '';
+      let plannedDrafts = planTasksFromCommandFallback(message);
+
+      if (process.env.GEMINI_API_KEY) {
+        try {
+          const agentsList = AI_AGENTS.map((a) => `${a.id}: ${a.name} (${a.roleTitle})`).join('\n');
+          const prompt = `تو «مدیر هوشمند نوا» هستی — مدیر مرکزی محتوا، رسانه، سئو و شبکه‌های اجتماعی وب‌سایت موسیقی و شعر «نوا».\nدستور مدیر سایت:\n${message}\n\nفهرست زیرایجنت‌های تخصصی:\n${agentsList}\n\nقوانین:\n- هرگز وانمود نکن عملیاتی مثل انتشار واقعی در اینستاگرام یا یوتوب انجام شده است.\n- حداکثر ۴ وظیفه دقیق، عملی و غیرتکراری ایجاد کن.\n- سطح دسترسی ۱ فقط برای تحقیق/تحلیل/پیش‌نویس؛ سطح ۲ برای هر محتوای قابل انتشار؛ سطح ۳ برای عملیات حساس و غیرقابل بازگشت.\n- خروجی فقط JSON باشد:\n{"reply":"پاسخ کوتاه و حرفه‌ای فارسی","tasks":[{"agentId":"content|radio|youtube|instagram|telegram|seo|lyrics|community","title":"...","instruction":"...","accessLevel":1}]}`;
+          const aiRes = await generateContentWithFallback({
+            contents: prompt,
+            config: { responseMimeType: 'application/json', temperature: 0.4 },
+          });
+          const parsed = safeParseJsonObject(aiRes?.text || '');
+          if (parsed && typeof parsed.reply === 'string') {
+            replyText = parsed.reply.slice(0, 1200);
+          }
+          if (parsed && Array.isArray(parsed.tasks) && parsed.tasks.length > 0) {
+            const validIds = new Set<AiAgentId>(AI_AGENTS.map((a) => a.id));
+            const aiDrafts = parsed.tasks
+              .filter((t: any) => validIds.has(t?.agentId))
+              .slice(0, 4)
+              .map((t: any) => ({
+                agentId: t.agentId as AiAgentId,
+                title: String(t.title || 'وظیفه تخصصی').slice(0, 120),
+                instruction: String(t.instruction || message).slice(0, 800),
+                accessLevel: (t.accessLevel === 3 ? 3 : t.accessLevel === 2 ? 2 : 1) as AiAccessLevel,
+              }));
+            if (aiDrafts.length > 0) plannedDrafts = aiDrafts;
+          }
+        } catch {
+          // Graceful fallback to deterministic Persian planner
+        }
+      }
+
+      const createdTaskIds: string[] = [];
+      for (const draft of plannedDrafts) {
+        const key = buildIdempotencyKey(draft.agentId, draft.title, draft.instruction);
+        const dup = mgr.tasks.find(
+          (t) => t.idempotencyKey === key && (t.status === 'queued' || t.status === 'running' || t.status === 'awaiting_approval')
+        );
+        if (dup) continue;
+        const task: AiManagerTask = {
+          id: `task_${crypto.randomUUID().slice(0, 10)}`,
+          agentId: draft.agentId,
+          title: draft.title,
+          instruction: draft.instruction,
+          sourceCommand: message,
+          idempotencyKey: key,
+          accessLevel: draft.accessLevel,
+          status: 'queued',
+          attempts: 0,
+          maxAttempts: 3,
+          outputText: '',
+          outputSummary: '',
+          errorMessage: null,
+          scheduledFor: null,
+          approvalId: null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        mgr.tasks.unshift(task);
+        createdTaskIds.push(task.id);
+      }
+
+      if (!replyText) {
+        replyText =
+          createdTaskIds.length > 0
+            ? `دستور شما بررسی شد و ${createdTaskIds.length} وظیفه تخصصی در صف اجرا قرار گرفت. می‌توانید از بخش مدیریت وظایف آن‌ها را اجرا، بازبینی یا لغو کنید.`
+            : 'این دستور هم‌اکنون در صف وظایف فعال شما وجود دارد و برای جلوگیری از اجرای تکراری دوباره ثبت نشد.';
+      }
+
+      const managerMsg: AiChatMessage = {
+        id: `msg_${crypto.randomUUID().slice(0, 10)}`,
+        role: 'manager',
+        text: replyText,
+        createdTaskIds,
+        createdAt: new Date().toISOString(),
+      };
+      mgr.chat.push(managerMsg);
+      if (mgr.chat.length > 100) mgr.chat = mgr.chat.slice(-100);
+
+      pushAiLog(mgr, {
+        actor: 'admin',
+        agentId: 'system',
+        action: 'ثبت دستور در مرکز فرماندهی',
+        level: 1,
+        status: 'info',
+        details: `${message.slice(0, 120)} (${createdTaskIds.length} وظیفه ایجاد شد)`,
+      });
+      await writeAiManagerStore(mgr);
+      res.status(201).json({ userMessage: userMsg, managerMessage: managerMsg, createdTaskIds });
+    } catch {
+      res.status(500).json({ error: 'خطا در پردازش دستور مدیر.' });
+    }
+  });
+
+  app.post('/api/admin/ai-manager/tasks', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    const validIds = new Set<AiAgentId>(AI_AGENTS.map((a) => a.id));
+    const agentId = String(req.body?.agentId || 'content') as AiAgentId;
+    if (!validIds.has(agentId)) return res.status(400).json({ error: 'ایجنت انتخاب‌شده نامعتبر است.' });
+    const title = String(req.body?.title || '').trim().slice(0, 120);
+    const instruction = String(req.body?.instruction || '').trim().slice(0, 1000);
+    if (!title || !instruction) return res.status(400).json({ error: 'عنوان و شرح وظیفه الزامی است.' });
+    const spec = getAgentSpec(agentId);
+    const accessLevel: AiAccessLevel =
+      req.body?.accessLevel === 3 ? 3 : req.body?.accessLevel === 2 ? 2 : req.body?.accessLevel === 1 ? 1 : spec.defaultAccessLevel;
+    try {
+      const mgr = await readAiManagerStore();
+      const key = buildIdempotencyKey(agentId, title, instruction);
+      const existing = mgr.tasks.find(
+        (t) => t.idempotencyKey === key && (t.status === 'queued' || t.status === 'running')
+      );
+      if (existing) {
+        return res.status(409).json({ error: 'وظیفه مشابهی هم‌اکنون در صف قرار دارد.', task: existing });
+      }
+      const now = new Date().toISOString();
+      const task: AiManagerTask = {
+        id: `task_${crypto.randomUUID().slice(0, 10)}`,
+        agentId,
+        title,
+        instruction,
+        sourceCommand: instruction,
+        idempotencyKey: key,
+        accessLevel,
+        status: 'queued',
+        attempts: 0,
+        maxAttempts: 3,
+        outputText: '',
+        outputSummary: '',
+        errorMessage: null,
+        scheduledFor: req.body?.scheduledFor ? String(req.body.scheduledFor).slice(0, 40) : null,
+        approvalId: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      mgr.tasks.unshift(task);
+      pushAiLog(mgr, {
+        actor: 'admin',
+        agentId,
+        action: 'ایجاد وظیفه دستی',
+        level: accessLevel,
+        status: 'info',
+        details: title,
+      });
+      await writeAiManagerStore(mgr);
+      res.status(201).json({ task });
+    } catch {
+      res.status(500).json({ error: 'خطا در ایجاد وظیفه.' });
+    }
+  });
+
+  app.post('/api/admin/ai-manager/tasks/:id/run', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({ error: 'کلید هوش مصنوعی در سرور تنظیم نشده است.' });
+    }
+    try {
+      const mgr = await readAiManagerStore();
+      const task = mgr.tasks.find((t) => t.id === req.params.id);
+      if (!task) return res.status(404).json({ error: 'وظیفه یافت نشد.' });
+      if (task.status === 'cancelled') {
+        return res.status(400).json({ error: 'این وظیفه لغو شده است و قابل اجرا نیست.' });
+      }
+      if (task.attempts >= task.maxAttempts) {
+        return res.status(400).json({ error: 'سقف تلاش مجدد برای این وظیفه تکمیل شده است.' });
+      }
+      task.status = 'running';
+      task.attempts += 1;
+      task.errorMessage = null;
+      task.updatedAt = new Date().toISOString();
+      await writeAiManagerStore(mgr);
+
+      const spec = getAgentSpec(task.agentId);
+      const prompt = `تو «${spec.name}» در سامانه «نوا» هستی (${spec.roleTitle}).\nشرح وظیفه:\n${task.title}\n\nدستور:\n${task.instruction}\n\nقوانین مهم:\n- خروجی کامل، حرفه‌ای، کاربردی و به زبان فارسی روان و دقیق بنویس.\n- هیچ‌گاه آمار ساختگی تولید نکن و هیچ‌گاه ادعا نکن پست یا ویدیویی به‌صورت واقعی در یوتوب یا اینستاگرام منتشر شده است.\n- در مورد اشعار فقط آثار عمومی‌الملک و مجاز را پیشنهاد بده و شاعر و منبع را دقیق ذکر کن.\n- خروجی فقط JSON باشد:\n{"summary":"خلاصه کوتاه ۱ تا ۲ خطی","outputText":"متن کامل، ساختاریافته و آماده استفاده"}`;
+
+      const aiRes = await generateContentWithFallback({
+        contents: prompt,
+        config: { responseMimeType: 'application/json', temperature: 0.55 },
+      });
+      const rawText = aiRes?.text || '';
+      const parsed = safeParseJsonObject(rawText);
+      const outputText = String(parsed?.outputText || rawText).slice(0, 12000);
+      const outputSummary = String(parsed?.summary || outputText.slice(0, 180)).slice(0, 260);
+      const now = new Date().toISOString();
+
+      task.outputText = outputText;
+      task.outputSummary = outputSummary;
+      task.updatedAt = now;
+
+      if (task.accessLevel >= 2) {
+        const approval: AiApprovalRequest = {
+          id: `aprv_${crypto.randomUUID().slice(0, 10)}`,
+          taskId: task.id,
+          agentId: task.agentId,
+          title: task.title,
+          summary: outputSummary,
+          payloadPreview: outputText.slice(0, 2500),
+          accessLevel: task.accessLevel,
+          status: 'pending',
+          decisionNote: '',
+          createdAt: now,
+          decidedAt: null,
+        };
+        mgr.approvals.unshift(approval);
+        task.approvalId = approval.id;
+        task.status = 'awaiting_approval';
+      } else {
+        task.status = 'completed';
+      }
+
+      pushAiLog(mgr, {
+        actor: 'agent',
+        agentId: task.agentId,
+        action: task.status === 'awaiting_approval' ? 'ارسال خروجی به مرکز تاییدها' : 'تکمیل وظیفه خودکار',
+        level: task.accessLevel,
+        status: 'success',
+        details: `${task.title} — ${outputSummary.slice(0, 100)}`,
+      });
+      await writeAiManagerStore(mgr);
+      res.json({ task });
+    } catch (err: any) {
+      const mgr = await readAiManagerStore();
+      const task = mgr.tasks.find((t) => t.id === req.params.id);
+      if (task) {
+        task.status = 'failed';
+        task.errorMessage = err?.message ? String(err.message).slice(0, 240) : 'خطا در اجرای وظیفه.';
+        task.updatedAt = new Date().toISOString();
+        pushAiLog(mgr, {
+          actor: 'agent',
+          agentId: task.agentId,
+          action: 'خطا در اجرای وظیفه',
+          level: task.accessLevel,
+          status: 'error',
+          details: `${task.title}: ${task.errorMessage}`,
+        });
+        await writeAiManagerStore(mgr);
+      }
+      res.status(502).json({ error: 'اجرای وظیفه با خطا مواجه شد.' });
+    }
+  });
+
+  app.post('/api/admin/ai-manager/tasks/:id/cancel', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const mgr = await readAiManagerStore();
+      const task = mgr.tasks.find((t) => t.id === req.params.id);
+      if (!task) return res.status(404).json({ error: 'وظیفه یافت نشد.' });
+      task.status = 'cancelled';
+      task.updatedAt = new Date().toISOString();
+      pushAiLog(mgr, {
+        actor: 'admin',
+        agentId: task.agentId,
+        action: 'لغو وظیفه',
+        level: task.accessLevel,
+        status: 'warning',
+        details: task.title,
+      });
+      await writeAiManagerStore(mgr);
+      res.json({ task });
+    } catch {
+      res.status(500).json({ error: 'خطا در لغو وظیفه.' });
+    }
+  });
+
+  app.post('/api/admin/ai-manager/approvals/:id/decide', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    const decision = req.body?.decision === 'reject' ? 'rejected' : 'approved';
+    const note = String(req.body?.note || '').trim().slice(0, 400);
+    const confirmSpecial = Boolean(req.body?.confirmSpecial);
+    try {
+      const mgr = await readAiManagerStore();
+      const approval = mgr.approvals.find((a) => a.id === req.params.id);
+      if (!approval) return res.status(404).json({ error: 'درخواست تایید یافت نشد.' });
+      if (approval.status !== 'pending') {
+        return res.status(400).json({ error: 'برای این درخواست قبلاً تصمیم‌گیری شده است.' });
+      }
+      if (decision === 'approved' && approval.accessLevel === 3 && !confirmSpecial) {
+        return res.status(400).json({ error: 'برای تایید عملیات سطح ۳، تیک مجوز ویژه مدیر الزامی است.' });
+      }
+      const now = new Date().toISOString();
+      approval.status = decision;
+      approval.decisionNote = note;
+      approval.decidedAt = now;
+
+      let dispatchNotice = '';
+      if (approval.taskId) {
+        const task = mgr.tasks.find((t) => t.id === approval.taskId);
+        if (task) {
+          task.status = decision === 'approved' ? 'approved' : 'cancelled';
+          task.updatedAt = now;
+
+          // Honest Telegram auto-dispatch only when explicitly approved & bot configured
+          if (decision === 'approved' && task.agentId === 'telegram') {
+            const botToken = process.env.TELEGRAM_BOT_TOKEN;
+            const channelId = process.env.TELEGRAM_CHANNEL_ID;
+            if (botToken && channelId) {
+              try {
+                const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    chat_id: channelId,
+                    text: task.outputText.slice(0, 3900),
+                  }),
+                });
+                if (tgRes.ok) {
+                  task.status = 'completed';
+                  dispatchNotice = 'پیام پس از تایید با موفقیت در کانال تلگرام نوا منتشر شد.';
+                } else {
+                  dispatchNotice = 'تایید ثبت شد اما ارسال خودکار تلگرام ناموفق بود؛ می‌توانید متن را دستی ارسال کنید.';
+                }
+              } catch {
+                dispatchNotice = 'تایید ثبت شد اما ارتباط با تلگرام برقرار نشد.';
+              }
+            } else {
+              dispatchNotice = 'تایید ثبت شد. به دلیل تنظیم‌نبودن کلید ربات تلگرام، متن آماده کپی و انتشار دستی است.';
+            }
+          }
+        }
+      }
+
+      pushAiLog(mgr, {
+        actor: 'admin',
+        agentId: approval.agentId,
+        action: decision === 'approved' ? 'تایید درخواست سطح بالا' : 'رد درخواست',
+        level: approval.accessLevel,
+        status: decision === 'approved' ? 'success' : 'warning',
+        details: `${approval.title}${note ? ` — ${note}` : ''}${dispatchNotice ? ` | ${dispatchNotice}` : ''}`,
+      });
+      await writeAiManagerStore(mgr);
+      res.json({ approval, dispatchNotice });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت تصمیم مدیر.' });
+    }
+  });
+
+  app.post('/api/admin/ai-manager/calendar', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    const title = String(req.body?.title || '').trim().slice(0, 140);
+    const scheduledDate = String(req.body?.scheduledDate || '').trim().slice(0, 30);
+    const validChannels = new Set<AiCalendarChannel>(['site', 'radio', 'youtube', 'instagram', 'telegram']);
+    const channel = validChannels.has(req.body?.channel) ? (req.body.channel as AiCalendarChannel) : 'site';
+    if (!title || !scheduledDate) return res.status(400).json({ error: 'عنوان و تاریخ انتشار الزامی است.' });
+    try {
+      const mgr = await readAiManagerStore();
+      const entry: AiCalendarEntry = {
+        id: `cal_${crypto.randomUUID().slice(0, 10)}`,
+        title,
+        channel,
+        scheduledDate,
+        status: 'planned',
+        taskId: req.body?.taskId ? String(req.body.taskId) : null,
+        summary: String(req.body?.summary || '').trim().slice(0, 400),
+        createdAt: new Date().toISOString(),
+      };
+      mgr.calendar.push(entry);
+      mgr.calendar.sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
+      pushAiLog(mgr, {
+        actor: 'admin',
+        agentId: 'system',
+        action: 'افزودن به تقویم انتشار',
+        level: 1,
+        status: 'info',
+        details: `${title} (${scheduledDate})`,
+      });
+      await writeAiManagerStore(mgr);
+      res.status(201).json({ entry });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت رویداد تقویم.' });
+    }
+  });
+
+  app.patch('/api/admin/ai-manager/calendar/:id', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    const validStatuses = new Set<AiCalendarStatus>(['planned', 'draft', 'awaiting_approval', 'published', 'cancelled']);
+    try {
+      const mgr = await readAiManagerStore();
+      const entry = mgr.calendar.find((c) => c.id === req.params.id);
+      if (!entry) return res.status(404).json({ error: 'آیتم تقویم یافت نشد.' });
+      if (typeof req.body?.status === 'string' && validStatuses.has(req.body.status as AiCalendarStatus)) {
+        entry.status = req.body.status as AiCalendarStatus;
+      }
+      await writeAiManagerStore(mgr);
+      res.json({ entry });
+    } catch {
+      res.status(500).json({ error: 'خطا در به‌روزرسانی تقویم.' });
+    }
+  });
+
+  app.delete('/api/admin/ai-manager/calendar/:id', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const mgr = await readAiManagerStore();
+      mgr.calendar = mgr.calendar.filter((c) => c.id !== req.params.id);
+      await writeAiManagerStore(mgr);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'خطا در حذف آیتم تقویم.' });
+    }
+  });
+
+  app.post('/api/admin/ai-manager/poems', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    const title = String(req.body?.title || '').trim().slice(0, 140);
+    const poet = String(req.body?.poet || '').trim().slice(0, 100);
+    const text = String(req.body?.text || '').trim().slice(0, 4000);
+    const source = String(req.body?.source || '').trim().slice(0, 200);
+    const validLicenses = new Set<PoemLicenseStatus>([
+      'public_domain',
+      'licensed',
+      'user_consented',
+      'pending_review',
+      'copyrighted',
+    ]);
+    const licenseStatus = validLicenses.has(req.body?.licenseStatus)
+      ? (req.body.licenseStatus as PoemLicenseStatus)
+      : 'pending_review';
+    if (!title || !poet || !text) {
+      return res.status(400).json({ error: 'عنوان، نام شاعر و متن شعر الزامی است.' });
+    }
+    try {
+      const mgr = await readAiManagerStore();
+      const duplicateWarning = checkPoemDuplicate(title, text, mgr.poems);
+      const spellingNotes = checkPersianSpellingBasics(text);
+      const now = new Date().toISOString();
+      const poem: ManagedPoemRecord = {
+        id: `poem_${crypto.randomUUID().slice(0, 10)}`,
+        title,
+        poet,
+        era: String(req.body?.era || '').trim().slice(0, 80),
+        style: String(req.body?.style || '').trim().slice(0, 80),
+        topic: String(req.body?.topic || '').trim().slice(0, 100),
+        text,
+        source,
+        licenseStatus,
+        duplicateWarning,
+        spellingNotes,
+        status: 'proposed',
+        createdAt: now,
+        updatedAt: now,
+      };
+      mgr.poems.unshift(poem);
+      pushAiLog(mgr, {
+        actor: 'admin',
+        agentId: 'lyrics',
+        action: 'پیشنهاد شعر جدید به مخزن',
+        level: 2,
+        status: duplicateWarning || licenseStatus === 'copyrighted' ? 'warning' : 'info',
+        details: `${title} — ${poet}`,
+      });
+      await writeAiManagerStore(mgr);
+      res.status(201).json({ poem });
+    } catch {
+      res.status(500).json({ error: 'خطا در ثبت شعر.' });
+    }
+  });
+
+  app.post('/api/admin/ai-manager/poems/:id/decide', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    const decision = req.body?.decision === 'reject' ? 'rejected' : 'approved';
+    try {
+      const mgr = await readAiManagerStore();
+      const poem = mgr.poems.find((p) => p.id === req.params.id);
+      if (!poem) return res.status(404).json({ error: 'شعر یافت نشد.' });
+      if (decision === 'approved' && poem.licenseStatus === 'copyrighted') {
+        return res.status(400).json({
+          error: 'اشعار دارای حق نشر بدون مجوز معتبر قابل تایید و انتشار عمومی نیستند.',
+        });
+      }
+      poem.status = decision;
+      poem.updatedAt = new Date().toISOString();
+      pushAiLog(mgr, {
+        actor: 'admin',
+        agentId: 'lyrics',
+        action: decision === 'approved' ? 'تایید شعر برای بانک نوا' : 'رد شعر پیشنهادی',
+        level: 2,
+        status: decision === 'approved' ? 'success' : 'warning',
+        details: `${poem.title} — ${poem.poet}`,
+      });
+      await writeAiManagerStore(mgr);
+      res.json({ poem });
+    } catch {
+      res.status(500).json({ error: 'خطا در تصمیم‌گیری درباره شعر.' });
     }
   });
 

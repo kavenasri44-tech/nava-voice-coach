@@ -36,7 +36,24 @@ import {
   sanitizeWeeklyBundle,
   sanitizeWeeklyReport,
   WeeklyContentBundle,
+  VERIFIED_POEM_BANK,
 } from "./shared/adminAgent.ts";
+import {
+  AI_AGENTS,
+  AiAccessLevel,
+  AiAgentId,
+  AiCalendarChannel,
+  AiCalendarStatus,
+  AiTaskStatus,
+  buildIdempotencyKey,
+  buildLiveSeoAudit,
+  checkPersianSpellingBasics,
+  checkPoemDuplicate,
+  getAgentSpec,
+  IntegrationStatus,
+  planTasksFromCommandFallback,
+  PoemLicenseStatus,
+} from "./shared/aiManager.ts";
 import { sanitizeAvatarId } from "./shared/avatars.ts";
 import {
   buildSrtSubtitlesFromScript,
@@ -114,6 +131,12 @@ interface Env {
   YOUTUBE_CLIENT_ID?: string;
   YOUTUBE_CLIENT_SECRET?: string;
   YOUTUBE_REFRESH_TOKEN?: string;
+  INSTAGRAM_ACCESS_TOKEN?: string;
+  INSTAGRAM_ACCOUNT_ID?: string;
+  GSC_SITE_URL?: string;
+  GSC_ACCESS_TOKEN?: string;
+  TTS_API_URL?: string;
+  TTS_API_KEY?: string;
   ASSETS: {
     fetch: (request: Request) => Promise<Response>;
   };
@@ -749,6 +772,112 @@ async function ensureRadioSchema(db: D1Database) {
       )
       .run();
   }
+
+  // Nava AI Manager — additive D1 migrations
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS ai_manager_tasks (
+        id TEXT PRIMARY KEY,
+        agent_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        instruction TEXT NOT NULL,
+        source_command TEXT NOT NULL DEFAULT '',
+        idempotency_key TEXT NOT NULL,
+        access_level INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'queued',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        max_attempts INTEGER NOT NULL DEFAULT 3,
+        output_text TEXT NOT NULL DEFAULT '',
+        output_summary TEXT NOT NULL DEFAULT '',
+        error_message TEXT,
+        scheduled_for TEXT,
+        approval_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS ai_manager_approvals (
+        id TEXT PRIMARY KEY,
+        task_id TEXT,
+        agent_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        payload_preview TEXT NOT NULL DEFAULT '',
+        access_level INTEGER NOT NULL DEFAULT 2,
+        status TEXT NOT NULL DEFAULT 'pending',
+        decision_note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        decided_at TEXT
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS ai_manager_logs (
+        id TEXT PRIMARY KEY,
+        actor TEXT NOT NULL,
+        agent_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        level INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'info',
+        details TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS ai_manager_calendar (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        channel TEXT NOT NULL DEFAULT 'site',
+        scheduled_date TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'planned',
+        task_id TEXT,
+        summary TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS ai_manager_chat (
+        id TEXT PRIMARY KEY,
+        role TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_task_ids_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS ai_manager_poems (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        poet TEXT NOT NULL,
+        era TEXT NOT NULL DEFAULT '',
+        style TEXT NOT NULL DEFAULT '',
+        topic TEXT NOT NULL DEFAULT '',
+        text TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT '',
+        license_status TEXT NOT NULL DEFAULT 'pending_review',
+        duplicate_warning TEXT,
+        spelling_notes_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'proposed',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
 }
 
 async function readWorkerUserStreak(db: D1Database | undefined, userId: string): Promise<UserStreakState> {
@@ -5898,6 +6027,501 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         console.error("Worker admin suggestion convert failed:", err);
         return Response.json({ error: "خطا در تبدیل پیشنهاد به برنامه." }, { status: 500 });
       }
+    }
+
+    // =======================================================================
+    // NAVA AI MANAGER — Central Orchestrator & 8 Specialist Sub-Agents
+    // =======================================================================
+    const buildWorkerIntegrations = (): IntegrationStatus[] => {
+      const geminiOk = Boolean(env.GEMINI_API_KEY);
+      const telegramOk = Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID);
+      const youtubeOk = Boolean(env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REFRESH_TOKEN);
+      const instagramOk = Boolean(env.INSTAGRAM_ACCESS_TOKEN && env.INSTAGRAM_ACCOUNT_ID);
+      const gscOk = Boolean(env.GSC_SITE_URL && env.GSC_ACCESS_TOKEN);
+      const ttsOk = Boolean(env.TTS_API_URL && env.TTS_API_KEY);
+      return [
+        { id: "gemini", name: "سرویس هوش مصنوعی مرکزی", category: "مغز پردازشی ایجنت‌ها", configured: geminiOk, statusLabel: geminiOk ? "متصل و فعال" : "تنظیم‌نشده", requiredEnvVars: ["GEMINI_API_KEY"], capabilities: ["گفت‌وگو و برنامه‌ریزی", "تولید متن و سناریو", "تحلیل سئو و محتوا"], fallbackMode: "برنامه‌ریزی پایه‌ای وظایف بدون تولید متن هوشمند" },
+        { id: "telegram", name: "ربات کانال تلگرام نوا", category: "شبکه اجتماعی", configured: telegramOk, statusLabel: telegramOk ? "متصل (ارسال پس از تایید مدیر)" : "غیرفعال — حالت کپی و ارسال دستی", requiredEnvVars: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID"], capabilities: ["ارسال پیام به کانال رسمی", "معرفی پادکست و چالش‌ها"], fallbackMode: "آماده‌سازی متن کامل جهت کپی و انتشار دستی" },
+        { id: "youtube", name: "کانال یوتوب نوا", category: "ویدیو و پادکست", configured: youtubeOk, statusLabel: youtubeOk ? "کلید ثبت شده (نیازمند تبدیل ویدیو سرور)" : "غیرفعال — بسته دانلودی آماده", requiredEnvVars: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"], capabilities: ["عنوان، توضیحات و تگ استاندارد", "زیرنویس فارسی", "آماده‌سازی ویدیوی موج صوتی"], fallbackMode: "دانلود مستقیم ویدیوی ۱۶:۹ و ۹:۱۶ همراه زیرنویس و توضیحات" },
+        { id: "instagram", name: "اینستاگرام نوا", category: "شبکه اجتماعی", configured: instagramOk, statusLabel: instagramOk ? "متصل" : "غیرفعال — تولید کپشن و سناریو", requiredEnvVars: ["INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_ACCOUNT_ID"], capabilities: ["تقویم هفتگی", "کپشن، هشتگ و متن کاروسل", "سناریوی ریلز و استوری"], fallbackMode: "خروجی آماده برای طراحی و انتشار دستی" },
+        { id: "gsc", name: "سرچ کنسول گوگل", category: "سئو و جست‌وجو", configured: gscOk, statusLabel: gscOk ? "متصل" : "غیرفعال — بررسی فنی داخلی", requiredEnvVars: ["GSC_SITE_URL", "GSC_ACCESS_TOKEN"], capabilities: ["گزارش کلیک و رتبه کلمات کلیدی", "پایش وضعیت ایندکس"], fallbackMode: "ممیزی فنی واقعی کد، متاتگ، نقشه سایت و داده‌های ساختاریافته" },
+        { id: "tts", name: "تبدیل متن به گفتار", category: "تولید صوت", configured: ttsOk, statusLabel: ttsOk ? "متصل" : "غیرفعال — بارگذاری دستی فایل صوتی", requiredEnvVars: ["TTS_API_URL", "TTS_API_KEY"], capabilities: ["تولید صدای گوینده هوشمند"], fallbackMode: "بارگذاری فایل صوتی ضبط‌شده در استودیو رادیو هوشمند" },
+        { id: "media", name: "پردازش صوت و ویدیو", category: "رسانه", configured: true, statusLabel: "فعال در مرورگر مدیر", requiredEnvVars: [], capabilities: ["تولید ویدیوی موج صوتی ۱۶:۹ و ۹:۱۶", "پخش جریانی و کارت اشتراک‌گذاری"], fallbackMode: "پردازش امن درون مرورگر بدون نیاز به سرور ویدیو" },
+      ];
+    };
+
+    const writeWorkerAiLog = async (
+      db: D1Database,
+      actor: string,
+      agentId: string,
+      action: string,
+      level: number,
+      status: string,
+      details: string
+    ) => {
+      await db.prepare(
+        `INSERT INTO ai_manager_logs (id, actor, agent_id, action, level, status, details, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(`log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, actor, agentId, action, level, status, details.slice(0, 600), new Date().toISOString()).run();
+    };
+
+    if (url.pathname === "/api/admin/ai-manager/dashboard" && request.method === "GET") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const [tasksRes, aprvRes, logsRes, calRes, chatRes, poemsRes, usersCount, tracksCount, postsCount, epsCount, playsSum] = await Promise.all([
+          env.RADIO_DB.prepare(`SELECT * FROM ai_manager_tasks ORDER BY updated_at DESC LIMIT 120`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT * FROM ai_manager_approvals ORDER BY created_at DESC LIMIT 100`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT * FROM ai_manager_logs ORDER BY created_at DESC LIMIT 150`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT * FROM ai_manager_calendar ORDER BY scheduled_date ASC LIMIT 120`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT * FROM ai_manager_chat ORDER BY created_at ASC LIMIT 80`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT * FROM ai_manager_poems ORDER BY created_at DESC LIMIT 100`).all<Record<string, unknown>>(),
+          env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM users`).first<{ cnt: number }>(),
+          env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM radio_tracks WHERE status = 'approved'`).first<{ cnt: number }>(),
+          env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM community_posts WHERE status = 'published'`).first<{ cnt: number }>(),
+          env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM radio_episodes WHERE status = 'published'`).first<{ cnt: number }>(),
+          env.RADIO_DB.prepare(`SELECT COALESCE(SUM(plays_count), 0) AS total FROM radio_episodes WHERE status = 'published'`).first<{ total: number }>(),
+        ]);
+
+        const tasks = (tasksRes.results || []).map((r) => ({
+          id: String(r.id),
+          agentId: String(r.agent_id) as AiAgentId,
+          title: String(r.title),
+          instruction: String(r.instruction),
+          sourceCommand: String(r.source_command || ""),
+          idempotencyKey: String(r.idempotency_key || ""),
+          accessLevel: (Number(r.access_level) === 3 ? 3 : Number(r.access_level) === 2 ? 2 : 1) as AiAccessLevel,
+          status: String(r.status) as AiTaskStatus,
+          attempts: Number(r.attempts || 0),
+          maxAttempts: Number(r.max_attempts || 3),
+          outputText: String(r.output_text || ""),
+          outputSummary: String(r.output_summary || ""),
+          errorMessage: r.error_message ? String(r.error_message) : null,
+          scheduledFor: r.scheduled_for ? String(r.scheduled_for) : null,
+          approvalId: r.approval_id ? String(r.approval_id) : null,
+          createdAt: String(r.created_at),
+          updatedAt: String(r.updated_at),
+        }));
+
+        const approvals = (aprvRes.results || []).map((r) => ({
+          id: String(r.id),
+          taskId: r.task_id ? String(r.task_id) : null,
+          agentId: String(r.agent_id) as AiAgentId,
+          title: String(r.title),
+          summary: String(r.summary || ""),
+          payloadPreview: String(r.payload_preview || ""),
+          accessLevel: (Number(r.access_level) === 3 ? 3 : 2) as AiAccessLevel,
+          status: String(r.status),
+          decisionNote: String(r.decision_note || ""),
+          createdAt: String(r.created_at),
+          decidedAt: r.decided_at ? String(r.decided_at) : null,
+        }));
+
+        const logs = (logsRes.results || []).map((r) => ({
+          id: String(r.id),
+          actor: String(r.actor),
+          agentId: String(r.agent_id),
+          action: String(r.action),
+          level: Number(r.level || 1),
+          status: String(r.status || "info"),
+          details: String(r.details || ""),
+          createdAt: String(r.created_at),
+        }));
+
+        const calendar = (calRes.results || []).map((r) => ({
+          id: String(r.id),
+          title: String(r.title),
+          channel: String(r.channel) as AiCalendarChannel,
+          scheduledDate: String(r.scheduled_date),
+          status: String(r.status) as AiCalendarStatus,
+          taskId: r.task_id ? String(r.task_id) : null,
+          summary: String(r.summary || ""),
+          createdAt: String(r.created_at),
+        }));
+
+        const chat = (chatRes.results || []).map((r) => {
+          let ids: string[] = [];
+          try { ids = JSON.parse(String(r.created_task_ids_json || "[]")); } catch { ids = []; }
+          return { id: String(r.id), role: String(r.role), text: String(r.text), createdTaskIds: ids, createdAt: String(r.created_at) };
+        });
+
+        const poems = (poemsRes.results || []).map((r) => {
+          let spellingNotes: string[] = [];
+          try { spellingNotes = JSON.parse(String(r.spelling_notes_json || "[]")); } catch { spellingNotes = []; }
+          return {
+            id: String(r.id),
+            title: String(r.title),
+            poet: String(r.poet),
+            era: String(r.era || ""),
+            style: String(r.style || ""),
+            topic: String(r.topic || ""),
+            text: String(r.text),
+            source: String(r.source || ""),
+            licenseStatus: String(r.license_status) as PoemLicenseStatus,
+            duplicateWarning: r.duplicate_warning ? String(r.duplicate_warning) : null,
+            spellingNotes,
+            status: String(r.status),
+            createdAt: String(r.created_at),
+            updatedAt: String(r.updated_at),
+          };
+        });
+
+        const tasksByStatus: Record<AiTaskStatus, number> = { queued: 0, running: 0, awaiting_approval: 0, approved: 0, completed: 0, failed: 0, cancelled: 0 };
+        const tasksByAgent: Record<AiAgentId, number> = { content: 0, radio: 0, youtube: 0, instagram: 0, telegram: 0, seo: 0, lyrics: 0, community: 0 };
+        for (const t of tasks) {
+          tasksByStatus[t.status] = (tasksByStatus[t.status] || 0) + 1;
+          tasksByAgent[t.agentId] = (tasksByAgent[t.agentId] || 0) + 1;
+        }
+
+        const seoAudit = buildLiveSeoAudit({
+          origin: url.origin,
+          approvedTracksCount: Number(tracksCount?.cnt || 0),
+          publishedEpisodesCount: Number(epsCount?.cnt || 0),
+          gscConnected: Boolean(env.GSC_SITE_URL && env.GSC_ACCESS_TOKEN),
+        });
+
+        return Response.json({
+          tasks,
+          approvals,
+          logs,
+          calendar,
+          chat,
+          poems,
+          integrations: buildWorkerIntegrations(),
+          seoAudit,
+          geminiConfigured: Boolean(env.GEMINI_API_KEY),
+          analytics: {
+            totalUsers: Number(usersCount?.cnt || 0),
+            totalRadioTracks: Number(tracksCount?.cnt || 0),
+            totalCommunityPosts: Number(postsCount?.cnt || 0),
+            totalRadio2Episodes: Number(epsCount?.cnt || 0),
+            totalRadio2Plays: Number(playsSum?.total || 0),
+            verifiedBankPoems: VERIFIED_POEM_BANK.length,
+            proposedPoems: poems.filter((p) => p.status === "proposed").length,
+            approvedPoems: poems.filter((p) => p.status === "approved").length,
+            tasksByStatus,
+            tasksByAgent,
+            pendingApprovals: approvals.filter((a) => a.status === "pending").length,
+            calendarCount: calendar.length,
+          },
+        });
+      } catch (err) {
+        console.error("Worker ai-manager dashboard failed:", err);
+        return Response.json({ error: "خطا در بارگذاری مدیر هوشمند نوا." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/admin/ai-manager/seo-audit" && request.method === "GET") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const [tracksCount, epsCount] = await Promise.all([
+        env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM radio_tracks WHERE status = 'approved'`).first<{ cnt: number }>(),
+        env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM radio_episodes WHERE status = 'published'`).first<{ cnt: number }>(),
+      ]);
+      const seoAudit = buildLiveSeoAudit({
+        origin: url.origin,
+        approvedTracksCount: Number(tracksCount?.cnt || 0),
+        publishedEpisodesCount: Number(epsCount?.cnt || 0),
+        gscConnected: Boolean(env.GSC_SITE_URL && env.GSC_ACCESS_TOKEN),
+      });
+      return Response.json({ seoAudit });
+    }
+
+    if (url.pathname === "/api/admin/ai-manager/chat" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      const body = (await request.json().catch(() => ({}))) as { message?: string };
+      const message = String(body.message || "").trim().slice(0, 1500);
+      if (!message) return Response.json({ error: "متن دستور نمی‌تواند خالی باشد." }, { status: 400 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const now = new Date().toISOString();
+        const userMsgId = `msg-${Date.now()}-u`;
+        await env.RADIO_DB.prepare(`INSERT INTO ai_manager_chat (id, role, text, created_task_ids_json, created_at) VALUES (?, 'user', ?, '[]', ?)`)
+          .bind(userMsgId, message, now).run();
+
+        let replyText = "";
+        let plannedDrafts = planTasksFromCommandFallback(message);
+
+        if (env.GEMINI_API_KEY) {
+          const agentsList = AI_AGENTS.map((a) => `${a.id}: ${a.name} (${a.roleTitle})`).join("\n");
+          const aiRes = await callGeminiRest(
+            env.GEMINI_API_KEY,
+            {
+              contents: [{ parts: [{ text: `تو «مدیر هوشمند نوا» هستی.\nدستور مدیر:\n${message}\nایجنت‌ها:\n${agentsList}\nخروجی فقط JSON باشد:\n{"reply":"پاسخ کوتاه فارسی","tasks":[{"agentId":"content|radio|youtube|instagram|telegram|seo|lyrics|community","title":"...","instruction":"...","accessLevel":1}]}` }] }],
+              generationConfig: { temperature: 0.4 },
+            },
+            18000
+          );
+          if (aiRes.ok) {
+            try {
+              const cleaned = aiRes.text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/, "").trim();
+              const s = cleaned.indexOf("{");
+              const e = cleaned.lastIndexOf("}");
+              const parsed = JSON.parse(s >= 0 && e > s ? cleaned.slice(s, e + 1) : cleaned);
+              if (typeof parsed.reply === "string") replyText = parsed.reply.slice(0, 1200);
+              const validIds = new Set<AiAgentId>(AI_AGENTS.map((a) => a.id));
+              if (Array.isArray(parsed.tasks)) {
+                const next = parsed.tasks.filter((t: any) => validIds.has(t?.agentId)).slice(0, 4).map((t: any) => ({
+                  agentId: t.agentId as AiAgentId,
+                  title: String(t.title || "وظیفه تخصصی").slice(0, 120),
+                  instruction: String(t.instruction || message).slice(0, 800),
+                  accessLevel: (t.accessLevel === 3 ? 3 : t.accessLevel === 2 ? 2 : 1) as AiAccessLevel,
+                }));
+                if (next.length > 0) plannedDrafts = next;
+              }
+            } catch {
+              // keep fallback plan
+            }
+          }
+        }
+
+        const createdTaskIds: string[] = [];
+        for (const draft of plannedDrafts) {
+          const key = buildIdempotencyKey(draft.agentId, draft.title, draft.instruction);
+          const dup = await env.RADIO_DB.prepare(
+            `SELECT id FROM ai_manager_tasks WHERE idempotency_key = ? AND status IN ('queued','running','awaiting_approval') LIMIT 1`
+          ).bind(key).first<{ id: string }>();
+          if (dup) continue;
+          const taskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          await env.RADIO_DB.prepare(
+            `INSERT INTO ai_manager_tasks (id, agent_id, title, instruction, source_command, idempotency_key, access_level, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`
+          ).bind(taskId, draft.agentId, draft.title, draft.instruction, message, key, draft.accessLevel, now, now).run();
+          createdTaskIds.push(taskId);
+        }
+
+        if (!replyText) {
+          replyText = createdTaskIds.length > 0
+            ? `دستور شما بررسی شد و ${createdTaskIds.length} وظیفه تخصصی در صف اجرا قرار گرفت.`
+            : "این دستور هم‌اکنون در صف فعال قرار دارد و دوباره ثبت نشد.";
+        }
+        const mgrMsgId = `msg-${Date.now()}-m`;
+        const mNow = new Date().toISOString();
+        await env.RADIO_DB.prepare(`INSERT INTO ai_manager_chat (id, role, text, created_task_ids_json, created_at) VALUES (?, 'manager', ?, ?, ?)`)
+          .bind(mgrMsgId, replyText, JSON.stringify(createdTaskIds), mNow).run();
+        await writeWorkerAiLog(env.RADIO_DB, "admin", "system", "ثبت دستور در مرکز فرماندهی", 1, "info", `${message.slice(0, 120)} (${createdTaskIds.length} وظیفه)`);
+        return Response.json({ createdTaskIds, reply: replyText }, { status: 201 });
+      } catch (err) {
+        console.error("Worker ai-manager chat failed:", err);
+        return Response.json({ error: "خطا در پردازش دستور." }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/api/admin/ai-manager/tasks" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const validIds = new Set<AiAgentId>(AI_AGENTS.map((a) => a.id));
+      const agentId = String(body.agentId || "content") as AiAgentId;
+      const title = String(body.title || "").trim().slice(0, 120);
+      const instruction = String(body.instruction || "").trim().slice(0, 1000);
+      if (!validIds.has(agentId) || !title || !instruction) return Response.json({ error: "اطلاعات وظیفه کامل نیست." }, { status: 400 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const spec = getAgentSpec(agentId);
+      const accessLevel = body.accessLevel === 3 ? 3 : body.accessLevel === 2 ? 2 : body.accessLevel === 1 ? 1 : spec.defaultAccessLevel;
+      const key = buildIdempotencyKey(agentId, title, instruction);
+      const dup = await env.RADIO_DB.prepare(`SELECT id FROM ai_manager_tasks WHERE idempotency_key = ? AND status IN ('queued','running') LIMIT 1`).bind(key).first();
+      if (dup) return Response.json({ error: "وظیفه مشابهی هم‌اکنون در صف قرار دارد." }, { status: 409 });
+      const now = new Date().toISOString();
+      const id = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      await env.RADIO_DB.prepare(
+        `INSERT INTO ai_manager_tasks (id, agent_id, title, instruction, source_command, idempotency_key, access_level, status, scheduled_for, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)`
+      ).bind(id, agentId, title, instruction, instruction, key, accessLevel, body.scheduledFor ? String(body.scheduledFor).slice(0, 40) : null, now, now).run();
+      await writeWorkerAiLog(env.RADIO_DB, "admin", agentId, "ایجاد وظیفه دستی", accessLevel, "info", title);
+      return Response.json({ ok: true, id }, { status: 201 });
+    }
+
+    const aiTaskRunMatch = url.pathname.match(/^\/api\/admin\/ai-manager\/tasks\/([^/]+)\/run$/);
+    if (aiTaskRunMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      if (!env.GEMINI_API_KEY) return Response.json({ error: "کلید هوش مصنوعی در سرور تنظیم نشده است." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const taskId = decodeURIComponent(aiTaskRunMatch[1]);
+      const row = await env.RADIO_DB.prepare(`SELECT * FROM ai_manager_tasks WHERE id = ?`).bind(taskId).first<Record<string, unknown>>();
+      if (!row) return Response.json({ error: "وظیفه یافت نشد." }, { status: 404 });
+      if (String(row.status) === "cancelled") return Response.json({ error: "این وظیفه لغو شده است." }, { status: 400 });
+      const attempts = Number(row.attempts || 0) + 1;
+      if (attempts > Number(row.max_attempts || 3)) return Response.json({ error: "سقف تلاش مجدد تکمیل شده است." }, { status: 400 });
+      await env.RADIO_DB.prepare(`UPDATE ai_manager_tasks SET status = 'running', attempts = ?, updated_at = ? WHERE id = ?`)
+        .bind(attempts, new Date().toISOString(), taskId).run();
+      const spec = getAgentSpec(String(row.agent_id) as AiAgentId);
+      const aiRes = await callGeminiRest(
+        env.GEMINI_API_KEY,
+        {
+          contents: [{ parts: [{ text: `تو «${spec.name}» در سامانه «نوا» هستی (${spec.roleTitle}).\nوظیفه: ${String(row.title)}\nدستور: ${String(row.instruction)}\nخروجی فقط JSON فارسی باشد:\n{"summary":"خلاصه کوتاه","outputText":"متن کامل آماده استفاده"}` }] }],
+          generationConfig: { temperature: 0.55 },
+        },
+        22000
+      );
+      const now = new Date().toISOString();
+      if (!aiRes.ok) {
+        const errDetail = "detail" in aiRes ? aiRes.detail : "خطا در تماس با هوش مصنوعی.";
+        await env.RADIO_DB.prepare(`UPDATE ai_manager_tasks SET status = 'failed', error_message = ?, updated_at = ? WHERE id = ?`)
+          .bind(errDetail, now, taskId).run();
+        await writeWorkerAiLog(env.RADIO_DB, "agent", spec.id, "خطا در اجرای وظیفه", Number(row.access_level || 1), "error", errDetail);
+        return Response.json({ error: errDetail }, { status: 502 });
+      }
+      let outputText = aiRes.text.trim();
+      let outputSummary = outputText.slice(0, 180);
+      try {
+        const cleaned = aiRes.text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/, "").trim();
+        const s = cleaned.indexOf("{");
+        const e = cleaned.lastIndexOf("}");
+        const parsed = JSON.parse(s >= 0 && e > s ? cleaned.slice(s, e + 1) : cleaned);
+        if (typeof parsed.outputText === "string") outputText = parsed.outputText.slice(0, 12000);
+        if (typeof parsed.summary === "string") outputSummary = parsed.summary.slice(0, 260);
+      } catch {
+        // use raw text
+      }
+      const level = Number(row.access_level || 1);
+      if (level >= 2) {
+        const aprvId = `aprv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        await env.RADIO_DB.prepare(
+          `INSERT INTO ai_manager_approvals (id, task_id, agent_id, title, summary, payload_preview, access_level, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
+        ).bind(aprvId, taskId, spec.id, String(row.title), outputSummary, outputText.slice(0, 2500), level, now).run();
+        await env.RADIO_DB.prepare(
+          `UPDATE ai_manager_tasks SET status = 'awaiting_approval', output_text = ?, output_summary = ?, approval_id = ?, error_message = NULL, updated_at = ? WHERE id = ?`
+        ).bind(outputText, outputSummary, aprvId, now, taskId).run();
+      } else {
+        await env.RADIO_DB.prepare(
+          `UPDATE ai_manager_tasks SET status = 'completed', output_text = ?, output_summary = ?, error_message = NULL, updated_at = ? WHERE id = ?`
+        ).bind(outputText, outputSummary, now, taskId).run();
+      }
+      await writeWorkerAiLog(env.RADIO_DB, "agent", spec.id, level >= 2 ? "ارسال خروجی به مرکز تاییدها" : "تکمیل وظیفه خودکار", level, "success", String(row.title));
+      return Response.json({ ok: true });
+    }
+
+    const aiTaskCancelMatch = url.pathname.match(/^\/api\/admin\/ai-manager\/tasks\/([^/]+)\/cancel$/);
+    if (aiTaskCancelMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const taskId = decodeURIComponent(aiTaskCancelMatch[1]);
+      await env.RADIO_DB.prepare(`UPDATE ai_manager_tasks SET status = 'cancelled', updated_at = ? WHERE id = ?`).bind(new Date().toISOString(), taskId).run();
+      await writeWorkerAiLog(env.RADIO_DB, "admin", "system", "لغو وظیفه", 1, "warning", taskId);
+      return Response.json({ ok: true });
+    }
+
+    const aiAprvDecideMatch = url.pathname.match(/^\/api\/admin\/ai-manager\/approvals\/([^/]+)\/decide$/);
+    if (aiAprvDecideMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const aprvId = decodeURIComponent(aiAprvDecideMatch[1]);
+      const body = (await request.json().catch(() => ({}))) as { decision?: string; note?: string; confirmSpecial?: boolean };
+      const aprv = await env.RADIO_DB.prepare(`SELECT * FROM ai_manager_approvals WHERE id = ?`).bind(aprvId).first<Record<string, unknown>>();
+      if (!aprv) return Response.json({ error: "درخواست تایید یافت نشد." }, { status: 404 });
+      const decision = body.decision === "reject" ? "rejected" : "approved";
+      if (decision === "approved" && Number(aprv.access_level) === 3 && !body.confirmSpecial) {
+        return Response.json({ error: "برای تایید عملیات سطح ۳، مجوز ویژه مدیر الزامی است." }, { status: 400 });
+      }
+      const now = new Date().toISOString();
+      await env.RADIO_DB.prepare(`UPDATE ai_manager_approvals SET status = ?, decision_note = ?, decided_at = ? WHERE id = ?`)
+        .bind(decision, String(body.note || "").slice(0, 400), now, aprvId).run();
+      let dispatchNotice = "";
+      if (aprv.task_id) {
+        const task = await env.RADIO_DB.prepare(`SELECT * FROM ai_manager_tasks WHERE id = ?`).bind(String(aprv.task_id)).first<Record<string, unknown>>();
+        let nextStatus = decision === "approved" ? "approved" : "cancelled";
+        if (decision === "approved" && task && String(task.agent_id) === "telegram") {
+          if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID) {
+            try {
+              const tgRes = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text: String(task.output_text || "").slice(0, 3900) }),
+              });
+              if (tgRes.ok) {
+                nextStatus = "completed";
+                dispatchNotice = "پیام در کانال تلگرام نوا منتشر شد.";
+              }
+            } catch {
+              dispatchNotice = "تایید ثبت شد اما ارتباط با تلگرام برقرار نشد.";
+            }
+          } else {
+            dispatchNotice = "تایید ثبت شد؛ به دلیل نبود کلید ربات تلگرام، متن آماده انتشار دستی است.";
+          }
+        }
+        await env.RADIO_DB.prepare(`UPDATE ai_manager_tasks SET status = ?, updated_at = ? WHERE id = ?`).bind(nextStatus, now, String(aprv.task_id)).run();
+      }
+      await writeWorkerAiLog(env.RADIO_DB, "admin", String(aprv.agent_id), decision === "approved" ? "تایید درخواست" : "رد درخواست", Number(aprv.access_level || 2), decision === "approved" ? "success" : "warning", String(aprv.title));
+      return Response.json({ ok: true, dispatchNotice });
+    }
+
+    if (url.pathname === "/api/admin/ai-manager/calendar" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const title = String(body.title || "").trim().slice(0, 140);
+      const scheduledDate = String(body.scheduledDate || "").trim().slice(0, 30);
+      if (!title || !scheduledDate) return Response.json({ error: "عنوان و تاریخ الزامی است." }, { status: 400 });
+      const id = `cal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      await env.RADIO_DB.prepare(
+        `INSERT INTO ai_manager_calendar (id, title, channel, scheduled_date, status, task_id, summary, created_at)
+         VALUES (?, ?, ?, ?, 'planned', ?, ?, ?)`
+      ).bind(id, title, String(body.channel || "site"), scheduledDate, body.taskId ? String(body.taskId) : null, String(body.summary || "").slice(0, 400), new Date().toISOString()).run();
+      return Response.json({ ok: true, id }, { status: 201 });
+    }
+
+    const aiCalMatch = url.pathname.match(/^\/api\/admin\/ai-manager\/calendar\/([^/]+)$/);
+    if (aiCalMatch && (request.method === "PATCH" || request.method === "DELETE")) {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const calId = decodeURIComponent(aiCalMatch[1]);
+      if (request.method === "DELETE") {
+        await env.RADIO_DB.prepare(`DELETE FROM ai_manager_calendar WHERE id = ?`).bind(calId).run();
+        return Response.json({ ok: true });
+      }
+      const body = (await request.json().catch(() => ({}))) as { status?: string };
+      await env.RADIO_DB.prepare(`UPDATE ai_manager_calendar SET status = ? WHERE id = ?`).bind(String(body.status || "planned"), calId).run();
+      return Response.json({ ok: true });
+    }
+
+    if (url.pathname === "/api/admin/ai-manager/poems" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const title = String(body.title || "").trim().slice(0, 140);
+      const poet = String(body.poet || "").trim().slice(0, 100);
+      const text = String(body.text || "").trim().slice(0, 4000);
+      if (!title || !poet || !text) return Response.json({ error: "عنوان، شاعر و متن شعر الزامی است." }, { status: 400 });
+      const existing = await env.RADIO_DB.prepare(`SELECT title, text FROM ai_manager_poems LIMIT 200`).all<{ title: string; text: string }>();
+      const duplicateWarning = checkPoemDuplicate(title, text, existing.results || []);
+      const spellingNotes = checkPersianSpellingBasics(text);
+      const id = `poem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const now = new Date().toISOString();
+      await env.RADIO_DB.prepare(
+        `INSERT INTO ai_manager_poems (id, title, poet, era, style, topic, text, source, license_status, duplicate_warning, spelling_notes_json, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?)`
+      ).bind(id, title, poet, String(body.era || "").slice(0, 80), String(body.style || "").slice(0, 80), String(body.topic || "").slice(0, 100), text, String(body.source || "").slice(0, 200), String(body.licenseStatus || "pending_review"), duplicateWarning, JSON.stringify(spellingNotes), now, now).run();
+      await writeWorkerAiLog(env.RADIO_DB, "admin", "lyrics", "پیشنهاد شعر جدید به مخزن", 2, duplicateWarning ? "warning" : "info", `${title} — ${poet}`);
+      return Response.json({ ok: true, id, duplicateWarning, spellingNotes }, { status: 201 });
+    }
+
+    const aiPoemDecideMatch = url.pathname.match(/^\/api\/admin\/ai-manager\/poems\/([^/]+)\/decide$/);
+    if (aiPoemDecideMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
+      const poemId = decodeURIComponent(aiPoemDecideMatch[1]);
+      const body = (await request.json().catch(() => ({}))) as { decision?: string };
+      const poem = await env.RADIO_DB.prepare(`SELECT * FROM ai_manager_poems WHERE id = ?`).bind(poemId).first<Record<string, unknown>>();
+      if (!poem) return Response.json({ error: "شعر یافت نشد." }, { status: 404 });
+      const decision = body.decision === "reject" ? "rejected" : "approved";
+      if (decision === "approved" && String(poem.license_status) === "copyrighted") {
+        return Response.json({ error: "اشعار دارای حق نشر بدون مجوز معتبر قابل تایید نیستند." }, { status: 400 });
+      }
+      await env.RADIO_DB.prepare(`UPDATE ai_manager_poems SET status = ?, updated_at = ? WHERE id = ?`).bind(decision, new Date().toISOString(), poemId).run();
+      await writeWorkerAiLog(env.RADIO_DB, "admin", "lyrics", decision === "approved" ? "تایید شعر برای بانک نوا" : "رد شعر پیشنهادی", 2, decision === "approved" ? "success" : "warning", String(poem.title));
+      return Response.json({ ok: true });
     }
 
     return env.ASSETS.fetch(request);
