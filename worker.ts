@@ -151,6 +151,7 @@ interface Env {
   RADIO_ADMIN_PASSWORD?: string;
   RADIO_ADMIN_SESSION_SECRET?: string;
   USER_SESSION_SECRET?: string;
+  MUSE_AGENT_TOKEN?: string;
   PODCAST_OWNER_EMAIL?: string;
   RADIO_DB?: D1Database;
   RADIO_AUDIO?: R2Bucket;
@@ -1072,6 +1073,32 @@ async function isRequestAdmin(request: Request, env: Env): Promise<boolean> {
   const token = extractBearerToken(request);
   if (!token) return false;
   return verifyAdminSessionToken(token, secret);
+}
+
+function timingSafeEqualText(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  let diff = ab.length ^ bb.length;
+  const len = Math.max(ab.length, bb.length);
+  for (let i = 0; i < len; i++) diff |= (ab[i % Math.max(ab.length, 1)] || 0) ^ (bb[i % Math.max(bb.length, 1)] || 0);
+  return diff === 0;
+}
+
+// Scoped machine access for Muse, the external scheduler/orchestrator for the
+// central AI commander. This token is deliberately NOT an admin session: it can
+// read the queue/calendar/approvals, create tasks, run tasks (level >= 2 output
+// still lands in the approval queue) and add calendar entries. It can never
+// approve/reject, cancel, delete, publish, or touch level-3 work.
+function isRequestMuseAgent(request: Request, env: Env): boolean {
+  const expected = (env.MUSE_AGENT_TOKEN || "").trim();
+  if (expected.length < 32) return false;
+  const token = extractBearerToken(request);
+  return token.length >= 32 && timingSafeEqualText(token, expected);
+}
+
+async function isRequestAdminOrMuseAgent(request: Request, env: Env): Promise<boolean> {
+  return isRequestMuseAgent(request, env) || (await isRequestAdmin(request, env));
 }
 
 async function getRequestUserId(request: Request, env: Env): Promise<string | null> {
@@ -6173,7 +6200,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
     };
 
     if (url.pathname === "/api/admin/ai-manager/dashboard" && request.method === "GET") {
-      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!(await isRequestAdminOrMuseAgent(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
       if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
       try {
         await ensureRadioSchema(env.RADIO_DB);
@@ -6320,7 +6347,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
     }
 
     if (url.pathname === "/api/admin/ai-manager/seo-audit" && request.method === "GET") {
-      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!(await isRequestAdminOrMuseAgent(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
       if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
       await ensureRadioSchema(env.RADIO_DB);
       const [tracksCount, epsCount] = await Promise.all([
@@ -6337,7 +6364,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
     }
 
     if (url.pathname === "/api/admin/ai-manager/chat" && request.method === "POST") {
-      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!(await isRequestAdminOrMuseAgent(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
       if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
       const body = (await request.json().catch(() => ({}))) as { message?: string };
       const message = String(body.message || "").trim().slice(0, 1500);
@@ -6386,7 +6413,9 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         }
 
         const createdTaskIds: string[] = [];
+        const museAgent = isRequestMuseAgent(request, env);
         for (const draft of plannedDrafts) {
+          if (museAgent && draft.accessLevel >= 3) draft.accessLevel = 2;
           const key = buildIdempotencyKey(draft.agentId, draft.title, draft.instruction);
           const dup = await env.RADIO_DB.prepare(
             `SELECT id FROM ai_manager_tasks WHERE idempotency_key = ? AND status IN ('queued','running','awaiting_approval') LIMIT 1`
@@ -6418,7 +6447,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
     }
 
     if (url.pathname === "/api/admin/ai-manager/tasks" && request.method === "POST") {
-      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!(await isRequestAdminOrMuseAgent(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
       if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const validIds = new Set<AiAgentId>(AI_AGENTS.map((a) => a.id));
@@ -6429,6 +6458,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       await ensureRadioSchema(env.RADIO_DB);
       const spec = getAgentSpec(agentId);
       const accessLevel = body.accessLevel === 3 ? 3 : body.accessLevel === 2 ? 2 : body.accessLevel === 1 ? 1 : spec.defaultAccessLevel;
+      if (isRequestMuseAgent(request, env) && accessLevel >= 3) return Response.json({ error: "دسترسی زمان‌بند خارجی شامل عملیات سطح ۳ نمی‌شود." }, { status: 403 });
       const key = buildIdempotencyKey(agentId, title, instruction);
       const dup = await env.RADIO_DB.prepare(`SELECT id FROM ai_manager_tasks WHERE idempotency_key = ? AND status IN ('queued','running') LIMIT 1`).bind(key).first();
       if (dup) return Response.json({ error: "وظیفه مشابهی هم‌اکنون در صف قرار دارد." }, { status: 409 });
@@ -6444,7 +6474,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
 
     const aiTaskRunMatch = url.pathname.match(/^\/api\/admin\/ai-manager\/tasks\/([^/]+)\/run$/);
     if (aiTaskRunMatch && request.method === "POST") {
-      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!(await isRequestAdminOrMuseAgent(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
       if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
       if (!env.GEMINI_API_KEY) return Response.json({ error: "کلید هوش مصنوعی در سرور تنظیم نشده است." }, { status: 503 });
       await ensureRadioSchema(env.RADIO_DB);
@@ -6452,6 +6482,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       const row = await env.RADIO_DB.prepare(`SELECT * FROM ai_manager_tasks WHERE id = ?`).bind(taskId).first<Record<string, unknown>>();
       if (!row) return Response.json({ error: "وظیفه یافت نشد." }, { status: 404 });
       if (String(row.status) === "cancelled") return Response.json({ error: "این وظیفه لغو شده است." }, { status: 400 });
+      if (isRequestMuseAgent(request, env) && Number(row.access_level || 1) >= 3) return Response.json({ error: "دسترسی زمان‌بند خارجی شامل عملیات سطح ۳ نمی‌شود." }, { status: 403 });
       const attempts = Number(row.attempts || 0) + 1;
       if (attempts > Number(row.max_attempts || 3)) return Response.json({ error: "سقف تلاش مجدد تکمیل شده است." }, { status: 400 });
       await env.RADIO_DB.prepare(`UPDATE ai_manager_tasks SET status = 'running', attempts = ?, updated_at = ? WHERE id = ?`)
@@ -6561,7 +6592,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
     }
 
     if (url.pathname === "/api/admin/ai-manager/calendar" && request.method === "POST") {
-      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!(await isRequestAdminOrMuseAgent(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
       if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
       await ensureRadioSchema(env.RADIO_DB);
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
@@ -6717,7 +6748,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
     }
 
     if (url.pathname === "/api/admin/growth/dashboard" && request.method === "GET") {
-      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!(await isRequestAdminOrMuseAgent(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
       if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
       await ensureRadioSchema(env.RADIO_DB);
       const [cmpRes, oppRes, outRes, socRes, refRes, evRes, repRes, usersRes] = await Promise.all([
