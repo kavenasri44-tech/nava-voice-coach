@@ -533,56 +533,163 @@ export function buildYouTubeMetadataPackage(params: {
   };
 }
 
+export const RADIO_TIME_ZONE = 'Asia/Tehran';
+
+const WEEKDAY_INDEX: Record<string, number> = {
+  Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6,
+};
+
+/** Current weekday/minute in Asia/Tehran, independent of the host timezone. */
+export function getTehranNowParts(now: Date = new Date()): { dayOfWeek: number; minuteOfDay: number } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: RADIO_TIME_ZONE,
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value || '';
+  const dayOfWeek = WEEKDAY_INDEX[get('weekday')] ?? 0;
+  const hour = Number(get('hour')) % 24;
+  const minute = Number(get('minute')) || 0;
+  return { dayOfWeek, minuteOfDay: hour * 60 + minute };
+}
+
+function preferredCategoryForMinute(minute: number): string {
+  if (minute < 300) return 'night'; // 00:00-05:00 دکلمه و شب
+  if (minute < 480) return 'morning'; // 05:00-08:00 صبح نوا
+  if (minute < 660) return 'vocal'; // 08:00-11:00 آموزش صدا
+  if (minute < 780) return 'instruments'; // 11:00-13:00 سازشناسی
+  if (minute < 960) return 'talk'; // 13:00-16:00 گپ موسیقایی
+  if (minute < 1080) return 'challenge'; // 16:00-18:00 چالش شنیداری
+  if (minute < 1260) return 'stories'; // 18:00-21:00 قصه یک آهنگ
+  return 'night'; // 21:00-24:00 نوا در شب
+}
+
+/**
+ * Build an effective 24/7 schedule: every day covers exactly 1440 minutes
+ * with no gaps and no overlaps. Valid stored slots are preserved (overlaps
+ * trimmed); gaps are filled with hourly rotation slots chosen by Tehran
+ * daypart from the published episodes, so the antenna never goes silent.
+ */
+export function buildContinuousRadioSchedule(params: {
+  schedule: RadioScheduleSlot[];
+  shows?: Array<Pick<RadioShow, 'id' | 'title' | 'hostName' | 'categorySlug' | 'isActive'>>;
+  episodes: RadioEpisode[];
+}): RadioScheduleSlot[] {
+  const published = params.episodes.filter((e) => e.status === 'published' && e.audioUrl);
+  const episodeById = new Map(params.episodes.map((e) => [e.id, e]));
+  const showPool = (params.shows && params.shows.length > 0 ? params.shows : INITIAL_RADIO_SHOWS).filter(
+    (s) => s.isActive !== false
+  );
+  const showById = new Map(showPool.map((s) => [s.id, s]));
+
+  const pickEpisode = (showId: string, seed: number): RadioEpisode | null => {
+    if (published.length === 0) return null;
+    const own = published.filter((e) => e.showId === showId);
+    const pool = own.length > 0 ? own : published;
+    return pool[Math.abs(seed) % pool.length];
+  };
+
+  const enrich = (slot: RadioScheduleSlot, seed: number): RadioScheduleSlot => {
+    const show = showById.get(slot.showId);
+    let episode = slot.episodeId ? episodeById.get(slot.episodeId) || null : null;
+    if (!episode || !episode.audioUrl) episode = pickEpisode(slot.showId, seed);
+    return {
+      ...slot,
+      showTitle: slot.showTitle || show?.title || episode?.showTitle || 'رادیو نوا',
+      episodeId: episode?.id || null,
+      episodeTitle: episode?.title || null,
+      episodeAudioUrl: episode?.audioUrl || null,
+      hostName: slot.hostName || episode?.hostName || show?.hostName || '',
+    };
+  };
+
+  const filler = (day: number, start: number, end: number): RadioScheduleSlot => {
+    const category = preferredCategoryForMinute(start);
+    const candidates = showPool.filter((s) => s.categorySlug === category);
+    const pool = candidates.length > 0 ? candidates : showPool;
+    const show = pool.length > 0 ? pool[(day + Math.floor(start / 60)) % pool.length] : null;
+    const seed = day * 24 + Math.floor(start / 60);
+    const episode = show ? pickEpisode(show.id, seed) : pickEpisode('', seed);
+    return {
+      id: `auto-24-7-${day}-${start}`,
+      showId: show?.id || episode?.showId || 'radio-nava',
+      showTitle: show?.title || episode?.showTitle || 'رادیو نوا',
+      episodeId: episode?.id || null,
+      episodeTitle: episode?.title || null,
+      episodeAudioUrl: episode?.audioUrl || null,
+      hostName: episode?.hostName || show?.hostName || '',
+      dayOfWeek: day,
+      startMinute: start,
+      durationMinutes: end - start,
+      isLive: false,
+      isActive: true,
+      sortOrder: day * 1440 + start,
+    };
+  };
+
+  const result: RadioScheduleSlot[] = [];
+  for (let day = 0; day < 7; day += 1) {
+    const stored = params.schedule
+      .filter((s) => s.isActive && s.dayOfWeek === day && s.durationMinutes > 0 && s.startMinute < 1440)
+      .sort((a, b) => a.startMinute - b.startMinute || a.sortOrder - b.sortOrder);
+    let cursor = 0;
+    const fillGap = (until: number) => {
+      while (cursor < until) {
+        const nextHour = (Math.floor(cursor / 60) + 1) * 60;
+        const end = Math.min(until, nextHour > cursor ? nextHour : cursor + 60);
+        result.push(filler(day, cursor, end));
+        cursor = end;
+      }
+    };
+    for (const slot of stored) {
+      const start = Math.max(0, Math.floor(slot.startMinute));
+      const end = Math.min(1440, start + Math.floor(slot.durationMinutes));
+      if (end <= cursor) continue; // fully overlapped duplicate
+      if (start > cursor) fillGap(start);
+      const effectiveStart = Math.max(start, cursor);
+      result.push(
+        enrich(
+          { ...slot, startMinute: effectiveStart, durationMinutes: end - effectiveStart },
+          day * 24 + Math.floor(effectiveStart / 60)
+        )
+      );
+      cursor = end;
+    }
+    fillGap(1440);
+  }
+  return result.sort((a, b) => a.dayOfWeek * 1440 + a.startMinute - (b.dayOfWeek * 1440 + b.startMinute));
+}
+
 export function resolveCurrentSchedulePlayback(
   schedule: RadioScheduleSlot[],
   episodes: RadioEpisode[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  shows?: Array<Pick<RadioShow, 'id' | 'title' | 'hostName' | 'categorySlug' | 'isActive'>>
 ): {
   mode: RadioBroadcastMode;
   nowPlaying: { slot: RadioScheduleSlot | null; episode: RadioEpisode | null };
   nextUp: { slot: RadioScheduleSlot | null; episode: RadioEpisode | null };
 } {
-  const published = episodes.filter((e) => e.status === 'published' && e.audioUrl);
+  const effective = buildContinuousRadioSchedule({ schedule, shows, episodes });
   const episodeById = new Map(episodes.map((e) => [e.id, e]));
-  const activeSlots = schedule
-    .filter((s) => s.isActive)
-    .sort((a, b) => a.dayOfWeek * 1440 + a.startMinute - (b.dayOfWeek * 1440 + b.startMinute));
+  const { dayOfWeek, minuteOfDay } = getTehranNowParts(now);
+  const nowTotal = dayOfWeek * 1440 + minuteOfDay;
 
-  const nowTotal = now.getDay() * 1440 + now.getHours() * 60 + now.getMinutes();
-
-  for (let i = 0; i < activeSlots.length; i += 1) {
-    const slot = activeSlots[i];
+  const idx = effective.findIndex((slot) => {
     const start = slot.dayOfWeek * 1440 + slot.startMinute;
-    const end = start + Math.max(5, slot.durationMinutes);
-    if (nowTotal >= start && nowTotal < end) {
-      const nextSlot = activeSlots[(i + 1) % activeSlots.length] || null;
-      const ep = slot.episodeId ? episodeById.get(slot.episodeId) || null : null;
-      const nextEp = nextSlot?.episodeId ? episodeById.get(nextSlot.episodeId) || null : null;
-      return {
-        mode: slot.isLive ? 'live' : 'recorded',
-        nowPlaying: { slot, episode: ep },
-        nextUp: { slot: nextSlot, episode: nextEp },
-      };
-    }
-  }
-
-  // Find next upcoming slot
-  const upcomingSlot =
-    activeSlots.find((s) => s.dayOfWeek * 1440 + s.startMinute > nowTotal) || activeSlots[0] || null;
-  const upcomingEp = upcomingSlot?.episodeId ? episodeById.get(upcomingSlot.episodeId) || null : null;
-
-  if (published.length > 0) {
-    return {
-      mode: 'recorded',
-      nowPlaying: { slot: null, episode: published[0] },
-      nextUp: { slot: upcomingSlot, episode: upcomingEp || published[1] || null },
-    };
-  }
+    return nowTotal >= start && nowTotal < start + slot.durationMinutes;
+  });
+  const slot = idx >= 0 ? effective[idx] : effective[0] || null;
+  const nextSlot = effective.length > 0 ? effective[(idx + 1 + effective.length) % effective.length] : null;
+  const episode = slot?.episodeId ? episodeById.get(slot.episodeId) || null : null;
+  const nextEpisode = nextSlot?.episodeId ? episodeById.get(nextSlot.episodeId) || null : null;
 
   return {
-    mode: 'standby',
-    nowPlaying: { slot: upcomingSlot, episode: null },
-    nextUp: { slot: upcomingSlot, episode: null },
+    mode: episode ? (slot?.isLive ? 'live' : 'recorded') : 'standby',
+    nowPlaying: { slot, episode },
+    nextUp: { slot: nextSlot, episode: nextEpisode },
   };
 }
 
