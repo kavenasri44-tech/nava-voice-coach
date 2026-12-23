@@ -84,6 +84,7 @@ import {
 } from "./shared/aiManager.ts";
 import { sanitizeAvatarId } from "./shared/avatars.ts";
 import {
+  buildContinuousRadioSchedule,
   buildSrtSubtitlesFromScript,
   buildYouTubeMetadataPackage,
   INITIAL_RADIO_SHOWS,
@@ -4824,14 +4825,21 @@ ${sectionList.join("\n")}
     // GET /api/radio2/overview
     if (url.pathname === "/api/radio2/overview" && request.method === "GET") {
       if (!env.RADIO_DB) {
-        return Response.json({
-          shows: INITIAL_RADIO_SHOWS.map((s) => ({ ...s, episodesCount: 0, totalPlays: 0 })),
-          episodes: [],
+        const fallbackShows = INITIAL_RADIO_SHOWS.map((s) => ({ ...s, episodesCount: 0, totalPlays: 0 }));
+        const fallbackSchedule = buildContinuousRadioSchedule({
           schedule: [],
+          shows: fallbackShows,
+          episodes: [],
+        });
+        const fallbackResolved = resolveCurrentSchedulePlayback(fallbackSchedule, [], new Date(), fallbackShows);
+        return Response.json({
+          shows: fallbackShows,
+          episodes: [],
+          schedule: fallbackSchedule,
           categories: [...RADIO_CATEGORIES],
-          mode: "standby",
-          nowPlaying: { slot: null, episode: null },
-          nextUp: { slot: null, episode: null },
+          mode: fallbackResolved.mode,
+          nowPlaying: fallbackResolved.nowPlaying,
+          nextUp: fallbackResolved.nextUp,
           storageMode: "d1-chunks",
         });
       }
@@ -4956,12 +4964,15 @@ ${sectionList.join("\n")}
           };
         });
 
-        const resolved = resolveCurrentSchedulePlayback(schedule, episodes, new Date());
+        // Effective 24/7 schedule: stored slots preserved, gaps filled with
+        // hourly rotation so every Tehran day is covered without overlap.
+        const effectiveSchedule = buildContinuousRadioSchedule({ schedule, shows, episodes });
+        const resolved = resolveCurrentSchedulePlayback(effectiveSchedule, episodes, new Date(), shows);
 
         return Response.json({
           shows,
           episodes,
-          schedule,
+          schedule: effectiveSchedule,
           categories: catRes.results || [...RADIO_CATEGORIES],
           mode: resolved.mode,
           nowPlaying: resolved.nowPlaying,

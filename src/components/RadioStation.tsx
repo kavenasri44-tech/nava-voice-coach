@@ -42,6 +42,7 @@ import { RadioBroadcastTrack } from '../types';
 import {
   formatRadioDuration,
   formatScheduleTime,
+  getTehranNowParts,
   PERSIAN_WEEKDAYS,
   RADIO_CATEGORIES,
   Radio2OverviewResponse,
@@ -310,6 +311,64 @@ export default function RadioStation({
       },
       body: JSON.stringify({ listenSeconds: 0, completionPct: 0 }),
     }).catch(() => {});
+  };
+
+  // Continuous 24/7 online queue: radio episodes interleaved with archive
+  // music tracks, starting from the episode currently on air. The global
+  // player loops the queue, so playback never stops at the end of a slot.
+  const buildContinuousOnlineQueue = () => {
+    const playableEpisodes = (radio2?.episodes || []).filter((e) => Boolean(e.audioUrl));
+    const nowId = radio2?.nowPlaying?.episode?.id;
+    const startIdx = Math.max(0, playableEpisodes.findIndex((e) => e.id === nowId));
+    const rotated = [...playableEpisodes.slice(startIdx), ...playableEpisodes.slice(0, startIdx)];
+    const episodeTracks = rotated.map((e) => ({
+      id: `radio2_${e.id}`,
+      title: e.title,
+      artist: e.showTitle || e.hostName,
+      audioUrl: e.audioUrl as string,
+      categoryLabel: e.categoryLabel,
+      durationHint: e.durationSeconds,
+      source: 'radio' as const,
+    }));
+    const archiveTracks = broadcastTracks
+      .filter((t) => Boolean(t.audioUrl))
+      .map((t) => ({
+        id: `archive_${t.id}`,
+        title: t.title,
+        artist: t.performerName,
+        audioUrl: t.audioUrl,
+        categoryLabel: t.farsiCategory,
+        durationHint: t.durationSeconds,
+        source: 'radio' as const,
+      }));
+    const queue: typeof episodeTracks = [];
+    const maxLen = Math.max(episodeTracks.length, archiveTracks.length);
+    for (let i = 0; i < maxLen; i += 1) {
+      if (episodeTracks[i]) queue.push(episodeTracks[i]);
+      if (archiveTracks[i]) queue.push(archiveTracks[i]);
+    }
+    return queue;
+  };
+
+  const handlePlayOnlineRadio = () => {
+    const queue = buildContinuousOnlineQueue();
+    if (queue.length === 0) return;
+    if (globalTrack && queue.some((t) => t.id === globalTrack.id)) {
+      toggleGlobalPlayPause();
+      return;
+    }
+    playGlobalTrack(queue[0], queue);
+    const nowId = radio2?.nowPlaying?.episode?.id;
+    if (nowId) {
+      fetch(`/api/radio2/episodes/${encodeURIComponent(nowId)}/play`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({ listenSeconds: 0, completionPct: 0 }),
+      }).catch(() => {});
+    }
   };
 
   const handleToggleEpisodeLike = async (ep: RadioEpisode) => {
@@ -1070,6 +1129,8 @@ export default function RadioStation({
   const nextSlot = radio2?.nextUp?.slot || null;
   const nextEp = radio2?.nextUp?.episode || null;
   const broadcastMode = radio2?.mode || 'standby';
+  const tehranToday = getTehranNowParts().dayOfWeek;
+  const todaySlots = (radio2?.schedule || []).filter((slot) => slot.dayOfWeek === tehranToday);
 
   return (
     <div id="nava-radio-station-workspace" className="space-y-6">
@@ -1209,18 +1270,18 @@ export default function RadioStation({
                   <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
-                      onClick={() => handlePlayRadio2Episode(nowEp)}
+                      onClick={handlePlayOnlineRadio}
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold transition cursor-pointer"
                     >
-                      {globalTrack?.id === `radio2_${nowEp.id}` && isGlobalPlaying ? (
+                      {isGlobalPlaying && globalTrack?.source === 'radio' ? (
                         <Pause className="w-4 h-4" />
                       ) : (
                         <Play className="w-4 h-4" />
                       )}
                       <span>
-                        {globalTrack?.id === `radio2_${nowEp.id}` && isGlobalPlaying
-                          ? 'توقف پخش'
-                          : 'پخش در پخش‌کننده نوا'}
+                        {isGlobalPlaying && globalTrack?.source === 'radio'
+                          ? 'توقف پخش آنلاین'
+                          : 'پخش آنلاین ۲۴ساعته (بدون وقفه)'}
                       </span>
                     </button>
                     <button
@@ -1345,24 +1406,31 @@ export default function RadioStation({
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm font-extrabold text-[#F7F3FA] flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-[#9B6BE0]" />
-                <span>جدول پخش هفتگی رادیو نوا</span>
+                <span>جدول پخش امروز رادیو نوا (۲۴ساعته، هر روز هفته)</span>
               </h4>
               <span className="text-[11px] text-[#AAA0B4]">
-                {(radio2?.schedule || []).length > 0
-                  ? `${radio2?.schedule.length} نوبت فعال`
+                {todaySlots.length > 0
+                  ? `${todaySlots.length} نوبت امروز · پخش پیوسته در تمام روزهای هفته`
                   : 'برنامه ثابت سری‌های رادیو'}
               </span>
             </div>
 
-            {(radio2?.schedule || []).length > 0 ? (
+            {todaySlots.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {radio2?.schedule.map((slot) => (
+                {todaySlots.map((slot) => (
                   <div
                     key={slot.id}
-                    className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] space-y-1.5 text-xs"
+                    className={`p-3.5 rounded-xl bg-[#15121B] border space-y-1.5 text-xs ${
+                      nowSlot && slot.id === nowSlot.id
+                        ? 'border-[#9B6BE0] ring-1 ring-[#9B6BE0]/60'
+                        : 'border-[#382D42]'
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-[#F7F3FA]">{slot.showTitle}</span>
+                      <span className="font-bold text-[#F7F3FA]">
+                        {slot.showTitle}
+                        {nowSlot && slot.id === nowSlot.id ? ' · در حال پخش' : ''}
+                      </span>
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#292131] text-[#F0A7C8]">
                         {slot.isLive ? 'زنده' : 'ضبط‌شده'}
                       </span>
