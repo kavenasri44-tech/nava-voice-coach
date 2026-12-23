@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Megaphone, Share2, Check, Mic2, Sparkles, Send, Youtube } from 'lucide-react';
+import { Megaphone, Share2, Check, Mic2, Sparkles, Send, Youtube, Instagram } from 'lucide-react';
 import {
   TELEGRAM_CHANNEL_URL,
   TELEGRAM_SUPPORT_HANDLE,
   TELEGRAM_SUPPORT_URL,
   YOUTUBE_CHANNEL_URL,
+  INSTAGRAM_URL,
 } from '../config/community';
 import { DEFAULT_SITE_CONFIG, sanitizeSafeUrl, SiteConfig } from '../../shared/siteConfig';
 
@@ -133,14 +134,14 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
             <Sparkles className="w-4 h-4" />
             <span>همه‌چیز رایگان برای همه</span>
           </div>
-          <h3 className="font-poem text-xl font-bold text-[#FAF3EA]">محفل تلگرام و معرفی نوا</h3>
+          <h3 className="font-poem text-xl font-bold text-[#FAF3EA]">محفل نوا در شبکه‌های اجتماعی</h3>
           <p className="text-xs text-[#D8CAD6] leading-relaxed">
-            آثار برتر (+۹۰) در رادیو و کانال تلگرام منتشر می‌شوند. به جمع صمیمی «نوا» بپیوند.
+            آثار برتر (+۹۰) در رادیو، تلگرام، اینستاگرام و یوتیوب نوا منتشر می‌شوند. به جمع صمیمی «نوا» بپیوند.
           </p>
         </div>
 
         <div className="space-y-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <a
               href={TELEGRAM_CHANNEL_URL}
               target="_blank"
@@ -149,6 +150,16 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
             >
               <Send className="w-3.5 h-3.5" />
               <span>کانال تلگرام نوا</span>
+            </a>
+
+            <a
+              href={INSTAGRAM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2.5 px-3 rounded-full bg-gradient-to-l from-[#B84A69] to-[#D66BA6] hover:opacity-90 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <Instagram className="w-4 h-4" />
+              <span>اینستاگرام نوا</span>
             </a>
 
             <a

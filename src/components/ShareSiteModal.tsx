@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { X, Copy, Check, Share2, Send, MessageCircle, UserPlus } from 'lucide-react';
+import { X, Copy, Check, Share2, Send, MessageCircle, UserPlus, Instagram } from 'lucide-react';
+import { INSTAGRAM_HANDLE, INSTAGRAM_URL, deriveReferralCode } from '../config/community';
 import { AnimatePresence, motion } from 'motion/react';
 import { XP_REWARDS } from '../../shared/streak';
 
@@ -32,8 +33,10 @@ export default function ShareSiteModal({
   const [templateId, setTemplateId] = useState<ShareTemplateId>('group');
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://studionava.ir';
-  const refCode = userId ? userId.slice(0, 8) : '';
-  const shareUrl = refCode ? `${origin}/?ref=${encodeURIComponent(refCode)}` : origin;
+  const refCode = userId ? deriveReferralCode(userId) : '';
+  const shareUrl = refCode
+    ? `${origin}/?ref=${encodeURIComponent(refCode)}&utm_source=referral&utm_medium=share`
+    : `${origin}/?utm_source=referral&utm_medium=share`;
   const senderPrefix = displayName ? `من (${displayName}) ` : '';
 
   const templateMessages: Record<ShareTemplateId, string> = {
@@ -213,7 +216,7 @@ export default function ShareSiteModal({
             </div>
 
             {/* Quick Social Links (safe <a> tags, no window.open) */}
-            <div className="grid grid-cols-3 gap-2 pt-1">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
               <a
                 href={telegramHref}
                 target="_blank"
@@ -233,6 +236,17 @@ export default function ShareSiteModal({
               >
                 <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>واتساپ</span>
+              </a>
+              <a
+                href={INSTAGRAM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => handleCopyMessage()}
+                title={`متن دعوت کپی می‌شود؛ در اینستاگرام ${INSTAGRAM_HANDLE} منتشرش کنید`}
+                className="py-2.5 px-3 rounded-xl bg-[#D66BA6]/15 hover:bg-[#D66BA6]/25 border border-[#D66BA6]/35 text-[#F0A7C8] text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition"
+              >
+                <Instagram className="w-3.5 h-3.5 shrink-0" />
+                <span>اینستاگرام</span>
               </a>
               <a
                 href={xHref}

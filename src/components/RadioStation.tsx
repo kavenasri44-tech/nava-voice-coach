@@ -62,6 +62,7 @@ import {
   TELEGRAM_SUPPORT_HANDLE,
   TELEGRAM_SUPPORT_URL,
   YOUTUBE_CHANNEL_URL,
+  INSTAGRAM_URL,
   PODCAST_RSS_PATH,
 } from '../config/community';
 
@@ -1614,6 +1615,14 @@ export default function RadioStation({
                 >
                   <Youtube className="w-3.5 h-3.5" />
                   <span>پادکست یوتیوب نوا</span>
+                </a>
+                <a
+                  href={INSTAGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#D66BA6]/15 hover:bg-[#D66BA6]/25 border border-[#D66BA6]/40 text-[#F0A7C8] text-[11px] font-bold transition"
+                >
+                  <span>اینستاگرام نوا</span>
                 </a>
                 <a
                   href={TELEGRAM_SUPPORT_URL}
