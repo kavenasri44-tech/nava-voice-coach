@@ -17,7 +17,6 @@ import {
   SlidersHorizontal,
   Wind,
   Sparkles,
-  ShieldCheck,
   X,
   Play,
   Flame,
@@ -102,7 +101,7 @@ export function NotificationPanel({ isOpen, onClose, items }: NotificationPanelP
           transition={{ duration: 0.15 }}
           role="dialog"
           aria-label="اعلان‌ها"
-          className="absolute left-0 top-12 w-80 max-w-[calc(100vw-2rem)] bg-[#211B29] border border-[#382D42] rounded-2xl shadow-2xl overflow-hidden z-50 text-right"
+          className="fixed left-4 right-4 top-16 w-auto sm:absolute sm:left-0 sm:right-auto sm:top-12 sm:w-80 sm:max-w-[calc(100vw-2rem)] bg-[#211B29] border border-[#382D42] rounded-2xl shadow-2xl overflow-hidden z-50 text-right"
         >
           <div className="flex items-center justify-between px-4 py-3 border-b border-[#382D42]">
             <h3 className="text-xs font-extrabold text-[#F7F3FA]">اعلان‌ها و یادآورها</h3>
@@ -557,7 +556,7 @@ export function AppHeader({
               className="h-10 px-3.5 rounded-full bg-[#211B29] hover:bg-[#292131] border border-[#382D42] text-xs font-bold text-[#F7F3FA] flex items-center gap-1.5 transition cursor-pointer"
             >
               <User className="w-3.5 h-3.5 text-[#F0A7C8]" />
-              <span className="hidden sm:inline">ورود</span>
+              <span>ورود</span>
             </button>
           )}
 
@@ -724,18 +723,6 @@ export function NavigationSidebar({
           className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-[#F0A7C8] hover:bg-[#292131] transition text-right cursor-pointer"
         >
           معرفی نوا به دوستان
-        </button>
-        <button
-          type="button"
-          onClick={() => onNavigate('admin')}
-          className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer ${
-            activeTab === 'admin'
-              ? 'bg-[#292131] text-[#F7F3FA]'
-              : 'text-[#AAA0B4] hover:text-[#F7F3FA] hover:bg-[#292131]'
-          }`}
-        >
-          <ShieldCheck className="w-3.5 h-3.5 text-[#9B6BE0]" />
-          <span>پنل مدیریت</span>
         </button>
       </div>
     </aside>

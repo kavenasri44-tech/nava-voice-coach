@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
-import { Flame, Coffee, AlertCircle, ShieldCheck, Share2, Download, Megaphone, User } from 'lucide-react';
+import { Flame, Coffee, AlertCircle, Share2, Download, Megaphone, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import VoiceRecorder from './components/VoiceRecorder';
 import PracticeTexts, {
@@ -64,6 +64,7 @@ import {
   TELEGRAM_SUPPORT_HANDLE,
   TELEGRAM_SUPPORT_URL,
   YOUTUBE_CHANNEL_URL,
+  INSTAGRAM_URL,
 } from './config/community';
 import { PracticeText, AnalysisResult, AnalysisHistoryEntry, UserProfile, RadioBroadcastTrack } from './types';
 import { CORNER_WEEP_EXERCISES, PRACTICE_TEXTS } from './data';
@@ -170,6 +171,19 @@ function NavaAppShell() {
   const [activeTab, setActiveTab] = useState<StudioTab>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      const path = window.location.pathname.replace(/\/+$/, '') || '/';
+      const pathTabs: Record<string, StudioTab> = {
+        '/hafez': 'fun',
+        '/voice-card': 'fun',
+        '/challenge': 'challenge',
+        '/studio': 'practice',
+        '/coaches': 'coach',
+        '/radio': 'radio',
+        '/community': 'community',
+        '/discover': 'discover',
+        '/karaoke': 'karaoke',
+      };
+      if (pathTabs[path]) return pathTabs[path];
       if (params.get('admin') === '1' || window.location.hash === '#admin') return 'admin';
       if (params.get('community') === '1' || window.location.hash === '#community') return 'community';
       if (params.get('fun')) return 'fun';
@@ -188,6 +202,9 @@ function NavaAppShell() {
     if (typeof window !== 'undefined') {
       const funParam = new URLSearchParams(window.location.search).get('fun');
       if (funParam === 'art' || funParam === 'vibe' || funParam === 'hafez') return funParam;
+      const path = window.location.pathname.replace(/\/+$/, '');
+      if (path === '/voice-card') return 'vibe';
+      if (path === '/hafez') return 'hafez';
     }
     return 'hafez';
   });
@@ -1362,6 +1379,15 @@ function NavaAppShell() {
           </a>
           <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
           <a
+            href={INSTAGRAM_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#F0A7C8] hover:text-[#FAF3EA] transition font-semibold"
+          >
+            اینستاگرام نوا
+          </a>
+          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+          <a
             href={sanitizeSafeUrl(siteConfig.adContactUrl, TELEGRAM_SUPPORT_URL) || TELEGRAM_SUPPORT_URL}
             target="_blank"
             rel="noopener noreferrer"
@@ -1387,20 +1413,6 @@ function NavaAppShell() {
           >
             <Download className="w-3.5 h-3.5" />
             <span>دانلود لوگو</span>
-          </button>
-          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('admin');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className={`inline-flex items-center gap-1.5 transition font-semibold cursor-pointer ${
-              activeTab === 'admin' ? 'text-[#FAF3EA]' : 'text-[#B9A7B8] hover:text-[#FAF3EA]'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-[#E9BE82]" />
-            <span>پنل مدیریت</span>
           </button>
         </div>
       </footer>
