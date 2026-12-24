@@ -20,7 +20,7 @@ import {
   DEFAULT_PODCAST_OWNER_EMAIL,
   normalizeRssAudioMime,
 } from "./shared/podcastRss.ts";
-import { buildRobotsTxt, buildSitemapXml } from "./shared/seo.ts";
+import { buildRobotsTxt, buildSitemapXml, injectRouteSeo, seoRouteFor } from "./shared/seo.ts";
 import {
   DEFAULT_SITE_CONFIG,
   sanitizeSiteConfig,
@@ -7381,6 +7381,19 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       return Response.json({ ok: true, session: found, confirmation: conf, replyText, createdTaskIds: [] });
     }
 
+    const seoRoute = request.method === "GET" ? seoRouteFor(url.pathname) : undefined;
+    if (seoRoute) {
+      const assetResponse = await env.ASSETS.fetch(request);
+      const contentType = assetResponse.headers.get("content-type") || "";
+      if (assetResponse.ok && contentType.includes("text/html")) {
+        const html = await assetResponse.text();
+        return new Response(injectRouteSeo(html, url.origin, seoRoute), {
+          status: assetResponse.status,
+          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" },
+        });
+      }
+      return assetResponse;
+    }
     return env.ASSETS.fetch(request);
   },
 };
