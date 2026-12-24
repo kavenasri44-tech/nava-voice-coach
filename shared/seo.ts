@@ -106,7 +106,14 @@ export function injectRouteSeo(html: string, origin: string, route: SeoRoute): s
   const url = `${base}${route.path}`;
   const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   let out = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(route.title)}</title>`);
-  out = out.replace(/<meta name="description" content="[^"]*"\s*\/>/, `<meta name="description" content="${esc(route.description)}" />`);
+  if (/<meta name="description"/.test(out)) {
+    out = out.replace(/<meta name="description" content="[^"]*"\s*\/>/, `<meta name="description" content="${esc(route.description)}" />`);
+  } else {
+    out = out.replace('</title>', `</title>\n    <meta name="description" content="${esc(route.description)}" />`);
+  }
+  if (!/<meta property="og:description"/.test(out)) {
+    out = out.replace('</title>', `</title>\n    <meta property="og:description" content="${esc(route.description)}" />`);
+  }
   out = out.replace(/<link rel="canonical" href="[^"]*"\s*\/>/, `<link rel="canonical" href="${url}" />`);
   out = out.replace(/<meta property="og:title" content="[^"]*"\s*\/>/, `<meta property="og:title" content="${esc(route.title)}" />`);
   out = out.replace(/<meta property="og:description" content="[^"]*"\s*\/>/, `<meta property="og:description" content="${esc(route.description)}" />`);
