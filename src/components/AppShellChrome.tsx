@@ -301,6 +301,7 @@ export function AppHeader({
     searchResults.texts.length > 0;
 
   return (
+    <>
     <header className="sticky top-0 z-40 h-16 bg-[#15121B]/92 backdrop-blur-md border-b border-[#382D42]">
       <div className="max-w-[1440px] mx-auto px-4 lg:px-6 h-full flex items-center justify-between gap-3 sm:gap-5">
         {/* Brand + Mobile Menu */}
@@ -571,7 +572,9 @@ export function AppHeader({
         </div>
       </div>
 
-      {/* Mobile Drawer Menu for secondary sections */}
+    </header>
+
+      {/* Mobile Drawer Menu for secondary sections — rendered outside the sticky header so its stacking context cannot clip it */}
       <AnimatePresence>
         {mobileMenuOpen && (
           <motion.div
@@ -579,17 +582,29 @@ export function AppHeader({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden fixed inset-0 top-16 z-50 bg-black/70 backdrop-blur-sm flex"
+            className="lg:hidden fixed inset-x-0 top-16 z-[90] h-[calc(100dvh-4rem)] bg-black/70 backdrop-blur-sm flex"
           >
             <motion.nav
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
-              transition={{ duration: 0.18 }}
+              transition={{ duration: 0.15 }}
               onClick={(e) => e.stopPropagation()}
               aria-label="منوی کامل نوا"
               className="w-72 max-w-[85vw] h-full bg-[#211B29] border-l border-[#382D42] p-4 overflow-y-auto space-y-5 text-right"
             >
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-extrabold text-[#F7F3FA]">بخش‌های نوا</span>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="بستن منو"
+                  className="p-2 rounded-xl bg-[#15121B] border border-[#382D42] text-[#F7F3FA] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
               <div className="space-y-1">
                 {PRIMARY_NAV_ITEMS.map((item) => {
                   const Icon = item.icon;
@@ -643,14 +658,20 @@ export function AppHeader({
                 })}
               </div>
 
-              <div className="border-t border-[#382D42] pt-3">
+              <div className="border-t border-[#382D42] pt-3 space-y-3">
                 <PWAInstallButton />
+                <a
+                  href="/?admin=1"
+                  className="block px-3.5 py-2 text-xs font-semibold text-[#AAA0B4] hover:text-[#F7F3FA] transition"
+                >
+                  ورود مدیریت
+                </a>
               </div>
             </motion.nav>
           </motion.div>
         )}
       </AnimatePresence>
-    </header>
+    </>
   );
 }
 

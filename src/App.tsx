@@ -1414,6 +1414,10 @@ function NavaAppShell() {
             <Download className="w-3.5 h-3.5" />
             <span>دانلود لوگو</span>
           </button>
+          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+          <a href="/?admin=1" className="text-[#B9A7B8] hover:text-[#FAF3EA] transition font-semibold">
+            ورود مدیریت
+          </a>
         </div>
       </footer>
 

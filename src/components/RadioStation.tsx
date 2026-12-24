@@ -1174,8 +1174,8 @@ export default function RadioStation({
       />
 
       {/* Radio 2.0 Mode Switcher */}
-      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
+        <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1 sm:pb-0 [-webkit-overflow-scrolling:touch]">
           {(
             [
               { id: 'online', label: 'پخش آنلاین', icon: <RadioTower className="w-4 h-4" /> },
@@ -1188,7 +1188,7 @@ export default function RadioStation({
               key={m.id}
               type="button"
               onClick={() => setRadio2Mode(m.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 radio2Mode === m.id
                   ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
                   : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
