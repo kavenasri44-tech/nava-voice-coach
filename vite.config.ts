@@ -10,7 +10,7 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'prompt',
+        registerType: 'autoUpdate',
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
@@ -56,6 +56,7 @@ export default defineConfig(() => {
           globIgnores: ['**/assets/aistudio/**'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
+          skipWaiting: true,
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
