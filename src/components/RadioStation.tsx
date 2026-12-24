@@ -1331,7 +1331,7 @@ export default function RadioStation({
               <div className="space-y-1">
                 <h4 className="text-sm font-extrabold text-[#F7F3FA] flex items-center gap-1.5">
                   <MessageSquare className="w-4 h-4 text-[#D66BA6]" />
-                  <span>پیشنهاد موضوع یا پرسش از مجری</span>
+                  <span>موضوع را خودت انتخاب کن؛ در رادیو توضیحش می‌دهیم و پخش می‌کنیم</span>
                 </h4>
                 <p className="text-[11px] text-[#AAA0B4]">
                   پیام‌های شما مستقیم به استودیو تحریریه رادیو نوا می‌رسد و می‌تواند موضوع قسمت بعدی باشد.
@@ -1380,6 +1380,18 @@ export default function RadioStation({
                   placeholder="نام شما (اختیاری)"
                   className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60"
                 />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {['قصه یک ترانه', 'آموزش آواز', 'سازشناسی', 'دکلمه شعر', 'تکنیک صدا', 'گفتگو با هنرمند'].map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => { setSugKind('topic'); setSugMessage(`موضوع انتخابی من: ${t} — لطفاً در رادیو نوا درباره‌اش توضیح دهید و پخش کنید.`); }}
+                    className="rounded-full border border-[#382D42] bg-[#15121B] px-2.5 py-1 text-[11px] font-bold text-[#F0A7C8] cursor-pointer"
+                  >
+                    {t}
+                  </button>
+                ))}
               </div>
               <textarea
                 rows={3}
