@@ -356,7 +356,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       const count = Array.isArray(json.createdTaskIds) ? json.createdTaskIds.length : 0;
       setNotice(
         count > 0
-          ? `دستور ثبت شد و ${count} وظیفه جدید در صف مدیریت وظایف قرار گرفت.`
+          ? `دستور ثبت شد و ${count} وظیفه جدید در صف قرار گرفت؛ اجراکننده ساعتی آن‌ها را اجرا می‌کند.`
           : 'دستور ثبت شد (وظیفه مشابه قبلاً در صف وجود داشت).'
       );
       setView('chat');
@@ -388,7 +388,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       setDispTitle('');
       setDispInstruction('');
       await loadDashboard();
-      setNotice('وظیفه جدید برای ایجنت تخصصی ثبت شد.');
+      setNotice('وظیفه ثبت شد؛ اجراکننده ساعتی وظایف سطح ۱ و ۲ را اجرا می‌کند و خروجی سطح ۲ به مرکز تأییدها می‌رود.');
       setView('tasks');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در ایجاد وظیفه.');
@@ -432,6 +432,27 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       setNotice('وظیفه لغو شد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در لغو وظیفه.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleRunRunner = async () => {
+    setBusyKey('runner');
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/agent/runner/run', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({}),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'اجرای اجراکننده وظایف ناموفق بود.');
+      await loadDashboard();
+      setNotice(json.notice || json.summary?.notice || 'اجراکننده وظایف اجرا شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در اجرای اجراکننده وظایف.');
     } finally {
       setBusyKey(null);
     }
@@ -482,7 +503,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       setCalTitle('');
       setCalSummary('');
       await loadDashboard();
-      setNotice('آیتم جدید در تقویم انتشار ثبت شد.');
+      setNotice('آیتم تقویم ثبت شد؛ در تاریخ سررسید، اجراکننده ساعتی آن را به وظیفه تبدیل و اجرا می‌کند.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در ثبت تقویم.');
     } finally {
@@ -502,7 +523,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'تغییر وضعیت تقویم ناموفق بود.');
       await loadDashboard();
-      setNotice(json.notice || 'وضعیت تقویم ذخیره شد؛ این تقویم انتشار خودکار انجام نمی‌دهد.');
+      setNotice(json.notice || 'وضعیت تقویم ذخیره شد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در تغییر وضعیت تقویم.');
       await loadDashboard();
@@ -1517,7 +1538,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               { label: 'وظایف دارای خطا', value: data.analytics.tasksByStatus.failed },
               { label: 'کاربران ثبت‌نام‌شده', value: data.analytics.totalUsers },
               { label: 'قسمت‌های رادیو جدید', value: data.analytics.totalRadio2Episodes },
-              { label: 'امتیاز چک‌لیست ثابت سئو', value: `${data.seoAudit.score}%` },
+              { label: 'امتیاز بررسی زنده سئو', value: `${data.seoAudit.score}%` },
               { label: 'کلید/قابلیت ثبت‌شده (نه اتصال آزموده‌شده)', value: `${data.integrations.filter((i) => i.configured).length} / ${data.integrations.length}` },
             ].map((k) => (
               <div key={k.label} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42]">
@@ -1915,6 +1936,21 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {/* 6. CONTENT CALENDAR */}
       {view === 'calendar' && data && (
         <div className="space-y-4">
+          <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-[#AAA0B4] leading-6">
+              اجراکننده هر ساعت وظایف سطح ۱ و ۲ و آیتم‌های سررسیدشده تقویم را اجرا می‌کند؛ خروجی سطح ۲ به مرکز تأییدها می‌رود،
+              تلگرامِ تأییدشده واقعاً ارسال می‌شود و اینستاگرام/یوتیوب «آماده انتشار توسط Muse/دستی» می‌ماند و منتشرشده علامت نمی‌خورد.
+            </p>
+            <button
+              type="button"
+              disabled={busyKey === 'runner'}
+              onClick={handleRunRunner}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-50 text-white text-xs font-bold cursor-pointer shrink-0"
+            >
+              {busyKey === 'runner' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              اجرای اجراکننده الان
+            </button>
+          </div>
           <form onSubmit={handleAddCalendar} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] grid grid-cols-1 md:grid-cols-12 gap-3">
             <input
               type="text"
@@ -1976,10 +2012,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                       onChange={(e) => handleUpdateCalendarStatus(item.id, e.target.value as AiCalendarStatus)}
                       className="rounded-lg bg-[#15121B] border border-[#382D42] px-2.5 py-1 text-[11px] text-[#F7F3FA]"
                     >
-                      <option value="planned">برنامه‌ریزی‌شده</option>
+                      <option value="planned">برنامه‌ریزی‌شده (اجرای خودکار در سررسید)</option>
                       <option value="draft">پیش‌نویس</option>
-                      <option value="awaiting_approval">منتظر تایید</option>
+                      <option value="running">در حال اجرا</option>
+                      <option value="awaiting_approval">منتظر تایید مدیر</option>
+                      <option value="ready">آماده انتشار توسط Muse/دستی</option>
                       <option value="published">منتشرشده (ثبت دستی)</option>
+                      <option value="failed">ناموفق</option>
                       <option value="cancelled">لغوشده</option>
                     </select>
                     <button
@@ -2119,11 +2158,11 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
             <div>
               <h3 className="text-base font-extrabold text-[#F7F3FA]">مرکز سئوی فنی و محتوایی نوا</h3>
               <p className="text-xs text-[#AAA0B4] mt-1">
-                چک‌لیست ثابت بر اساس پیکربندی شناخته‌شده کد و شمارش داخلی است؛ بررسی زنده سایت یا فراخوانی سرچ کنسول انجام نمی‌شود.
+                بررسی واقعی سایت است: sitemap و robots و متای صفحه اصلی، صفحه رشد و یک قسمت رادیو همین حالا واکشی می‌شوند. سرچ کنسول متصل نیست و داده کلیک/رتبه نمایش داده نمی‌شود.
               </p>
             </div>
             <div className="text-center px-5 py-2.5 rounded-2xl bg-[#15121B] border border-[#382D42]">
-              <p className="text-[10px] text-[#AAA0B4]">امتیاز چک‌لیست ثابت</p>
+              <p className="text-[10px] text-[#AAA0B4]">امتیاز بررسی زنده</p>
               <p className="text-2xl font-extrabold text-[#F0A7C8] tabular-nums">{data.seoAudit.score}%</p>
             </div>
           </div>
@@ -2142,7 +2181,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           : 'bg-[#15121B] text-[#AAA0B4]'
                     }`}
                   >
-                    {chk.status === 'ok' ? 'در پیکربندی تعریف شده' : chk.status === 'warning' ? 'نیازمند بهبود/آزمون واقعی' : 'ثبت‌نشده'}
+                    {chk.status === 'ok' ? 'در بررسی زنده درست است' : chk.status === 'warning' ? 'نیازمند بهبود' : 'ناموجود/متصل نیست'}
                   </span>
                 </div>
                 <p className="text-[#AAA0B4] leading-6">{chk.detail}</p>
@@ -2153,7 +2192,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
           <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold text-[#F7F3FA]">کلمات کلیدی پیشنهادی ثابت برای رشد ارگانیک (داده GSC نیست)</h4>
+              <h4 className="text-xs font-bold text-[#F7F3FA]">کلمات کلیدی پیشنهادی برای رشد ارگانیک (داده GSC نیست؛ سرچ کنسول متصل نیست)</h4>
               <button
                 type="button"
                 onClick={() => sendCommand('وضعیت سئوی سایت را بررسی کن و برنامه بهبود متاتگ و ساختار صفحات را بنویس')}

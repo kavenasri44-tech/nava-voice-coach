@@ -28,7 +28,21 @@ import {
   DEFAULT_PODCAST_OWNER_EMAIL,
   normalizeRssAudioMime,
 } from './shared/podcastRss.ts';
-import { buildRobotsTxt, buildSitemapXml } from './shared/seo.ts';
+import { buildRobotsTxt, buildSitemapXml, injectEpisodeSeo, injectRouteSeo, runLiveSeoAudit, seoRouteFor } from './shared/seo.ts';
+import {
+  accessLevelForCalendarChannel,
+  agentForCalendarChannel,
+  calendarStatusAfterTask,
+  calendarTaskInstruction,
+  emptyRunnerSummary,
+  finalizeRunnerSummary,
+  isCalendarDue,
+  isTaskDue,
+  readyNoticeForChannel,
+  RUNNER_MAX_CALENDAR_PER_RUN,
+  RUNNER_MAX_TASKS_PER_RUN,
+  RunnerRunSummary,
+} from './shared/taskRunner.ts';
 import { sanitizeAvatarId } from './shared/avatars.ts';
 import { generateRadioTtsWav, RadioTtsError } from './shared/radioTts.ts';
 import {
@@ -111,7 +125,6 @@ import {
   AiManagerTask,
   AiTaskStatus,
   buildIdempotencyKey,
-  buildLiveSeoAudit,
   checkPersianSpellingBasics,
   checkPoemDuplicate,
   getAgentSpec,
@@ -961,6 +974,355 @@ async function startServer() {
     throw lastError;
   }
 
+  // -------------------------------------------------------------------------
+  // Task & calendar runner (hourly interval + manual admin run). A promise
+  // chain serializes runner/task execution in this process so concurrent
+  // runs cannot execute or dispatch the same item twice; status transitions
+  // are persisted before any external call.
+  // -------------------------------------------------------------------------
+  let aiRunnerChain: Promise<unknown> = Promise.resolve();
+  function withAiRunnerLock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = aiRunnerChain.then(fn, fn);
+    aiRunnerChain = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
+
+  async function executeLocalAiTask(
+    taskId: string,
+    actor: string
+  ): Promise<{ ok: boolean; status: string; error?: string; httpStatus?: number; task?: AiManagerTask }> {
+    return withAiRunnerLock(async () => {
+      if (!process.env.GEMINI_API_KEY) {
+        return { ok: false, status: 'failed', error: 'کلید هوش مصنوعی در سرور تنظیم نشده است.', httpStatus: 503 };
+      }
+      const mgr = await readAiManagerStore();
+      const task = mgr.tasks.find((t) => t.id === taskId);
+      if (!task) return { ok: false, status: 'failed', error: 'وظیفه یافت نشد.', httpStatus: 404 };
+      if (task.status === 'cancelled') {
+        return { ok: false, status: 'cancelled', error: 'این وظیفه لغو شده است و قابل اجرا نیست.', httpStatus: 400, task };
+      }
+      if (task.status !== 'queued' && task.status !== 'failed') {
+        return { ok: false, status: task.status, error: `وظیفه در وضعیت «${task.status}» قابل اجرا نیست.`, httpStatus: 409, task };
+      }
+      if (task.attempts >= task.maxAttempts) {
+        return { ok: false, status: task.status, error: 'سقف تلاش مجدد برای این وظیفه تکمیل شده است.', httpStatus: 400, task };
+      }
+      task.status = 'running';
+      task.attempts += 1;
+      task.errorMessage = null;
+      task.updatedAt = new Date().toISOString();
+      await writeAiManagerStore(mgr);
+
+      const spec = getAgentSpec(task.agentId);
+      const prompt = `تو «${spec.name}» در سامانه «نوا» هستی (${spec.roleTitle}).\nشرح وظیفه:\n${task.title}\n\nدستور:\n${task.instruction}\n\nقوانین مهم:\n- خروجی کامل، حرفه‌ای، کاربردی و به زبان فارسی روان و دقیق بنویس.\n- هیچ‌گاه آمار ساختگی تولید نکن و هیچ‌گاه ادعا نکن پست یا ویدیویی به‌صورت واقعی در یوتوب یا اینستاگرام منتشر شده است.\n- در مورد اشعار فقط آثار عمومی‌الملک و مجاز را پیشنهاد بده و شاعر و منبع را دقیق ذکر کن.\n- خروجی فقط JSON باشد:\n{"summary":"خلاصه کوتاه ۱ تا ۲ خطی","outputText":"متن کامل، ساختاریافته و آماده استفاده"}`;
+      try {
+        const aiRes = await generateContentWithFallback({
+          contents: prompt,
+          config: { responseMimeType: 'application/json', temperature: 0.55 },
+        });
+        const rawText = aiRes?.text || '';
+        const parsed = safeParseJsonObject(rawText);
+        const outputText = String(parsed?.outputText || rawText).slice(0, 12000);
+        const outputSummary = String(parsed?.summary || outputText.slice(0, 180)).slice(0, 260);
+        const now = new Date().toISOString();
+        const fresh = await readAiManagerStore();
+        const freshTask = fresh.tasks.find((t) => t.id === taskId);
+        if (!freshTask) return { ok: false, status: 'failed', error: 'وظیفه یافت نشد.', httpStatus: 404 };
+        freshTask.outputText = outputText;
+        freshTask.outputSummary = outputSummary;
+        freshTask.updatedAt = now;
+        if (freshTask.accessLevel >= 2) {
+          const approval: AiApprovalRequest = {
+            id: `aprv_${crypto.randomUUID().slice(0, 10)}`,
+            taskId: freshTask.id,
+            targetKind: 'task',
+            targetId: freshTask.id,
+            agentId: freshTask.agentId,
+            title: freshTask.title,
+            summary: outputSummary,
+            payloadPreview: outputText.slice(0, 2500),
+            accessLevel: freshTask.accessLevel,
+            status: 'pending',
+            decisionNote: '',
+            createdAt: now,
+            decidedAt: null,
+          };
+          fresh.approvals.unshift(approval);
+          freshTask.approvalId = approval.id;
+          freshTask.status = 'awaiting_approval';
+        } else {
+          freshTask.status = 'completed';
+        }
+        pushAiLog(fresh, {
+          actor: 'agent',
+          agentId: freshTask.agentId,
+          action: freshTask.status === 'awaiting_approval' ? 'ارسال خروجی به مرکز تاییدها' : 'تکمیل وظیفه خودکار',
+          level: freshTask.accessLevel,
+          status: 'success',
+          details: `${freshTask.title} — ${outputSummary.slice(0, 100)} (اجرا: ${actor})`,
+        });
+        await writeAiManagerStore(fresh);
+        return { ok: true, status: freshTask.status, task: freshTask };
+      } catch (err: any) {
+        const fresh = await readAiManagerStore();
+        const freshTask = fresh.tasks.find((t) => t.id === taskId);
+        const message = err?.message ? String(err.message).slice(0, 240) : 'خطا در اجرای وظیفه.';
+        if (freshTask) {
+          freshTask.status = 'failed';
+          freshTask.errorMessage = message;
+          freshTask.updatedAt = new Date().toISOString();
+          pushAiLog(fresh, {
+            actor: 'agent',
+            agentId: freshTask.agentId,
+            action: 'خطا در اجرای وظیفه',
+            level: freshTask.accessLevel,
+            status: 'error',
+            details: `${freshTask.title}: ${message}`,
+          });
+          await writeAiManagerStore(fresh);
+        }
+        return { ok: false, status: 'failed', error: message, httpStatus: 502, task: freshTask };
+      }
+    });
+  }
+
+  async function runLocalTaskCalendarRunner(source: string): Promise<RunnerRunSummary> {
+    const summary = emptyRunnerSummary(source);
+    const now = new Date();
+
+    // 1) Due calendar entries -> tasks.
+    {
+      const mgr = await readAiManagerStore();
+      const due = mgr.calendar
+        .filter((c) => c.status === 'planned' && isCalendarDue(c.scheduledDate, now))
+        .slice(0, RUNNER_MAX_CALENDAR_PER_RUN);
+      for (const entry of due) {
+        let taskId = entry.taskId || '';
+        if (!taskId) {
+          const key = `calendar:${entry.id}`;
+          const existing = mgr.tasks.find((t) => t.idempotencyKey === key);
+          if (existing) {
+            taskId = existing.id;
+          } else {
+            const ts = new Date().toISOString();
+            const task: AiManagerTask = {
+              id: `task_${crypto.randomUUID().slice(0, 10)}`,
+              agentId: agentForCalendarChannel(entry.channel),
+              title: entry.title.slice(0, 120),
+              instruction: calendarTaskInstruction(entry),
+              sourceCommand: `تقویم انتشار ${entry.id}`,
+              idempotencyKey: key,
+              accessLevel: accessLevelForCalendarChannel(entry.channel),
+              status: 'queued',
+              attempts: 0,
+              maxAttempts: 3,
+              outputText: '',
+              outputSummary: '',
+              errorMessage: null,
+              scheduledFor: null,
+              approvalId: null,
+              createdAt: ts,
+              updatedAt: ts,
+            };
+            mgr.tasks.unshift(task);
+            taskId = task.id;
+          }
+          entry.taskId = taskId;
+        }
+        entry.status = 'running';
+        summary.calendarConverted += 1;
+      }
+      if (due.length) await writeAiManagerStore(mgr);
+
+      for (const entry of due) {
+        const taskId = entry.taskId || '';
+        const mgrNow = await readAiManagerStore();
+        const task = mgrNow.tasks.find((t) => t.id === taskId);
+        let taskStatus: string = task ? task.status : 'failed';
+        if (task && (taskStatus === 'queued' || taskStatus === 'failed')) {
+          if (task.accessLevel >= 3) {
+            summary.skipped += 1;
+            const revert = await readAiManagerStore();
+            const cal = revert.calendar.find((c) => c.id === entry.id);
+            if (cal) cal.status = 'planned';
+            await writeAiManagerStore(revert);
+            summary.items.push({ kind: 'calendar', id: entry.id, title: entry.title, outcome: 'skipped', detail: 'وظیفه سطح ۳ خودکار اجرا نمی‌شود و نیازمند مجوز ویژه مدیر است.' });
+            continue;
+          }
+          const outcome = await executeLocalAiTask(taskId, `runner:${source}`);
+          taskStatus = outcome.status;
+          if (outcome.ok) {
+            summary.tasksExecuted += 1;
+            if (taskStatus === 'awaiting_approval') summary.tasksAwaitingApproval += 1;
+          } else {
+            summary.failed += 1;
+          }
+        }
+        const calStatus = calendarStatusAfterTask(entry.channel, taskStatus);
+        const fresh = await readAiManagerStore();
+        const cal = fresh.calendar.find((c) => c.id === entry.id);
+        if (cal) cal.status = calStatus;
+        pushAiLog(fresh, {
+          actor: 'agent',
+          agentId: agentForCalendarChannel(entry.channel),
+          action: 'اجرای آیتم تقویم سررسیدشده',
+          level: accessLevelForCalendarChannel(entry.channel),
+          status: calStatus === 'failed' ? 'error' : 'success',
+          details: `${entry.title} -> ${calStatus}`,
+        });
+        await writeAiManagerStore(fresh);
+        if (calStatus === 'ready') summary.readyForManualPublish += 1;
+        summary.items.push({
+          kind: 'calendar',
+          id: entry.id,
+          title: entry.title,
+          outcome: calStatus,
+          detail:
+            calStatus === 'ready' || calStatus === 'awaiting_approval'
+              ? readyNoticeForChannel(entry.channel)
+              : calStatus === 'failed'
+                ? 'اجرای وظیفه تقویم ناموفق بود؛ جزئیات در وظیفه ثبت شد.'
+                : `وضعیت تقویم: ${calStatus}`,
+        });
+      }
+    }
+
+    // 2) Approved Telegram tasks -> real dispatch (serialized).
+    await withAiRunnerLock(async () => {
+      const mgr = await readAiManagerStore();
+      const approved = mgr.tasks
+        .filter((t) => t.status === 'approved' && t.agentId === 'telegram')
+        .slice(0, RUNNER_MAX_TASKS_PER_RUN);
+      for (const task of approved) {
+        const botToken = process.env.TELEGRAM_BOT_TOKEN;
+        const channelId = process.env.TELEGRAM_CHANNEL_ID;
+        if (!botToken || !channelId) {
+          summary.failed += 1;
+          summary.items.push({ kind: 'telegram_dispatch', id: task.id, title: task.title, outcome: 'failed', detail: 'کلید ربات تلگرام روی سرور ثبت نشده؛ پیام تأییدشده ارسال نشد.' });
+          continue;
+        }
+        task.status = 'running';
+        task.attempts += 1;
+        task.updatedAt = new Date().toISOString();
+        await writeAiManagerStore(mgr);
+        try {
+          const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: channelId, text: task.outputText.slice(0, 3900) }),
+          });
+          const tgResult = await readTelegramResult(tgRes, botToken);
+          const fresh = await readAiManagerStore();
+          const freshTask = fresh.tasks.find((t) => t.id === task.id);
+          if (tgResult.ok) {
+            if (freshTask) {
+              freshTask.status = 'completed';
+              freshTask.errorMessage = null;
+              freshTask.updatedAt = new Date().toISOString();
+            }
+            for (const cal of fresh.calendar) {
+              if (cal.taskId === task.id && cal.channel === 'telegram' && ['running', 'awaiting_approval', 'ready'].includes(cal.status)) {
+                cal.status = 'published';
+              }
+            }
+            const detail = tgResult.messageId
+              ? `پیام تأییدشده واقعاً در کانال تلگرام منتشر شد. (شناسه پیام: ${tgResult.messageId})`
+              : 'پیام تأییدشده واقعاً در کانال تلگرام منتشر شد.';
+            pushAiLog(fresh, { actor: 'agent', agentId: 'telegram', action: 'ارسال وظیفه تأییدشده تلگرام', level: 2, status: 'success', details: `${task.title} | ${detail}` });
+            await writeAiManagerStore(fresh);
+            summary.telegramSent += 1;
+            summary.items.push({ kind: 'telegram_dispatch', id: task.id, title: task.title, outcome: 'published', detail });
+          } else {
+            const detail = `ارسال تلگرام ناموفق بود و چیزی منتشر نشد: ${tgResult.description || `HTTP ${tgRes.status}`}`;
+            if (freshTask) {
+              freshTask.status = 'approved';
+              freshTask.errorMessage = detail;
+              freshTask.updatedAt = new Date().toISOString();
+            }
+            pushAiLog(fresh, { actor: 'agent', agentId: 'telegram', action: 'خطا در ارسال وظیفه تأییدشده تلگرام', level: 2, status: 'error', details: `${task.title} | ${detail}` });
+            await writeAiManagerStore(fresh);
+            summary.failed += 1;
+            summary.items.push({ kind: 'telegram_dispatch', id: task.id, title: task.title, outcome: 'failed', detail });
+          }
+        } catch {
+          const detail = 'ارتباط با تلگرام نامشخص قطع شد؛ برای جلوگیری از ارسال تکراری، وظیفه ناموفق علامت خورد و کانال باید دستی بررسی شود.';
+          const fresh = await readAiManagerStore();
+          const freshTask = fresh.tasks.find((t) => t.id === task.id);
+          if (freshTask) {
+            freshTask.status = 'failed';
+            freshTask.errorMessage = detail;
+            freshTask.updatedAt = new Date().toISOString();
+          }
+          pushAiLog(fresh, { actor: 'agent', agentId: 'telegram', action: 'خطای نامشخص ارسال تلگرام', level: 2, status: 'error', details: `${task.title} | ${detail}` });
+          await writeAiManagerStore(fresh);
+          summary.failed += 1;
+          summary.items.push({ kind: 'telegram_dispatch', id: task.id, title: task.title, outcome: 'failed', detail });
+        }
+      }
+    });
+
+    // 3) Queued low-level tasks.
+    {
+      const mgr = await readAiManagerStore();
+      let budget = RUNNER_MAX_TASKS_PER_RUN;
+      for (const task of mgr.tasks.filter((t) => t.status === 'queued')) {
+        if (budget <= 0) break;
+        if (task.accessLevel >= 3 || !isTaskDue(task.scheduledFor, now) || task.attempts >= task.maxAttempts) {
+          summary.skipped += 1;
+          continue;
+        }
+        budget -= 1;
+        const outcome = await executeLocalAiTask(task.id, `runner:${source}`);
+        if (outcome.ok) {
+          summary.tasksExecuted += 1;
+          if (outcome.status === 'awaiting_approval') summary.tasksAwaitingApproval += 1;
+          if (outcome.status === 'completed' && (task.agentId === 'instagram' || task.agentId === 'youtube')) {
+            summary.readyForManualPublish += 1;
+          }
+          summary.items.push({
+            kind: 'task',
+            id: task.id,
+            title: task.title,
+            outcome: outcome.status,
+            detail:
+              outcome.status === 'awaiting_approval'
+                ? 'خروجی تولید و به مرکز تأییدها رفت؛ چیزی منتشر نشد.'
+                : task.agentId === 'instagram' || task.agentId === 'youtube'
+                  ? readyNoticeForChannel(task.agentId)
+                  : 'وظیفه اجرا و خروجی آن ثبت شد.',
+          });
+        } else if (outcome.httpStatus === 409) {
+          summary.skipped += 1;
+        } else {
+          summary.failed += 1;
+          summary.items.push({ kind: 'task', id: task.id, title: task.title, outcome: 'failed', detail: outcome.error || 'اجرای وظیفه ناموفق بود.' });
+        }
+      }
+    }
+
+    finalizeRunnerSummary(summary);
+    const mgr = await readAiManagerStore();
+    pushAiLog(mgr, {
+      actor: 'agent',
+      agentId: 'system',
+      action: 'اجرای اجراکننده وظایف و تقویم',
+      level: 1,
+      status: summary.failed ? 'warning' : 'success',
+      details: summary.notice,
+    });
+    await writeAiManagerStore(mgr);
+    return summary;
+  }
+
+  // Hourly runner in the Node deployment (Worker uses the hourly cron).
+  const runnerInterval = setInterval(() => {
+    runLocalTaskCalendarRunner('interval').catch((err) => console.error('Task/calendar runner failed:', err));
+  }, 60 * 60 * 1000);
+  if (typeof runnerInterval.unref === 'function') runnerInterval.unref();
+
   // Endpoints: Audio Analysis
   app.post('/api/analyze-audio', async (req, res) => {
     try {
@@ -1324,7 +1686,7 @@ async function startServer() {
 
   app.get('/api/radio/rss.xml', async (req, res) => {
     try {
-      const tracks = await readLocalTracks();
+      const [tracks, radio2] = await Promise.all([readLocalTracks(), readRadio2Store()]);
       const approved = tracks
         .filter((t) => (t.status ?? 'approved') === 'approved')
         .slice()
@@ -1406,7 +1768,7 @@ async function startServer() {
 
   app.get('/sitemap.xml', async (req, res) => {
     try {
-      const tracks = await readLocalTracks();
+      const [tracks, radio2] = await Promise.all([readLocalTracks(), readRadio2Store()]);
       const approved = tracks
         .filter((t) => (t.status ?? 'approved') === 'approved')
         .slice()
@@ -1418,7 +1780,13 @@ async function startServer() {
       const origin = `${rawProto}://${host}`;
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=300');
-      res.send(buildSitemapXml(origin, approved));
+      const episodes = radio2.episodes
+        .filter((e) => e.status === 'published')
+        .slice()
+        .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
+        .slice(0, 500)
+        .map((e) => ({ id: e.id, publishedAt: e.publishedAt, updatedAt: e.updatedAt }));
+      res.send(buildSitemapXml(origin, approved, episodes));
     } catch (err) {
       console.error('Failed to build sitemap.xml:', err);
       res.status(500).type('text/plain').send('Failed to generate sitemap.');
@@ -4496,12 +4864,7 @@ ${sectionList.join('\n')}
       const totalRadio2Plays = publishedEpisodes.reduce((a, e) => a + (e.playsCount || 0), 0);
       const gscOk = Boolean(process.env.GSC_SITE_URL && process.env.GSC_ACCESS_TOKEN);
       const origin = process.env.APP_URL || `${req.protocol}://${req.get('host') || 'studionava.ir'}`;
-      const seoAudit = buildLiveSeoAudit({
-        origin,
-        approvedTracksCount: approvedTracks,
-        publishedEpisodesCount: publishedEpisodes.length,
-        gscConnected: gscOk,
-      });
+      const seoAudit = await runLiveSeoAudit({ origin, gscConfigured: gscOk });
 
       const tasksByStatus: Record<AiTaskStatus, number> = {
         queued: 0,
@@ -4567,11 +4930,9 @@ ${sectionList.join('\n')}
         readJsonArray<StoredRadioTrack>(TRACKS_FILE).catch(() => []),
       ]);
       const origin = process.env.APP_URL || `${req.protocol}://${req.get('host') || 'studionava.ir'}`;
-      const seoAudit = buildLiveSeoAudit({
+      const seoAudit = await runLiveSeoAudit({
         origin,
-        approvedTracksCount: tracks.filter((t) => t.status === 'approved').length,
-        publishedEpisodesCount: radio2.episodes.filter((e) => e.status === 'published').length,
-        gscConnected: Boolean(process.env.GSC_SITE_URL && process.env.GSC_ACCESS_TOKEN),
+        gscConfigured: Boolean(process.env.GSC_SITE_URL && process.env.GSC_ACCESS_TOKEN),
       });
       res.json({ seoAudit });
     } catch {
@@ -4755,91 +5116,22 @@ ${sectionList.join('\n')}
     if (!(await isRequestAdmin(req))) {
       return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
     }
-    if (!process.env.GEMINI_API_KEY) {
-      return res.status(503).json({ error: 'کلید هوش مصنوعی در سرور تنظیم نشده است.' });
+    const outcome = await executeLocalAiTask(req.params.id, 'manual');
+    if (!outcome.ok) {
+      return res.status(outcome.httpStatus || 502).json({ error: outcome.error || 'اجرای وظیفه با خطا مواجه شد.', task: outcome.task });
+    }
+    res.json({ task: outcome.task, status: outcome.status });
+  });
+
+  app.post(['/api/admin/agent/runner/run', '/api/admin/ai-manager/runner/run'], async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
     }
     try {
-      const mgr = await readAiManagerStore();
-      const task = mgr.tasks.find((t) => t.id === req.params.id);
-      if (!task) return res.status(404).json({ error: 'وظیفه یافت نشد.' });
-      if (task.status === 'cancelled') {
-        return res.status(400).json({ error: 'این وظیفه لغو شده است و قابل اجرا نیست.' });
-      }
-      if (task.attempts >= task.maxAttempts) {
-        return res.status(400).json({ error: 'سقف تلاش مجدد برای این وظیفه تکمیل شده است.' });
-      }
-      task.status = 'running';
-      task.attempts += 1;
-      task.errorMessage = null;
-      task.updatedAt = new Date().toISOString();
-      await writeAiManagerStore(mgr);
-
-      const spec = getAgentSpec(task.agentId);
-      const prompt = `تو «${spec.name}» در سامانه «نوا» هستی (${spec.roleTitle}).\nشرح وظیفه:\n${task.title}\n\nدستور:\n${task.instruction}\n\nقوانین مهم:\n- خروجی کامل، حرفه‌ای، کاربردی و به زبان فارسی روان و دقیق بنویس.\n- هیچ‌گاه آمار ساختگی تولید نکن و هیچ‌گاه ادعا نکن پست یا ویدیویی به‌صورت واقعی در یوتوب یا اینستاگرام منتشر شده است.\n- در مورد اشعار فقط آثار عمومی‌الملک و مجاز را پیشنهاد بده و شاعر و منبع را دقیق ذکر کن.\n- خروجی فقط JSON باشد:\n{"summary":"خلاصه کوتاه ۱ تا ۲ خطی","outputText":"متن کامل، ساختاریافته و آماده استفاده"}`;
-
-      const aiRes = await generateContentWithFallback({
-        contents: prompt,
-        config: { responseMimeType: 'application/json', temperature: 0.55 },
-      });
-      const rawText = aiRes?.text || '';
-      const parsed = safeParseJsonObject(rawText);
-      const outputText = String(parsed?.outputText || rawText).slice(0, 12000);
-      const outputSummary = String(parsed?.summary || outputText.slice(0, 180)).slice(0, 260);
-      const now = new Date().toISOString();
-
-      task.outputText = outputText;
-      task.outputSummary = outputSummary;
-      task.updatedAt = now;
-
-      if (task.accessLevel >= 2) {
-        const approval: AiApprovalRequest = {
-          id: `aprv_${crypto.randomUUID().slice(0, 10)}`,
-          taskId: task.id,
-          agentId: task.agentId,
-          title: task.title,
-          summary: outputSummary,
-          payloadPreview: outputText.slice(0, 2500),
-          accessLevel: task.accessLevel,
-          status: 'pending',
-          decisionNote: '',
-          createdAt: now,
-          decidedAt: null,
-        };
-        mgr.approvals.unshift(approval);
-        task.approvalId = approval.id;
-        task.status = 'awaiting_approval';
-      } else {
-        task.status = 'completed';
-      }
-
-      pushAiLog(mgr, {
-        actor: 'agent',
-        agentId: task.agentId,
-        action: task.status === 'awaiting_approval' ? 'ارسال خروجی به مرکز تاییدها' : 'تکمیل وظیفه خودکار',
-        level: task.accessLevel,
-        status: 'success',
-        details: `${task.title} — ${outputSummary.slice(0, 100)}`,
-      });
-      await writeAiManagerStore(mgr);
-      res.json({ task });
-    } catch (err: any) {
-      const mgr = await readAiManagerStore();
-      const task = mgr.tasks.find((t) => t.id === req.params.id);
-      if (task) {
-        task.status = 'failed';
-        task.errorMessage = err?.message ? String(err.message).slice(0, 240) : 'خطا در اجرای وظیفه.';
-        task.updatedAt = new Date().toISOString();
-        pushAiLog(mgr, {
-          actor: 'agent',
-          agentId: task.agentId,
-          action: 'خطا در اجرای وظیفه',
-          level: task.accessLevel,
-          status: 'error',
-          details: `${task.title}: ${task.errorMessage}`,
-        });
-        await writeAiManagerStore(mgr);
-      }
-      res.status(502).json({ error: 'اجرای وظیفه با خطا مواجه شد.' });
+      const summary = await runLocalTaskCalendarRunner('manual');
+      res.json({ ok: summary.ok, summary, notice: summary.notice });
+    } catch {
+      res.status(500).json({ error: 'اجرای اجراکننده وظایف ناموفق بود.' });
     }
   });
 
@@ -5068,7 +5360,7 @@ ${sectionList.join('\n')}
     if (!(await isRequestAdmin(req))) {
       return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
     }
-    const validStatuses = new Set<AiCalendarStatus>(['planned', 'draft', 'awaiting_approval', 'published', 'cancelled']);
+    const validStatuses = new Set<AiCalendarStatus>(['planned', 'draft', 'running', 'awaiting_approval', 'ready', 'published', 'failed', 'cancelled']);
     try {
       const mgr = await readAiManagerStore();
       const entry = mgr.calendar.find((c) => c.id === req.params.id);
@@ -5085,8 +5377,10 @@ ${sectionList.join('\n')}
         entry,
         notice:
           entry.status === 'published'
-            ? 'وضعیت «منتشرشده» فقط به‌صورت ثبت دستی ذخیره شد؛ این تقویم چیزی منتشر نمی‌کند.'
-            : 'وضعیت تقویم ذخیره شد؛ این تقویم انتشار خودکار انجام نمی‌دهد.',
+            ? 'وضعیت «منتشرشده» فقط به‌صورت ثبت دستی ذخیره شد؛ انتشار واقعی فقط برای تلگرامِ تأییدشده توسط اجراکننده انجام می‌شود.'
+            : entry.status === 'planned'
+              ? 'وضعیت تقویم ذخیره شد؛ آیتم سررسیدشده توسط اجراکننده ساعتی به وظیفه تبدیل و اجرا می‌شود.'
+              : 'وضعیت تقویم ذخیره شد.',
       });
     } catch {
       res.status(500).json({ error: 'خطا در به‌روزرسانی تقویم.' });
@@ -6642,6 +6936,79 @@ ${sectionList.join('\n')}
       res.status(500).json({ error: 'خطا در ثبت تصمیم تأیید.' });
     }
   });
+
+  // Server-rendered SEO pages: episode pages and growth routes carry real
+  // meta, JSON-LD and a semantic content block; the SPA then takes over.
+  const readSpaIndexHtml = async (): Promise<string> => {
+    const candidates =
+      process.env.NODE_ENV === 'production'
+        ? [path.join(process.cwd(), 'dist', 'index.html'), path.join(process.cwd(), 'index.html')]
+        : [path.join(process.cwd(), 'index.html')];
+    for (const candidate of candidates) {
+      try {
+        return await fs.readFile(candidate, 'utf-8');
+      } catch {
+        // try next candidate
+      }
+    }
+    return '<!doctype html><html lang="fa" dir="rtl"><head><title>استودیو نوا</title></head><body><div id="root"></div></body></html>';
+  };
+  const requestOrigin = (req: express.Request): string => {
+    const host = req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`;
+    const proto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+    return `${proto}://${host}`;
+  };
+
+  app.get('/radio/episode/:id', async (req, res) => {
+    try {
+      const radio2 = await readRadio2Store();
+      const episode = radio2.episodes.find((e) => e.id === req.params.id && e.status === 'published');
+      if (!episode) return res.status(404).type('text/plain; charset=utf-8').send('قسمت رادیویی یافت نشد.');
+      const html = await readSpaIndexHtml();
+      const ext = episode.mimeType?.includes('wav') ? 'wav' : episode.mimeType?.includes('webm') ? 'webm' : 'mp3';
+      res
+        .status(200)
+        .type('text/html; charset=utf-8')
+        .setHeader('Cache-Control', 'public, max-age=300')
+        .send(
+          injectEpisodeSeo(html, requestOrigin(req), {
+            id: episode.id,
+            title: episode.title,
+            summary: episode.summary,
+            description: episode.description,
+            transcript: episode.transcript,
+            hostName: episode.hostName,
+            categoryLabel: episode.categoryLabel,
+            durationSeconds: episode.durationSeconds,
+            publishedAt: episode.publishedAt,
+            updatedAt: episode.updatedAt,
+            audioUrl: episode.audioUrl || `/api/radio2/audio/${encodeURIComponent(episode.id)}.${ext}`,
+            audioMimeType: episode.mimeType,
+          })
+        );
+    } catch {
+      res.status(500).type('text/plain; charset=utf-8').send('خطا در بارگذاری صفحه قسمت.');
+    }
+  });
+
+  app.get(
+    ['/hafez', '/voice-card', '/challenge', '/radio', '/studio', '/coaches', '/karaoke', '/community', '/discover'],
+    async (req, res, next) => {
+      if (process.env.NODE_ENV !== 'production') return next();
+      const route = seoRouteFor(req.path);
+      if (!route) return next();
+      try {
+        const html = await readSpaIndexHtml();
+        res
+          .status(200)
+          .type('text/html; charset=utf-8')
+          .setHeader('Cache-Control', 'public, max-age=300')
+          .send(injectRouteSeo(html, requestOrigin(req), route));
+      } catch {
+        next();
+      }
+    }
+  );
 
   const httpServer = http.createServer(app);
 

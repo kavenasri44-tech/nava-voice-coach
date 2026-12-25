@@ -18,4 +18,4 @@ database_id = "6cc4a119-6a9d-4c3f-a4b3-de0d4ad7c5ca"
 TELEGRAM_CHANNEL_ID = "@studonava"
 
 [triggers]
-crons = ["30 5 * * *"]
+crons = ["30 5 * * *", "0 * * * *"]

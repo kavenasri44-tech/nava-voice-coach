@@ -86,7 +86,7 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
                 className="px-5 py-2.5 rounded-full bg-gradient-to-l from-[#B84A69] to-[#B65678] hover:from-[#E2859B] hover:to-[#B84A69] text-[#FAF3EA] text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>رزرو تبلیغ ({contactHandle})</span>
+                <span>رزرو تبلیغ — پشتیبانی تلگرام <span dir="ltr" className="font-mono">{contactHandle}</span></span>
               </a>
               <button
                 type="button"
@@ -106,7 +106,7 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
               </div>
               <p className="text-[#B9A7B8]">
                 جایگاه‌های <span className="font-mono text-[#FAF3EA]">nava-ad-slot-leaderboard</span> و{' '}
-                <span className="font-mono text-[#FAF3EA]">nava-ad-slot-banner</span> برای درج اسکریپت تبلیغاتی یا بنر مستقیم از پنل مدیریت آماده هستند. برای هماهنگی در تلگرام به{' '}
+                <span className="font-mono text-[#FAF3EA]">nava-ad-slot-banner</span> برای درج اسکریپت تبلیغاتی یا بنر مستقیم از پنل مدیریت آماده هستند. برای هماهنگی با پشتیبانی تلگرام به{' '}
                 <a
                   href={contactUrl}
                   target="_blank"

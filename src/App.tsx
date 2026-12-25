@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
+import React, { Component, Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
 import { Flame, Coffee, AlertCircle, Share2, Download, Megaphone, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import VoiceRecorder from './components/VoiceRecorder';
@@ -59,6 +59,53 @@ function TabLoadingFallback() {
     </div>
   );
 }
+
+class RadioErrorBoundary extends Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  declare props: { children: React.ReactNode };
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error('Radio section failed to render:', error);
+  }
+  render() {
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <div role="alert" className="bg-[#211B29] border border-rose-500/35 rounded-2xl p-6 sm:p-8 text-center space-y-3">
+        <h2 className="text-base font-extrabold text-[#F7F3FA]">رادیو نوا بارگذاری نشد</h2>
+        <p className="text-xs text-[#AAA0B4] leading-6">
+          در نمایش بخش رادیو خطایی رخ داد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید؛ بقیه بخش‌های سایت در دسترس‌اند.
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold cursor-pointer"
+        >
+          تلاش دوباره
+        </button>
+      </div>
+    );
+  }
+}
+
+function RadioLoadingFallback() {
+  return (
+    <div role="status" aria-live="polite" className="bg-[#211B29] border border-[#382D42] rounded-2xl p-6 space-y-4">
+      <p className="text-xs text-[#AAA0B4]">در حال بارگذاری رادیو نوا...</p>
+      <div className="animate-pulse space-y-3" aria-hidden="true">
+        <div className="h-5 w-2/3 rounded-lg bg-[#382D42]/70" />
+        <div className="h-4 w-1/2 rounded-lg bg-[#382D42]/50" />
+        <div className="h-28 rounded-2xl bg-[#15121B]/80 border border-[#382D42]/60" />
+        <div className="h-10 w-44 rounded-xl bg-[#382D42]/60" />
+      </div>
+    </div>
+  );
+}
+
 import {
   TELEGRAM_CHANNEL_URL,
   TELEGRAM_SUPPORT_HANDLE,
@@ -184,6 +231,7 @@ function NavaAppShell() {
         '/karaoke': 'karaoke',
       };
       if (pathTabs[path]) return pathTabs[path];
+      if (path.startsWith('/radio/episode/')) return 'radio';
       if (params.get('admin') === '1' || window.location.hash === '#admin') return 'admin';
       if (params.get('community') === '1' || window.location.hash === '#community') return 'community';
       if (params.get('fun')) return 'fun';
@@ -1311,13 +1359,15 @@ function NavaAppShell() {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.2 }}
             >
-              <Suspense fallback={<TabLoadingFallback />}>
+              <RadioErrorBoundary>
+              <Suspense fallback={<RadioLoadingFallback />}>
                 <RadioStation
                   authToken={authToken}
                   defaultSenderName={currentUser?.displayName || ''}
                   onRequireAuth={() => setIsAuthModalOpen(true)}
                 />
               </Suspense>
+              </RadioErrorBoundary>
             </motion.div>
           )}
                 </AnimatePresence>
@@ -1366,7 +1416,7 @@ function NavaAppShell() {
             rel="noopener noreferrer"
             className="text-[#8CD4F5] hover:text-[#FAF3EA] transition font-semibold"
           >
-            کانال تلگرام نوا
+            کانال تلگرام نوا <span dir="ltr" className="font-mono">@studonava</span>
           </a>
           <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
           <a
@@ -1391,10 +1441,9 @@ function NavaAppShell() {
             href={sanitizeSafeUrl(siteConfig.adContactUrl, TELEGRAM_SUPPORT_URL) || TELEGRAM_SUPPORT_URL}
             target="_blank"
             rel="noopener noreferrer"
-            dir="ltr"
-            className="font-mono text-[#E9BE82] hover:text-[#FAF3EA] transition"
+            className="text-[#E9BE82] hover:text-[#FAF3EA] transition font-semibold"
           >
-            {siteConfig.adContactHandle || TELEGRAM_SUPPORT_HANDLE}
+            پشتیبانی تلگرام <span dir="ltr" className="font-mono">{siteConfig.adContactHandle || TELEGRAM_SUPPORT_HANDLE}</span>
           </a>
           <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
           <button
