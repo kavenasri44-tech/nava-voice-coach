@@ -30,6 +30,7 @@ import {
 } from './shared/podcastRss.ts';
 import { buildRobotsTxt, buildSitemapXml } from './shared/seo.ts';
 import { sanitizeAvatarId } from './shared/avatars.ts';
+import { generateRadioTtsWav, RadioTtsError } from './shared/radioTts.ts';
 import {
   buildFallbackTelegramPost,
   buildTelegramDailyPrompt,
@@ -134,7 +135,6 @@ import {
   GrowthReportRecord,
   GrowthSocialChannel,
   GrowthSocialDraft,
-  INITIAL_DISCOVERY_SOURCES,
   OutreachConsentStatus,
   OutreachContact,
   OutreachRole,
@@ -255,23 +255,7 @@ function emptyAiManagerStore(): LocalAiManagerStore {
     chat: [],
     poems: [],
     campaigns: [],
-    opportunities: INITIAL_DISCOVERY_SOURCES.map((s, idx) => ({
-      id: `opp_seed_${idx + 1}`,
-      title: s.title,
-      sourceUrl: s.sourceUrl,
-      category: s.category,
-      audienceFit: s.audienceFit,
-      authority: s.authority,
-      costType: s.costType,
-      estimatedReach: s.estimatedReach,
-      score: computeOpportunityScore(s.audienceFit, s.authority, s.costType, s.estimatedReach),
-      tailoredPitch: '',
-      status: 'discovered',
-      resultNote: s.resultNote,
-      antiSpamChecked: true,
-      createdAt: now,
-      updatedAt: now,
-    })),
+    opportunities: [],
     outreach: [],
     socialDrafts: [],
     referrals: [],
@@ -295,7 +279,7 @@ async function readAiManagerStore(): Promise<LocalAiManagerStore> {
       chat: Array.isArray(parsed.chat) ? parsed.chat : [],
       poems: Array.isArray(parsed.poems) ? parsed.poems : [],
       campaigns: Array.isArray(parsed.campaigns) ? parsed.campaigns : [],
-      opportunities: Array.isArray(parsed.opportunities) && parsed.opportunities.length > 0 ? parsed.opportunities : seed.opportunities,
+      opportunities: (Array.isArray(parsed.opportunities) ? parsed.opportunities : []).filter((o) => !String(o?.id || '').startsWith('opp_seed_')),
       outreach: Array.isArray(parsed.outreach) ? parsed.outreach : [],
       socialDrafts: Array.isArray(parsed.socialDrafts) ? parsed.socialDrafts : [],
       referrals: Array.isArray(parsed.referrals) ? parsed.referrals : [],
@@ -339,7 +323,7 @@ function buildLocalIntegrations(): IntegrationStatus[] {
   );
   const instagramOk = Boolean(process.env.INSTAGRAM_ACCESS_TOKEN && process.env.INSTAGRAM_ACCOUNT_ID);
   const gscOk = Boolean(process.env.GSC_SITE_URL && process.env.GSC_ACCESS_TOKEN);
-  const ttsOk = Boolean(process.env.TTS_API_URL && process.env.TTS_API_KEY);
+  const ttsOk = Boolean(process.env.GEMINI_API_KEY?.trim());
   return [
     {
       id: 'gemini',
@@ -402,9 +386,9 @@ function buildLocalIntegrations(): IntegrationStatus[] {
       category: 'تولید صوت',
       configured: ttsOk,
       verified: false,
-      statusLabel: ttsOk ? 'کلید ثبت شده؛ این TTS در تولید رادیو مصرف نمی‌شود' : 'غیرفعال — بارگذاری دستی فایل صوتی',
-      requiredEnvVars: ['TTS_API_URL', 'TTS_API_KEY'],
-      capabilities: ['بدون مصرف‌کننده در خط تولید رادیو'],
+      statusLabel: ttsOk ? 'TTS جمینای در تولید رادیو فعال است (کلید ثبت شده؛ اعتبار در هر تولید آزموده می‌شود)' : 'غیرفعال — کلید GEMINI_API_KEY ثبت نشده؛ بارگذاری دستی فایل صوتی',
+      requiredEnvVars: ['GEMINI_API_KEY'],
+      capabilities: ['تولید صدای گویندگی فارسی از متن سناریو در استودیو رادیو', 'ذخیره WAV در پرونده و اتصال به قسمت'],
       fallbackMode: 'بارگذاری فایل صوتی ضبط‌شده در استودیو رادیو',
     },
     {
@@ -1378,10 +1362,28 @@ async function startServer() {
       const host = req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`;
       const rawProto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
       const origin = `${rawProto}://${host}`;
+      const radio2Store = await readRadio2Store();
+      const episodes = radio2Store.episodes
+        .filter((e) => e.status === 'published' && e.audioUrl && (e.byteSize || 0) > 0)
+        .slice()
+        .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
+        .slice(0, 50)
+        .map((e) => ({
+          id: e.id,
+          title: e.title,
+          description: e.description || e.summary || '',
+          hostName: e.hostName || 'رادیو نوا',
+          categoryLabel: e.categoryLabel || '',
+          durationSeconds: e.durationSeconds || 0,
+          mimeType: e.mimeType || 'audio/mpeg',
+          byteSize: e.byteSize || 0,
+          publishedAt: e.publishedAt,
+        }));
       const xml = buildPodcastRssXml({
         origin,
         ownerEmail: process.env.PODCAST_OWNER_EMAIL || DEFAULT_PODCAST_OWNER_EMAIL,
         tracks: enriched,
+        episodes,
       });
 
       res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
@@ -3541,7 +3543,7 @@ ${sectionList.join('\n')}
 
   app.get('/api/radio2/audio/:id', async (req, res) => {
     try {
-      const safeKey = sanitizeSafeId(req.params.id);
+      const safeKey = sanitizeSafeId(String(req.params.id).replace(/\.(mp3|wav|ogg|webm|m4a)$/i, ''));
       if (!safeKey) return res.status(400).json({ error: 'شناسه نامعتبر است.' });
       const store = await readRadio2Store();
       const entry = store.audioIndex[safeKey];
@@ -3846,7 +3848,21 @@ ${sectionList.join('\n')}
       if (typeof body.stage === 'string' && validStages.has(body.stage as RadioJobStage)) {
         const nextStage = body.stage as RadioJobStage;
         if (nextStage === 'published' && job.stage !== 'approved' && !job.publishedEpisodeId) {
-          return res.status(400).json({ error: 'انتشار تنها پس از تایید مدیر مجاز است.' });
+          return res.status(409).json({ error: 'انتشار تنها پس از تایید مدیر مجاز است.' });
+        }
+        if (nextStage === 'approved' && job.stage !== 'approved' && job.stage !== 'published') {
+          const gateLicenseId = typeof body.licenseId === 'string' ? body.licenseId || null : body.licenseId === null ? null : job.licenseId;
+          if (!job.audioUrl || !(job.audioByteSize > 0)) {
+            return res.status(409).json({ error: 'تأیید ممکن نیست: پرونده هنوز فایل صوتی ندارد. ابتدا صدا را با TTS تولید یا بارگذاری کنید.' });
+          }
+          if (!gateLicenseId) {
+            return res.status(409).json({ error: 'تأیید ممکن نیست: مجوز رسانه پرونده انتخاب نشده است.' });
+          }
+          const gateLicense = store.licenses.find((l) => l.id === gateLicenseId);
+          if (!gateLicense) return res.status(404).json({ error: 'مجوز رسانه انتخاب‌شده یافت نشد.' });
+          if (!gateLicense.siteAllowed && !gateLicense.aiGenerated) {
+            return res.status(409).json({ error: 'تأیید ممکن نیست: مجوز انتخاب‌شده اجازه انتشار در سایت را نمی‌دهد.' });
+          }
         }
         job.stage = nextStage;
         if (nextStage === 'approved') {
@@ -4047,6 +4063,81 @@ ${sectionList.join('\n')}
     }
   });
 
+  app.post('/api/admin/radio2/jobs/:id/generate-tts', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    if (!process.env.GEMINI_API_KEY?.trim()) {
+      return res.status(503).json({ error: 'تولید صدا ممکن نیست: کلید GEMINI_API_KEY در تنظیمات سرور ثبت نشده است. فایل صوتی را دستی بارگذاری کنید.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const job = store.jobs.find((j) => j.id === req.params.id);
+      if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
+      const script = String(job.scriptText || '').trim();
+      if (!script) {
+        return res.status(409).json({ error: 'تولید صدا ممکن نیست: متن سناریو خالی است. ابتدا نقش نویسنده متن را اجرا کنید.' });
+      }
+      const tts = await generateRadioTtsWav(process.env.GEMINI_API_KEY, script);
+      if (tts.wavBytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
+        return res.status(409).json({ error: 'صدای تولیدشده از سقف ۱۲ مگابایت ذخیره بیشتر شد؛ سناریو را کوتاه‌تر کنید.' });
+      }
+      const fileName = `${sanitizeSafeId(job.id)}.wav`;
+      const targetPath = resolveSafeRadio2MediaPath(fileName);
+      if (!targetPath) return res.status(400).json({ error: 'نام فایل نامعتبر است.' });
+      await fs.mkdir(RADIO2_MEDIA_DIR, { recursive: true });
+      await fs.writeFile(targetPath, Buffer.from(tts.wavBytes));
+      store.audioIndex[sanitizeSafeId(job.id)] = {
+        fileName,
+        mimeType: 'audio/wav',
+        byteSize: tts.wavBytes.byteLength,
+      };
+      if (!job.licenseId) {
+        let license = store.licenses.find((l) => l.aiGenerated && l.siteAllowed);
+        if (!license) {
+          license = {
+            id: `lic-ai-tts-${Date.now()}`,
+            title: 'صدای تولیدشده با TTS جمینای',
+            sourceName: 'Gemini TTS',
+            sourceUrl: '',
+            scope: 'ai_generated',
+            siteAllowed: true,
+            youtubeAllowed: true,
+            aiGenerated: true,
+            attributionText: 'گویندگی با هوش مصنوعی تولید شده است.',
+            notes: 'مجوز خودکار صدای TTS خط تولید رادیو',
+            createdAt: new Date().toISOString(),
+          };
+          store.licenses.unshift(license);
+        }
+        job.licenseId = license.id;
+      }
+      job.audioUrl = `/api/radio2/audio/${sanitizeSafeId(job.id)}`;
+      job.audioMimeType = 'audio/wav';
+      job.audioByteSize = tts.wavBytes.byteLength;
+      job.durationSeconds = tts.durationSeconds;
+      job.stage = 'review';
+      job.lastError = null;
+      job.updatedAt = new Date().toISOString();
+      await writeRadio2Store(store);
+      res.json({
+        ok: true,
+        job,
+        byteSize: tts.wavBytes.byteLength,
+        durationSeconds: tts.durationSeconds,
+        model: tts.model,
+        chunkCount: tts.chunkCount,
+        licenseId: job.licenseId,
+      });
+    } catch (err) {
+      if (err instanceof RadioTtsError) {
+        return res.status(err.status).json({ error: err.message });
+      }
+      console.error('Generate radio TTS failed:', err);
+      res.status(500).json({ error: 'خطا در تولید صدا با TTS.' });
+    }
+  });
+
   app.post('/api/admin/radio2/jobs/:id/publish-episode', async (req, res) => {
     if (!(await isRequestAdmin(req))) {
       return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
@@ -4056,7 +4147,18 @@ ${sectionList.join('\n')}
       const job = store.jobs.find((j) => j.id === req.params.id);
       if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
       if (job.stage !== 'approved' && job.stage !== 'published') {
-        return res.status(400).json({ error: 'انتشار عمومی تنها پس از تایید صریح مدیر مجاز است.' });
+        return res.status(409).json({ error: 'انتشار ممکن نیست: انتشار عمومی تنها پس از تایید صریح مدیر مجاز است.' });
+      }
+      if (!job.audioUrl || !(job.audioByteSize > 0)) {
+        return res.status(409).json({ error: 'انتشار ممکن نیست: قسمت فایل صوتی ندارد. ابتدا صدا را با TTS تولید یا بارگذاری کنید.' });
+      }
+      if (!job.licenseId) {
+        return res.status(409).json({ error: 'انتشار ممکن نیست: مجوز رسانه قسمت انتخاب نشده است.' });
+      }
+      const publishLicense = store.licenses.find((l) => l.id === job.licenseId);
+      if (!publishLicense) return res.status(404).json({ error: 'مجوز رسانه قسمت یافت نشد.' });
+      if (!publishLicense.siteAllowed && !publishLicense.aiGenerated) {
+        return res.status(409).json({ error: 'انتشار ممکن نیست: مجوز انتخاب‌شده اجازه انتشار در سایت را نمی‌دهد.' });
       }
       const show = store.shows.find((s) => s.id === job.showId);
       if (!show) return res.status(404).json({ error: 'برنامه مرتبط یافت نشد.' });

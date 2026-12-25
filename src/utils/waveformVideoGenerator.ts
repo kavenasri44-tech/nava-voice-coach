@@ -6,7 +6,7 @@ export interface WaveformVideoTrackInput {
   title: string;
   author: string;
   farsiCategory: string;
-  scoreOverall: number;
+  scoreOverall?: number;
   coachFeedback: string;
   durationSeconds: number;
   audioUrl: string;
@@ -334,7 +334,7 @@ export async function generateWaveformVideo(options: {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#34D399';
       ctx.font = '800 20px Vazirmatn, sans-serif';
-      ctx.fillText(`امتیاز هوش مصنوعی: ${track.scoreOverall}٪`, cx, cy + artRadius + 7);
+      if (track.scoreOverall) ctx.fillText(`امتیاز هوش مصنوعی: ${track.scoreOverall}٪`, cx, cy + artRadius + 7);
 
       // Performer & Piece typography
       ctx.fillStyle = '#FFFFFF';
@@ -472,7 +472,7 @@ export async function generateWaveformVideo(options: {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#34D399';
       ctx.font = '800 20px Vazirmatn, sans-serif';
-      ctx.fillText(`امتیاز هوش مصنوعی: ${track.scoreOverall}٪`, artCx, artCy + artRadius + 9);
+      if (track.scoreOverall) ctx.fillText(`امتیاز هوش مصنوعی: ${track.scoreOverall}٪`, artCx, artCy + artRadius + 9);
 
       ctx.fillStyle = '#C884FF';
       ctx.font = '700 20px Vazirmatn, sans-serif';

@@ -64,7 +64,6 @@ import {
   GrowthOpportunityCategory,
   GrowthOpportunityStatus,
   GrowthSocialChannel,
-  INITIAL_DISCOVERY_SOURCES,
   OutreachConsentStatus,
   OutreachRole,
   OutreachStatus,
@@ -83,6 +82,7 @@ import {
   VoiceTurnRecord,
 } from "./shared/aiManager.ts";
 import { sanitizeAvatarId } from "./shared/avatars.ts";
+import { generateRadioTtsWav, RadioTtsError } from "./shared/radioTts.ts";
 import {
   buildFallbackTelegramPost,
   buildTelegramDailyPrompt,
@@ -256,6 +256,15 @@ function base64ToUint8Array(base64: string): Uint8Array {
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes;
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(binary);
 }
 
 async function ensureRadioSchema(db: D1Database) {
@@ -979,16 +988,8 @@ async function ensureRadioSchema(db: D1Database) {
     )`
   ).run();
 
-  const existingOpps = await db.prepare(`SELECT COUNT(*) AS cnt FROM growth_opportunities`).first<{ cnt: number }>();
-  if (!existingOpps || Number(existingOpps.cnt) === 0) {
-    for (let i = 0; i < INITIAL_DISCOVERY_SOURCES.length; i += 1) {
-      const s = INITIAL_DISCOVERY_SOURCES[i];
-      await db.prepare(
-        `INSERT OR IGNORE INTO growth_opportunities (id, title, source_url, category, audience_fit, authority, cost_type, estimated_reach, score, tailored_pitch, status, result_note, anti_spam_checked, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'discovered', ?, 1, ?, ?)`
-      ).bind(`opp_seed_${i + 1}`, s.title, s.sourceUrl, s.category, s.audienceFit, s.authority, s.costType, s.estimatedReach, computeOpportunityScore(s.audienceFit, s.authority, s.costType, s.estimatedReach), s.resultNote, nowIso, nowIso).run();
-    }
-  }
+  // Sample discovery opportunities are not real data; remove any seeded rows.
+  await db.prepare(`DELETE FROM growth_opportunities WHERE id LIKE 'opp_seed_%'`).run();
   await db.prepare(
     `CREATE TABLE IF NOT EXISTS voice_sessions (
       id TEXT PRIMARY KEY,
@@ -1778,6 +1779,17 @@ export default {
             audioUrl: `/api/radio/audio/${row.id}`,
             createdAt: row.created_at,
           })),
+          episodes: episodeRows.map((row) => ({
+            id: String(row.id),
+            title: String(row.title || ""),
+            description: String(row.description || row.summary || ""),
+            hostName: String(row.host_name || "رادیو نوا"),
+            categoryLabel: String(row.category_label || ""),
+            durationSeconds: Number(row.duration_seconds || 0),
+            mimeType: String(row.mime_type || "audio/mpeg"),
+            byteSize: Number(row.byte_size || 0),
+            publishedAt: String(row.published_at || ""),
+          })),
         });
       } catch (err) {
         console.error("Radio tracks query failed:", err);
@@ -1933,6 +1945,7 @@ export default {
     if (url.pathname === "/api/radio/rss.xml" && request.method === "GET") {
       try {
         let rows: D1RadioTrackRow[] = [];
+        let episodeRows: Array<Record<string, unknown>> = [];
         if (env.RADIO_DB) {
           await ensureRadioSchema(env.RADIO_DB);
           const { results = [] } = await env.RADIO_DB.prepare(
@@ -1944,6 +1957,15 @@ export default {
              LIMIT 50`
           ).all<D1RadioTrackRow>();
           rows = results;
+          const epRes = await env.RADIO_DB.prepare(
+            `SELECT id, title, summary, description, host_name, category_label,
+                    duration_seconds, mime_type, byte_size, published_at
+             FROM radio_episodes
+             WHERE status = 'published' AND storage_type != 'none' AND byte_size > 0
+             ORDER BY published_at DESC
+             LIMIT 50`
+          ).all<Record<string, unknown>>();
+          episodeRows = epRes.results || [];
         }
 
         const xml = buildPodcastRssXml({
@@ -5331,7 +5353,7 @@ ${sectionList.join("\n")}
       if (!env.RADIO_DB) return new Response("Database not configured", { status: 503 });
       try {
         await ensureRadioSchema(env.RADIO_DB);
-        const rawId = decodeURIComponent(radio2AudioMatch[1]);
+        const rawId = decodeURIComponent(radio2AudioMatch[1]).replace(/\.(mp3|wav|ogg|webm|m4a)$/i, "");
         let row = await env.RADIO_DB.prepare(
           `SELECT id, storage_type, r2_key, mime_type FROM radio_episodes WHERE id = ?`
         )
@@ -5854,6 +5876,21 @@ ${sectionList.join("\n")}
         const nextStage = typeof body.stage === "string" && allowedStages.has(body.stage)
           ? body.stage
           : String(existing.stage || "draft");
+        if (nextStage === "approved" && String(existing.stage) !== "approved" && String(existing.stage) !== "published") {
+          const gateLicenseId = body.licenseId === null ? null : typeof body.licenseId === "string" ? body.licenseId : existing.license_id ? String(existing.license_id) : null;
+          const hasAudio = String(existing.storage_type || "none") !== "none" && Number(existing.audio_byte_size || 0) > 0;
+          if (!hasAudio) {
+            return Response.json({ error: "تأیید ممکن نیست: پرونده هنوز فایل صوتی ندارد. ابتدا صدا را با TTS تولید یا بارگذاری کنید." }, { status: 409 });
+          }
+          if (!gateLicenseId) {
+            return Response.json({ error: "تأیید ممکن نیست: مجوز رسانه پرونده انتخاب نشده است." }, { status: 409 });
+          }
+          const gateLicense = await env.RADIO_DB.prepare(`SELECT site_allowed, ai_generated FROM media_licenses WHERE id = ?`).bind(gateLicenseId).first<{ site_allowed: number; ai_generated: number }>();
+          if (!gateLicense) return Response.json({ error: "مجوز رسانه انتخاب‌شده یافت نشد." }, { status: 404 });
+          if (!gateLicense.site_allowed && !gateLicense.ai_generated) {
+            return Response.json({ error: "تأیید ممکن نیست: مجوز انتخاب‌شده اجازه انتشار در سایت را نمی‌دهد." }, { status: 409 });
+          }
+        }
         const now = new Date().toISOString();
 
         await env.RADIO_DB.prepare(
@@ -6127,6 +6164,81 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       }
     }
 
+    // POST /api/admin/radio2/jobs/:id/generate-tts (real Gemini TTS from script)
+    const adminJobTtsMatch = url.pathname.match(/^\/api\/admin\/radio2\/jobs\/([^/]+)\/generate-tts$/);
+    if (adminJobTtsMatch && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      if (!env.GEMINI_API_KEY?.trim()) {
+        return Response.json({ error: "تولید صدا ممکن نیست: کلید GEMINI_API_KEY در تنظیمات سرور ثبت نشده است. فایل صوتی را دستی بارگذاری کنید." }, { status: 503 });
+      }
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const jobId = decodeURIComponent(adminJobTtsMatch[1]);
+        const job = await env.RADIO_DB.prepare(`SELECT * FROM content_jobs WHERE id = ?`).bind(jobId).first<Record<string, unknown>>();
+        if (!job) return Response.json({ error: "پرونده یافت نشد." }, { status: 404 });
+        const script = String(job.script_text || "").trim();
+        if (!script) {
+          return Response.json({ error: "تولید صدا ممکن نیست: متن سناریو خالی است. ابتدا نقش نویسنده متن را اجرا کنید." }, { status: 409 });
+        }
+        const tts = await generateRadioTtsWav(env.GEMINI_API_KEY, script);
+        if (tts.wavBytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
+          return Response.json({ error: "صدای تولیدشده از سقف ۱۲ مگابایت ذخیره بیشتر شد؛ سناریو را کوتاه‌تر کنید." }, { status: 409 });
+        }
+        let storageType = "d1-chunks";
+        let r2Key: string | null = null;
+        if (env.RADIO_AUDIO) {
+          storageType = "r2";
+          r2Key = `radio2/jobs/${jobId}.wav`;
+          await env.RADIO_AUDIO.put(r2Key, tts.wavBytes, { httpMetadata: { contentType: "audio/wav" } });
+        } else {
+          await chunkBase64IntoD1(env.RADIO_DB, "radio_episode_chunks", "episode_id", jobId, uint8ArrayToBase64(tts.wavBytes));
+        }
+        // TTS audio is AI-generated: attach an ai_generated license if none chosen.
+        let licenseId = job.license_id ? String(job.license_id) : null;
+        const now = new Date().toISOString();
+        if (!licenseId) {
+          const existingLicense = await env.RADIO_DB.prepare(
+            `SELECT id FROM media_licenses WHERE ai_generated = 1 AND site_allowed = 1 ORDER BY created_at ASC LIMIT 1`
+          ).first<{ id: string }>();
+          if (existingLicense) {
+            licenseId = existingLicense.id;
+          } else {
+            licenseId = `lic-ai-tts-${Date.now()}`;
+            await env.RADIO_DB.prepare(
+              `INSERT INTO media_licenses (id, title, source_name, source_url, scope, site_allowed, youtube_allowed, ai_generated, attribution_text, notes, created_at)
+               VALUES (?, ?, ?, '', 'ai_generated', 1, 1, 1, ?, ?, ?)`
+            ).bind(licenseId, "صدای تولیدشده با TTS جمینای", "Gemini TTS", "گویندگی با هوش مصنوعی تولید شده است.", "مجوز خودکار صدای TTS خط تولید رادیو", now).run();
+          }
+        }
+        await Promise.all([
+          env.RADIO_DB.prepare(
+            `UPDATE content_jobs SET storage_type = ?, r2_key = ?, audio_mime_type = 'audio/wav', audio_byte_size = ?,
+             duration_seconds = ?, license_id = ?, stage = 'review', last_error = NULL, updated_at = ? WHERE id = ?`
+          ).bind(storageType, r2Key, tts.wavBytes.byteLength, tts.durationSeconds, licenseId, now, jobId).run(),
+          env.RADIO_DB.prepare(
+            `INSERT INTO content_assets (id, job_id, asset_type, storage_type, r2_key, mime_type, byte_size, license_id, created_at)
+             VALUES (?, ?, 'tts_audio', ?, ?, 'audio/wav', ?, ?, ?)`
+          ).bind(`ast-${Date.now()}`, jobId, storageType, r2Key, tts.wavBytes.byteLength, licenseId, now).run(),
+        ]);
+        return Response.json({
+          ok: true,
+          storageType,
+          byteSize: tts.wavBytes.byteLength,
+          durationSeconds: tts.durationSeconds,
+          model: tts.model,
+          chunkCount: tts.chunkCount,
+          licenseId,
+        });
+      } catch (err) {
+        if (err instanceof RadioTtsError) {
+          return Response.json({ error: err.message }, { status: err.status });
+        }
+        console.error("Worker admin radio2 generate-tts failed:", err);
+        return Response.json({ error: "خطا در تولید صدا با TTS." }, { status: 500 });
+      }
+    }
+
     // POST /api/admin/radio2/jobs/:id/publish-episode (Only after admin approval!)
     const adminJobPublishMatch = url.pathname.match(/^\/api\/admin\/radio2\/jobs\/([^/]+)\/publish-episode$/);
     if (adminJobPublishMatch && request.method === "POST") {
@@ -6138,7 +6250,18 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         const job = await env.RADIO_DB.prepare(`SELECT * FROM content_jobs WHERE id = ?`).bind(jobId).first<Record<string, unknown>>();
         if (!job) return Response.json({ error: "برنامه یافت نشد." }, { status: 404 });
         if (String(job.stage) !== "approved" && String(job.stage) !== "published") {
-          return Response.json({ error: "ابتدا باید وضعیت برنامه را به «تایید مدیر» تغییر دهید." }, { status: 400 });
+          return Response.json({ error: "انتشار ممکن نیست: ابتدا باید وضعیت برنامه را به «تایید مدیر» تغییر دهید." }, { status: 409 });
+        }
+        if (String(job.storage_type || "none") === "none" || Number(job.audio_byte_size || 0) <= 0) {
+          return Response.json({ error: "انتشار ممکن نیست: قسمت فایل صوتی ندارد. ابتدا صدا را با TTS تولید یا بارگذاری کنید." }, { status: 409 });
+        }
+        if (!job.license_id) {
+          return Response.json({ error: "انتشار ممکن نیست: مجوز رسانه قسمت انتخاب نشده است." }, { status: 409 });
+        }
+        const publishLicense = await env.RADIO_DB.prepare(`SELECT site_allowed, ai_generated FROM media_licenses WHERE id = ?`).bind(String(job.license_id)).first<{ site_allowed: number; ai_generated: number }>();
+        if (!publishLicense) return Response.json({ error: "مجوز رسانه قسمت یافت نشد." }, { status: 404 });
+        if (!publishLicense.site_allowed && !publishLicense.ai_generated) {
+          return Response.json({ error: "انتشار ممکن نیست: مجوز انتخاب‌شده اجازه انتشار در سایت را نمی‌دهد." }, { status: 409 });
         }
 
         const show = await env.RADIO_DB.prepare(`SELECT * FROM radio_shows WHERE id = ?`).bind(String(job.show_id)).first<Record<string, unknown>>();
@@ -6460,14 +6583,14 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       const youtubeOk = Boolean(env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REFRESH_TOKEN);
       const instagramOk = Boolean(env.INSTAGRAM_ACCESS_TOKEN && env.INSTAGRAM_ACCOUNT_ID);
       const gscOk = Boolean(env.GSC_SITE_URL && env.GSC_ACCESS_TOKEN);
-      const ttsOk = Boolean(env.TTS_API_URL && env.TTS_API_KEY);
+      const ttsOk = Boolean(env.GEMINI_API_KEY?.trim());
       return [
         { id: "gemini", name: "سرویس هوش مصنوعی مرکزی", category: "مغز پردازشی ایجنت‌ها", configured: geminiOk, verified: false, statusLabel: geminiOk ? "کلید ثبت شده (اعتبار با فراخوانی واقعی آزموده نشده)" : "تنظیم‌نشده", requiredEnvVars: ["GEMINI_API_KEY"], capabilities: ["گفت‌وگو و برنامه‌ریزی", "تولید متن و سناریو", "تحلیل سئو و محتوا"], fallbackMode: "برنامه‌ریزی پایه‌ای وظایف بدون تولید متن هوشمند" },
         { id: "telegram", name: "ربات کانال تلگرام نوا", category: "شبکه اجتماعی", configured: telegramOk, verified: false, statusLabel: telegramOk ? "کلید و کانال ثبت شده؛ ارسال از پنل فعال است (توکن در این کارت آزموده نشده)" : "غیرفعال — حالت کپی و ارسال دستی", requiredEnvVars: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID"], capabilities: ["ارسال پیام به کانال رسمی", "معرفی پادکست و چالش‌ها"], fallbackMode: "آماده‌سازی متن کامل جهت کپی و انتشار دستی" },
         { id: "youtube", name: "کانال یوتوب نوا", category: "ویدیو و پادکست", configured: youtubeOk, verified: false, statusLabel: youtubeOk ? "کلید ثبت شده، انتشار از این پنل فعال نیست" : "غیرفعال — فقط بسته دانلودی و انتشار دستی/Muse", requiredEnvVars: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"], capabilities: ["عنوان، توضیحات و تگ استاندارد", "زیرنویس فارسی", "آماده‌سازی ویدیوی موج صوتی"], fallbackMode: "دانلود مستقیم ویدیوی ۱۶:۹ و ۹:۱۶ همراه زیرنویس و توضیحات" },
         { id: "instagram", name: "اینستاگرام نوا", category: "شبکه اجتماعی", configured: instagramOk, verified: false, statusLabel: instagramOk ? "کلید ثبت شده، انتشار از این پنل فعال نیست" : "غیرفعال — تولید کپشن و سناریو برای انتشار دستی/Muse", requiredEnvVars: ["INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_ACCOUNT_ID"], capabilities: ["تقویم هفتگی", "کپشن، هشتگ و متن کاروسل", "سناریوی ریلز و استوری"], fallbackMode: "خروجی آماده برای طراحی و انتشار دستی" },
         { id: "gsc", name: "سرچ کنسول گوگل", category: "سئو و جست‌وجو", configured: gscOk, verified: false, statusLabel: gscOk ? "کلید ثبت شده؛ فراخوانی واقعی GSC در پنل پیاده‌سازی نشده" : "غیرفعال — فقط چک‌لیست ثابت داخلی", requiredEnvVars: ["GSC_SITE_URL", "GSC_ACCESS_TOKEN"], capabilities: ["چک‌لیست ثابت پیکربندی سئو"], fallbackMode: "چک‌لیست ثابت و شمارش داخلی؛ داده کلیک/رتبه GSC نمایش داده نمی‌شود" },
-        { id: "tts", name: "تبدیل متن به گفتار", category: "تولید صوت", configured: ttsOk, verified: false, statusLabel: ttsOk ? "کلید ثبت شده؛ این TTS در تولید رادیو مصرف نمی‌شود" : "غیرفعال — بارگذاری دستی فایل صوتی", requiredEnvVars: ["TTS_API_URL", "TTS_API_KEY"], capabilities: ["بدون مصرف‌کننده در خط تولید رادیو"], fallbackMode: "بارگذاری فایل صوتی ضبط‌شده در استودیو رادیو" },
+        { id: "tts", name: "تبدیل متن به گفتار", category: "تولید صوت", configured: ttsOk, verified: false, statusLabel: ttsOk ? "TTS جمینای در تولید رادیو فعال است (کلید ثبت شده؛ اعتبار در هر تولید آزموده می‌شود)" : "غیرفعال — کلید GEMINI_API_KEY ثبت نشده؛ بارگذاری دستی فایل صوتی", requiredEnvVars: ["GEMINI_API_KEY"], capabilities: ["تولید صدای گویندگی فارسی از متن سناریو در استودیو رادیو", "ذخیره WAV در پرونده و اتصال به قسمت"], fallbackMode: "بارگذاری فایل صوتی ضبط‌شده در استودیو رادیو" },
         { id: "media", name: "پردازش صوت و ویدیو", category: "رسانه", configured: true, verified: true, statusLabel: "قابلیت محلی مرورگر مدیر", requiredEnvVars: [], capabilities: ["تولید ویدیوی موج صوتی ۱۶:۹ و ۹:۱۶", "پخش جریانی و کارت اشتراک‌گذاری"], fallbackMode: "پردازش امن درون مرورگر بدون نیاز به سرور ویدیو" },
       ];
     };

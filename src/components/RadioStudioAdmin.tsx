@@ -269,6 +269,30 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
     }
   };
 
+
+  const handleGenerateTts = async (job: RadioContentJob) => {
+    setBusyId(`tts-${job.id}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/admin/radio2/jobs/${encodeURIComponent(job.id)}/generate-tts`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'تولید صدا با TTS ناموفق بود.');
+      await loadDashboard();
+      setNotice(
+        `صدای گویندگی با TTS جمینای تولید و به پرونده متصل شد (${formatRadioDuration(json.durationSeconds || 0)}). پرونده به مرحله بازبینی رفت.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در تولید صدا با TTS.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handlePublishEpisode = async (job: RadioContentJob) => {
     setBusyId(`pub-${job.id}`);
     setError(null);
@@ -797,6 +821,17 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                           </option>
                         ))}
                       </select>
+
+                      <button
+                        type="button"
+                        disabled={busyId !== null || !selectedJob.scriptText}
+                        title={selectedJob.scriptText ? 'تولید صدای گویندگی فارسی از متن سناریو با TTS جمینای' : 'ابتدا متن سناریو را تولید کنید'}
+                        onClick={() => handleGenerateTts(selectedJob)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-white cursor-pointer transition"
+                      >
+                        <FileAudio className="w-3.5 h-3.5" />
+                        <span>{busyId === `tts-${selectedJob.id}` ? 'در حال تولید صدا...' : 'تولید صدا با TTS'}</span>
+                      </button>
                       <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] cursor-pointer">
                         <Upload className="w-3.5 h-3.5" />
                         <span>{busyId === `upload-${selectedJob.id}` ? 'در حال آپلود...' : 'بارگذاری صوت'}</span>
