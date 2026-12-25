@@ -572,7 +572,7 @@ export async function generateWaveformVideo(options: {
       );
       ctx.textAlign = 'right';
       ctx.fillStyle = '#C884FF';
-      ctx.fillText('youtube.com/@studio_nava · t.me/+0MZoMlulyj8zZGM0', progX + progW, progY + 30);
+      ctx.fillText('youtube.com/@studio_nava · t.me/studonava', progX + progW, progY + 30);
     }
   };
 

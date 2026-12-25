@@ -218,7 +218,7 @@ export async function generateRadioGraphicCard(
   ctx.direction = 'ltr';
   ctx.fillStyle = '#C884FF';
   ctx.font = '600 22px monospace';
-  ctx.fillText(`Telegram: ${TELEGRAM_SUPPORT_HANDLE} · t.me/+0MZoMlulyj8zZGM0`, centerX, 1265);
+  ctx.fillText(`Telegram: ${TELEGRAM_SUPPORT_HANDLE} · t.me/studonava`, centerX, 1265);
   ctx.fillStyle = '#94A3B8';
   ctx.font = '500 20px monospace';
   ctx.fillText(shareUrl.replace(/^https?:\/\//, ''), centerX, 1296);
