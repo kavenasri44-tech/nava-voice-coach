@@ -1985,6 +1985,17 @@ export default {
             byteSize: row.byte_size || 0,
             createdAt: row.created_at,
           })),
+          episodes: episodeRows.map((row) => ({
+            id: String(row.id || ""),
+            title: String(row.title || ""),
+            description: String(row.description || ""),
+            hostName: String(row.host_name || ""),
+            categoryLabel: String(row.category_label || ""),
+            durationSeconds: Number(row.duration_seconds || 0),
+            mimeType: String(row.mime_type || ""),
+            byteSize: Number(row.byte_size || 0),
+            publishedAt: String(row.published_at || ""),
+          })),
         });
 
         return new Response(xml, {
@@ -5060,7 +5071,6 @@ ${sectionList.join("\n")}
         showTitle: extras?.showTitle || String(row.show_title || ""),
         episodeNumber: Number(row.episode_number || 1),
         title: String(row.title || ""),
-        summary: String(row.summary || ""),
         description: String(row.description || ""),
         transcript: String(row.transcript || ""),
         hostName: String(row.host_name || ""),
