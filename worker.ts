@@ -1098,6 +1098,35 @@ function isRequestMuseAgent(request: Request, env: Env): boolean {
   return token.length >= 32 && timingSafeEqualText(token, expected);
 }
 
+
+interface TelegramApiResult {
+  ok: boolean;
+  messageId: number | null;
+  description: string;
+}
+
+// Parse a Telegram Bot API response without ever leaking the bot token:
+// the description is scrubbed of the token (and any bot<token> URL fragment)
+// before it reaches logs or API responses.
+async function readTelegramResult(res: Response, botToken: string): Promise<TelegramApiResult> {
+  let payload: { ok?: boolean; description?: string; result?: { message_id?: number } } = {};
+  try {
+    payload = (await res.json()) as typeof payload;
+  } catch {
+    // Non-JSON response; fall through with status-based description.
+  }
+  const rawDescription = typeof payload.description === "string" ? payload.description : "";
+  const description = rawDescription
+    .split(botToken).join("[redacted]")
+    .replace(/bot\d+:[A-Za-z0-9_-]+/g, "bot[redacted]")
+    .slice(0, 300);
+  return {
+    ok: res.ok && payload.ok !== false,
+    messageId: typeof payload.result?.message_id === "number" ? payload.result.message_id : null,
+    description,
+  };
+}
+
 async function isRequestAdminOrMuseAgent(request: Request, env: Env): Promise<boolean> {
   return isRequestMuseAgent(request, env) || (await isRequestAdmin(request, env));
 }
@@ -3364,10 +3393,22 @@ ${sectionList.join("\n")}
             );
           }
 
-          if (!tgRes.ok) {
-            return Response.json({ error: "ارسال پست به کانال تلگرام ناموفق بود." }, { status: 502 });
+          const tgResult = await readTelegramResult(tgRes, env.TELEGRAM_BOT_TOKEN);
+          if (!tgResult.ok) {
+            console.error("Worker telegram track post rejected:", tgRes.status, tgResult.description);
+            return Response.json(
+              {
+                error: "ارسال پست به کانال تلگرام ناموفق بود.",
+                telegramDescription: tgResult.description || `HTTP ${tgRes.status}`,
+              },
+              { status: 502 }
+            );
           }
-          return Response.json({ ok: true, message: "اثر با موفقیت در کانال تلگرام منتشر شد." });
+          return Response.json({
+            ok: true,
+            message: "اثر با موفقیت در کانال تلگرام منتشر شد.",
+            messageId: tgResult.messageId,
+          });
         }
 
         if (!caption) {
@@ -3382,10 +3423,22 @@ ${sectionList.join("\n")}
             signal: AbortSignal.timeout(8000),
           }
         );
-        if (!tgRes.ok) {
-          return Response.json({ error: "ارسال پیام به کانال تلگرام ناموفق بود." }, { status: 502 });
+        const tgResult = await readTelegramResult(tgRes, env.TELEGRAM_BOT_TOKEN);
+        if (!tgResult.ok) {
+          console.error("Worker telegram message post rejected:", tgRes.status, tgResult.description);
+          return Response.json(
+            {
+              error: "ارسال پیام به کانال تلگرام ناموفق بود.",
+              telegramDescription: tgResult.description || `HTTP ${tgRes.status}`,
+            },
+            { status: 502 }
+          );
         }
-        return Response.json({ ok: true, message: "پیام با موفقیت در کانال تلگرام منتشر شد." });
+        return Response.json({
+          ok: true,
+          message: "پیام با موفقیت در کانال تلگرام منتشر شد.",
+          messageId: tgResult.messageId,
+        });
       } catch (err) {
         console.error("Worker telegram post failed:", err);
         return Response.json({ error: "خطا در برقراری ارتباط با ربات تلگرام." }, { status: 500 });
@@ -6566,6 +6619,9 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       const body = (await request.json().catch(() => ({}))) as { decision?: string; note?: string; confirmSpecial?: boolean };
       const aprv = await env.RADIO_DB.prepare(`SELECT * FROM ai_manager_approvals WHERE id = ?`).bind(aprvId).first<Record<string, unknown>>();
       if (!aprv) return Response.json({ error: "درخواست تایید یافت نشد." }, { status: 404 });
+      if (String(aprv.status) !== "pending") {
+        return Response.json({ error: "برای این درخواست قبلاً تصمیم‌گیری شده است." }, { status: 409 });
+      }
       const decision = body.decision === "reject" ? "rejected" : "approved";
       if (decision === "approved" && Number(aprv.access_level) === 3 && !body.confirmSpecial) {
         return Response.json({ error: "برای تایید عملیات سطح ۳، مجوز ویژه مدیر الزامی است." }, { status: 400 });
@@ -6585,9 +6641,15 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text: String(task.output_text || "").slice(0, 3900) }),
               });
-              if (tgRes.ok) {
+              const tgResult = await readTelegramResult(tgRes, env.TELEGRAM_BOT_TOKEN);
+              if (tgResult.ok) {
                 nextStatus = "completed";
-                dispatchNotice = "پیام در کانال تلگرام نوا منتشر شد.";
+                dispatchNotice = tgResult.messageId
+                  ? `پیام در کانال تلگرام نوا منتشر شد. (شناسه پیام: ${tgResult.messageId})`
+                  : "پیام در کانال تلگرام نوا منتشر شد.";
+              } else {
+                console.error("Worker telegram approval dispatch rejected:", tgRes.status, tgResult.description);
+                dispatchNotice = `تایید ثبت شد اما ارسال تلگرام ناموفق بود: ${tgResult.description || `HTTP ${tgRes.status}`}`;
               }
             } catch {
               dispatchNotice = "تایید ثبت شد اما ارتباط با تلگرام برقرار نشد.";
