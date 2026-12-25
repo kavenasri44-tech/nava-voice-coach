@@ -84,6 +84,13 @@ import {
 } from "./shared/aiManager.ts";
 import { sanitizeAvatarId } from "./shared/avatars.ts";
 import {
+  buildFallbackTelegramPost,
+  buildTelegramDailyPrompt,
+  finalizeTelegramPost,
+  tehranDateKey,
+  topicForDateKey,
+} from "./shared/telegramDaily.ts";
+import {
   buildContinuousRadioSchedule,
   buildSrtSubtitlesFromScript,
   buildYouTubeMetadataPackage,
@@ -1248,6 +1255,189 @@ async function callGeminiRest(
   }
 
   return { ok: false, status: lastStatus, detail: lastDetail };
+}
+
+export interface DailyTelegramResult {
+  ok: boolean;
+  skipped?: boolean;
+  dateKey: string;
+  topicId: string;
+  source: string;
+  messageId: number | null;
+  usedFallback: boolean;
+  error?: string;
+}
+
+async function logDailyTelegram(env: Env, status: string, details: string) {
+  if (!env.RADIO_DB) return;
+  try {
+    await env.RADIO_DB.prepare(
+      `INSERT INTO ai_manager_logs (id, actor, agent_id, action, level, status, details, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        "system",
+        "telegram",
+        "انتشار روزانه تلگرام",
+        2,
+        status,
+        details.slice(0, 600),
+        new Date().toISOString()
+      )
+      .run();
+  } catch (err) {
+    console.error("Daily telegram log failed:", err);
+  }
+}
+
+// Publishes the daily channel post (cron 09:00 Tehran, or manual admin run).
+// Idempotent per Tehran day via an admin_settings claim row: a pending claim
+// is written before sending so concurrent runs cannot double-post, a sent
+// claim blocks re-runs, and a failed/stale claim may be retried.
+async function runDailyTelegramPost(
+  env: Env,
+  source: string,
+  options: { force?: boolean } = {}
+): Promise<DailyTelegramResult> {
+  const dateKey = tehranDateKey();
+  const topic = topicForDateKey(dateKey);
+  const base: DailyTelegramResult = {
+    ok: false,
+    dateKey,
+    topicId: topic.id,
+    source,
+    messageId: null,
+    usedFallback: false,
+  };
+
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHANNEL_ID) {
+    const error =
+      "متغیرهای TELEGRAM_BOT_TOKEN و TELEGRAM_CHANNEL_ID در تنظیمات Cloudflare ثبت نشده‌اند؛ انتشار روزانه تلگرام انجام نشد.";
+    console.error("Daily telegram post skipped:", error);
+    await logDailyTelegram(env, "error", error);
+    return { ...base, error };
+  }
+  if (!env.RADIO_DB) {
+    const error = "پایگاه‌داده RADIO_DB متصل نیست؛ ضدتکرار انتشار روزانه ممکن نیست و پیامی ارسال نشد.";
+    console.error("Daily telegram post skipped:", error);
+    return { ...base, error };
+  }
+
+  const db = env.RADIO_DB;
+  await ensureRadioSchema(db);
+  const claimKey = `telegram_daily_${dateKey}`;
+  const nowIso = new Date().toISOString();
+  const claimValue = (status: string, extra: Record<string, unknown> = {}) =>
+    JSON.stringify({ status, source, topicId: topic.id, dateKey, updatedAt: new Date().toISOString(), ...extra });
+
+  if (options.force) {
+    await db
+      .prepare(`INSERT OR REPLACE INTO admin_settings (key, value, updated_at) VALUES (?, ?, ?)`)
+      .bind(claimKey, claimValue("pending", { forced: true }), nowIso)
+      .run();
+  } else {
+    const inserted = await db
+      .prepare(`INSERT OR IGNORE INTO admin_settings (key, value, updated_at) VALUES (?, ?, ?)`)
+      .bind(claimKey, claimValue("pending"), nowIso)
+      .run();
+    if (!inserted.meta?.changes) {
+      const row = await db
+        .prepare(`SELECT value, updated_at FROM admin_settings WHERE key = ?`)
+        .bind(claimKey)
+        .first<{ value: string; updated_at: string }>();
+      let prev: { status?: string; messageId?: number | null } = {};
+      try {
+        prev = JSON.parse(row?.value || "{}");
+      } catch {
+        prev = {};
+      }
+      const stalePending =
+        prev.status === "pending" &&
+        Date.now() - new Date(row?.updated_at || nowIso).getTime() > 15 * 60 * 1000;
+      if (prev.status === "sent" || (prev.status === "pending" && !stalePending)) {
+        const note =
+          prev.status === "sent"
+            ? `پست روزانه ${dateKey} قبلاً منتشر شده است (شناسه پیام: ${prev.messageId ?? "نامشخص"}).`
+            : `پست روزانه ${dateKey} هم‌اکنون در حال ارسال است.`;
+        await logDailyTelegram(env, "info", note);
+        return { ...base, ok: true, skipped: true, messageId: prev.messageId ?? null, error: note };
+      }
+      // Previous attempt failed (or its pending claim went stale): reclaim.
+      await db
+        .prepare(`UPDATE admin_settings SET value = ?, updated_at = ? WHERE key = ?`)
+        .bind(claimValue("pending", { retry: true }), nowIso, claimKey)
+        .run();
+    }
+  }
+
+  // Compose: Gemini when available, ready-made Persian template otherwise so
+  // the daily post never silently stops.
+  let text = buildFallbackTelegramPost(topic);
+  let usedFallback = true;
+  if (env.GEMINI_API_KEY) {
+    const generated = await callGeminiRest(
+      env.GEMINI_API_KEY,
+      {
+        contents: [{ role: "user", parts: [{ text: buildTelegramDailyPrompt(topic, dateKey) }] }],
+        generationConfig: { temperature: 0.8, maxOutputTokens: 600 },
+      },
+      20000
+    );
+    if (generated.ok && generated.text.trim().length >= 80) {
+      text = finalizeTelegramPost(generated.text, topic);
+      usedFallback = false;
+    } else {
+      console.error(
+        "Daily telegram Gemini generation failed, using fallback template:",
+        generated.ok ? "short output" : generated.detail
+      );
+    }
+  }
+
+  try {
+    const tgRes = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const tgResult = await readTelegramResult(tgRes, env.TELEGRAM_BOT_TOKEN);
+    if (!tgResult.ok) {
+      const error = `ارسال پست روزانه تلگرام ناموفق بود: ${tgResult.description || `HTTP ${tgRes.status}`}`;
+      console.error("Daily telegram post rejected:", tgRes.status, tgResult.description);
+      await db
+        .prepare(`UPDATE admin_settings SET value = ?, updated_at = ? WHERE key = ?`)
+        .bind(claimValue("failed", { error: tgResult.description || `HTTP ${tgRes.status}` }), new Date().toISOString(), claimKey)
+        .run();
+      await logDailyTelegram(env, "error", error);
+      return { ...base, usedFallback, error };
+    }
+    await db
+      .prepare(`UPDATE admin_settings SET value = ?, updated_at = ? WHERE key = ?`)
+      .bind(
+        claimValue("sent", { messageId: tgResult.messageId, usedFallback, sentAt: new Date().toISOString() }),
+        new Date().toISOString(),
+        claimKey
+      )
+      .run();
+    await logDailyTelegram(
+      env,
+      "success",
+      `پست روزانه «${topic.title}» (${dateKey}) در کانال تلگرام منتشر شد. شناسه پیام: ${tgResult.messageId ?? "نامشخص"}${usedFallback ? " (متن قالب آماده)" : ""}`
+    );
+    return { ...base, ok: true, messageId: tgResult.messageId, usedFallback };
+  } catch (err) {
+    const error = "خطا در برقراری ارتباط با ربات تلگرام هنگام ارسال پست روزانه.";
+    console.error("Daily telegram post failed:", err);
+    await db
+      .prepare(`UPDATE admin_settings SET value = ?, updated_at = ? WHERE key = ?`)
+      .bind(claimValue("failed", { error }), new Date().toISOString(), claimKey)
+      .run()
+      .catch(() => undefined);
+    await logDailyTelegram(env, "error", error);
+    return { ...base, usedFallback, error };
+  }
 }
 
 export default {
@@ -3298,6 +3488,15 @@ ${sectionList.join("\n")}
         console.error("Worker agent publish-weekly failed:", err);
         return Response.json({ error: "انتشار محتوای هفتگی ناموفق بود." }, { status: 500 });
       }
+    }
+
+    if (url.pathname === "/api/admin/agent/telegram-daily/run" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      const body = (await request.json().catch(() => ({}))) as { force?: boolean };
+      const result = await runDailyTelegramPost(env, "manual", { force: body.force === true });
+      return Response.json(result, { status: result.ok ? 200 : 502 });
     }
 
     if (url.pathname === "/api/admin/agent/post-telegram" && request.method === "POST") {
@@ -7457,5 +7656,20 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       return assetResponse;
     }
     return env.ASSETS.fetch(request);
+  },
+
+  // Daily Telegram channel post at 09:00 Tehran (05:30 UTC).
+  async scheduled(
+    controller: { scheduledTime: number; cron: string },
+    env: Env,
+    ctx: { waitUntil: (promise: Promise<unknown>) => void }
+  ): Promise<void> {
+    ctx.waitUntil(
+      runDailyTelegramPost(env, "cron").then((result) => {
+        if (!result.ok) {
+          console.error("Scheduled daily telegram post failed:", result.error);
+        }
+      })
+    );
   },
 };

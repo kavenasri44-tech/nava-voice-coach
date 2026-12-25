@@ -31,6 +31,13 @@ import {
 import { buildRobotsTxt, buildSitemapXml } from './shared/seo.ts';
 import { sanitizeAvatarId } from './shared/avatars.ts';
 import {
+  buildFallbackTelegramPost,
+  buildTelegramDailyPrompt,
+  finalizeTelegramPost,
+  tehranDateKey,
+  topicForDateKey,
+} from './shared/telegramDaily.ts';
+import {
   COMMUNITY_MAX_AUDIO_BYTES,
   COMMUNITY_MAX_VIDEO_BYTES,
   CommunityMediaType,
@@ -2474,6 +2481,93 @@ ${sectionList.join('\n')}
     } catch (err) {
       console.error('Agent publish-weekly failed:', err);
       res.status(500).json({ error: 'انتشار محتوای هفتگی ناموفق بود.' });
+    }
+  });
+
+  // Manual daily Telegram post (Node mirror of the Worker cron job; no
+  // scheduler here). Dedupe state lives in .data/telegram-daily.json keyed
+  // by Tehran date, mirroring the Worker's admin_settings claim row.
+  app.post('/api/admin/agent/telegram-daily/run', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
+    }
+    const dateKey = tehranDateKey();
+    const topic = topicForDateKey(dateKey);
+    const base = { ok: false, dateKey, topicId: topic.id, source: 'manual', messageId: null as number | null, usedFallback: false };
+    const botToken = process.env.TELEGRAM_BOT_TOKEN;
+    const channelId = process.env.TELEGRAM_CHANNEL_ID;
+    if (!botToken || !channelId) {
+      const error = 'متغیرهای TELEGRAM_BOT_TOKEN و TELEGRAM_CHANNEL_ID در تنظیمات سرور ثبت نشده‌اند؛ انتشار روزانه تلگرام انجام نشد.';
+      console.error('Daily telegram post skipped:', error);
+      return res.status(502).json({ ...base, error });
+    }
+    const stateFile = path.join(DATA_DIR, 'telegram-daily.json');
+    type DailyState = Record<string, { status: string; messageId?: number | null; updatedAt: string }>;
+    const readState = async (): Promise<DailyState> => {
+      try {
+        return JSON.parse(await fs.readFile(stateFile, 'utf8')) as DailyState;
+      } catch {
+        return {};
+      }
+    };
+    const writeState = async (state: DailyState) => {
+      await fs.mkdir(DATA_DIR, { recursive: true });
+      await fs.writeFile(stateFile, JSON.stringify(state, null, 2), 'utf8');
+    };
+    try {
+      const force = req.body?.force === true;
+      const state = await readState();
+      const prev = state[dateKey];
+      const stalePending =
+        prev?.status === 'pending' && Date.now() - new Date(prev.updatedAt).getTime() > 15 * 60 * 1000;
+      if (!force && prev && (prev.status === 'sent' || (prev.status === 'pending' && !stalePending))) {
+        const note =
+          prev.status === 'sent'
+            ? `پست روزانه ${dateKey} قبلاً منتشر شده است (شناسه پیام: ${prev.messageId ?? 'نامشخص'}).`
+            : `پست روزانه ${dateKey} هم‌اکنون در حال ارسال است.`;
+        return res.json({ ...base, ok: true, skipped: true, messageId: prev.messageId ?? null, error: note });
+      }
+      state[dateKey] = { status: 'pending', updatedAt: new Date().toISOString() };
+      await writeState(state);
+
+      let text = buildFallbackTelegramPost(topic);
+      let usedFallback = true;
+      if (process.env.GEMINI_API_KEY) {
+        try {
+          const response = await generateContentWithFallback({
+            contents: buildTelegramDailyPrompt(topic, dateKey),
+            config: { temperature: 0.8, maxOutputTokens: 600 },
+          });
+          const generated = (response.text || '').trim();
+          if (generated.length >= 80) {
+            text = finalizeTelegramPost(generated, topic);
+            usedFallback = false;
+          }
+        } catch (err) {
+          console.error('Daily telegram Gemini generation failed, using fallback template:', err);
+        }
+      }
+
+      const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: channelId, text }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const tgResult = await readTelegramResult(tgRes, botToken);
+      if (!tgResult.ok) {
+        const error = `ارسال پست روزانه تلگرام ناموفق بود: ${tgResult.description || `HTTP ${tgRes.status}`}`;
+        console.error('Daily telegram post rejected:', tgRes.status, tgResult.description);
+        state[dateKey] = { status: 'failed', updatedAt: new Date().toISOString() };
+        await writeState(state);
+        return res.status(502).json({ ...base, usedFallback, error });
+      }
+      state[dateKey] = { status: 'sent', messageId: tgResult.messageId, updatedAt: new Date().toISOString() };
+      await writeState(state);
+      return res.json({ ...base, ok: true, messageId: tgResult.messageId, usedFallback });
+    } catch (err) {
+      console.error('Daily telegram post failed:', err);
+      return res.status(502).json({ ...base, error: 'خطا در برقراری ارتباط با ربات تلگرام هنگام ارسال پست روزانه.' });
     }
   });
 
