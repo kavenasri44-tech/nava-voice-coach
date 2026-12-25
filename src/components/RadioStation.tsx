@@ -96,60 +96,6 @@ interface UnifiedStationItem {
   ambientFreq?: number;
 }
 
-const CURATED_TRACKS: CuratedReferenceTrack[] = [
-  {
-    id: 'radio-1',
-    frequency: '۹۲.۴ FM',
-    title: 'آواز ابوعطا - غزل حافظ شیرازی',
-    vocalist: 'مریم یکتاپور (اصفهان)',
-    farsiCategory: 'آواز سنتی اصیل',
-    poemAuthor: 'حافظ شیرازی',
-    duration: '۳:۱۵',
-    likes: 412,
-    coachReview:
-      'تحریرهای غلت و چکشی فوق‌العاده در پرده بالا. اوج نفس‌گیری بیست ثانیه‌ای در بیت تخلص، الگوی دقیق آواز دشتی است.',
-    ambientFreq: 330,
-  },
-  {
-    id: 'radio-2',
-    frequency: '۹۸.۸ FM',
-    title: 'دکلمه «داروگ» نیما یوشیج',
-    vocalist: 'پیمان حسینی',
-    farsiCategory: 'کلام معاصر',
-    poemAuthor: 'نیما یوشیج',
-    duration: '۲:۴۰',
-    likes: 389,
-    coachReview:
-      'رعایت عالی فاصله‌اندازی کلمات و آکسان‌گذاری. سکوت‌های میانی حس انتظار باران را به خوبی منتقل کرده است.',
-    ambientFreq: 196,
-  },
-  {
-    id: 'radio-3',
-    frequency: '۱۰۴.۲ FM',
-    title: 'شاهنامه‌خوانی - رستم و سهراب',
-    vocalist: 'استاد علی‌اکبر زارعی (خراسان)',
-    farsiCategory: 'خوانش نقالی غرا',
-    poemAuthor: 'ابوالقاسم فردوسی',
-    duration: '۵:۱۰',
-    likes: 567,
-    coachReview:
-      'بهره‌گیری هوشمند از رزونانس سینه و تغییر بم به اوج برای القای فضای حماسی و روایت‌پردازی.',
-    ambientFreq: 147,
-  },
-  {
-    id: 'radio-4',
-    frequency: '۱۰۷.۰ FM',
-    title: 'تصنیف «مرغ سحر» در گام دشتی',
-    vocalist: 'گروه هنرجویان رها',
-    farsiCategory: 'تصنیف‌خوانی هم‌سرایی',
-    poemAuthor: 'ملک‌الشعرای بهار',
-    duration: '۳:۵۰',
-    likes: 620,
-    coachReview:
-      'هماهنگی فرکانسی دقیق هم‌سرایی و تنظیم یکدست رزونانس سر در بندهای اوج.',
-    ambientFreq: 294,
-  },
-];
 
 const EQ_BAR_PATTERN = [28, 52, 74, 42, 88, 60, 96, 54, 78, 36, 66, 92, 48, 70, 40, 84, 58, 34];
 
@@ -498,17 +444,12 @@ export default function RadioStation({
           const targetId = params.get('track') || params.get('station');
           if (targetId) {
             const foundIdx = list.findIndex((t) => t.id === targetId);
-            if (foundIdx !== -1) {
-              setCurrentIdx(foundIdx);
-            } else {
-              const refIdx = CURATED_TRACKS.findIndex((t) => t.id === targetId);
-              if (refIdx !== -1) setCurrentIdx(list.length + refIdx);
-            }
+            if (foundIdx !== -1) setCurrentIdx(foundIdx);
           }
         }
       }
     } catch {
-      // Keep fallback curated list if offline
+      // Keep last loaded real tracks if offline
     } finally {
       setIsLoadingTracks(false);
     }
@@ -866,19 +807,6 @@ export default function RadioStation({
       coachReview: t.coachFeedback,
       scoreOverall: t.scoreOverall,
       audioUrl: t.audioUrl,
-    })),
-    ...CURATED_TRACKS.map((t) => ({
-      id: t.id,
-      kind: 'reference' as const,
-      frequency: t.frequency,
-      title: t.title,
-      vocalist: t.vocalist,
-      farsiCategory: t.farsiCategory,
-      poemAuthor: t.poemAuthor,
-      duration: t.duration,
-      likes: t.likes,
-      coachReview: t.coachReview,
-      ambientFreq: t.ambientFreq,
     })),
   ];
 

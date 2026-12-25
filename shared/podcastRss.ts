@@ -16,10 +16,23 @@ export interface PodcastRssTrackItem {
   createdAt: string;
 }
 
+export interface PodcastRssEpisodeItem {
+  id: string;
+  title: string;
+  description: string;
+  hostName: string;
+  categoryLabel?: string;
+  durationSeconds: number;
+  mimeType: string;
+  byteSize?: number;
+  publishedAt: string;
+}
+
 export interface PodcastRssBuildOptions {
   origin: string;
   ownerEmail?: string;
   tracks: PodcastRssTrackItem[];
+  episodes?: PodcastRssEpisodeItem[];
 }
 
 export function escapeXml(value: string): string {
@@ -49,7 +62,11 @@ export function normalizeRssAudioMime(mimeType: string): { mime: string; ext: st
   if (clean === 'audio/flac') {
     return { mime: 'audio/flac', ext: 'flac' };
   }
-  // WebM is intentionally excluded because YouTube Podcast RSS ingestion rejects audio/webm
+  if (clean === 'audio/webm') {
+    // Included with its correct mime; some ingesters (YouTube) may skip it,
+    // but the feed itself stays truthful instead of silently dropping items.
+    return { mime: 'audio/webm', ext: 'webm' };
+  }
   return null;
 }
 
@@ -80,10 +97,24 @@ export function buildPodcastRssXml(options: PodcastRssBuildOptions): string {
     })
     .filter((entry): entry is { track: PodcastRssTrackItem; audioMeta: { mime: string; ext: string } } => entry !== null);
 
-  const lastBuildDate =
-    compatibleTracks.length > 0
-      ? new Date(compatibleTracks[0].track.createdAt).toUTCString()
-      : new Date().toUTCString();
+  const compatibleEpisodes = (options.episodes || [])
+    .map((episode) => {
+      const audioMeta = normalizeRssAudioMime(episode.mimeType);
+      return audioMeta ? { episode, audioMeta } : null;
+    })
+    .filter(
+      (entry): entry is { episode: PodcastRssEpisodeItem; audioMeta: { mime: string; ext: string } } =>
+        entry !== null
+    );
+
+  const newestDate = [
+    ...compatibleTracks.map(({ track }) => track.createdAt),
+    ...compatibleEpisodes.map(({ episode }) => episode.publishedAt),
+  ]
+    .map((d) => new Date(d).getTime())
+    .filter((t) => !Number.isNaN(t))
+    .sort((a, b) => b - a)[0];
+  const lastBuildDate = newestDate ? new Date(newestDate).toUTCString() : new Date().toUTCString();
 
   const itemsXml = compatibleTracks
     .map(({ track, audioMeta }) => {
@@ -123,6 +154,38 @@ export function buildPodcastRssXml(options: PodcastRssBuildOptions): string {
     })
     .join('\n');
 
+
+  const episodeItemsXml = compatibleEpisodes
+    .map(({ episode, audioMeta }) => {
+      const pubDate = new Date(episode.publishedAt);
+      const safePubDate = Number.isNaN(pubDate.getTime()) ? new Date().toUTCString() : pubDate.toUTCString();
+      const durationSec = Math.max(1, Math.round(Number(episode.durationSeconds) || 1));
+      const byteLength =
+        episode.byteSize && episode.byteSize > 0 ? Math.round(episode.byteSize) : durationSec * 44100;
+      const audioHref = `${cleanOrigin}/api/radio2/audio/${encodeURIComponent(episode.id)}.${audioMeta.ext}`;
+      const descriptionText = [
+        episode.description,
+        episode.categoryLabel ? `برنامه: ${episode.categoryLabel}` : '',
+        'تنها نواست که می‌ماند — استودیوی نوا',
+      ]
+        .filter(Boolean)
+        .join(' | ');
+      return `    <item>
+      <title>${escapeXml(episode.title)}</title>
+      <description>${escapeXml(descriptionText)}</description>
+      <link>${escapeXml(radioPageUrl)}</link>
+      <guid isPermaLink="false">nava-episode-${escapeXml(episode.id)}</guid>
+      <pubDate>${escapeXml(safePubDate)}</pubDate>
+      <enclosure url="${escapeXml(audioHref)}" length="${byteLength}" type="${escapeXml(audioMeta.mime)}" />
+      <itunes:author>${escapeXml(episode.hostName || 'رادیو نوا')}</itunes:author>
+      <itunes:summary>${escapeXml(descriptionText)}</itunes:summary>
+      <itunes:duration>${escapeXml(formatItunesDuration(durationSec))}</itunes:duration>
+      <itunes:explicit>false</itunes:explicit>
+      <itunes:image href="${escapeXml(coverUrl)}" />
+    </item>`;
+    })
+    .join('\n');
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"
   xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
@@ -132,7 +195,7 @@ export function buildPodcastRssXml(options: PodcastRssBuildOptions): string {
     <title>رادیو نوا · تنها نواست که می‌ماند</title>
     <link>${escapeXml(radioPageUrl)}</link>
     <description>${escapeXml(
-      'پادکست رسمی آثار برگزیده (+۹۰) کاربران رادیو نوا در آواز سنتی، دکلمه شعر فارسی و تک‌نوازی سازهای ایرانی و کلاسیک — با تایید مدیریت استودیو نوا.'
+      'پادکست رسمی رادیو نوا: قسمت‌های منتشرشده برنامه‌های رادیو و آثار برگزیده کاربران در آواز سنتی، دکلمه شعر فارسی و تک‌نوازی سازهای ایرانی و کلاسیک — با تایید مدیریت استودیو نوا.'
     )}</description>
     <language>fa</language>
     <copyright>${escapeXml('استودیو نوا')}</copyright>
@@ -158,7 +221,7 @@ export function buildPodcastRssXml(options: PodcastRssBuildOptions): string {
     <itunes:category text="Arts">
       <itunes:category text="Performing Arts" />
     </itunes:category>
-${itemsXml}
+${[episodeItemsXml, itemsXml].filter(Boolean).join('\n')}
   </channel>
 </rss>
 `;

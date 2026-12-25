@@ -327,7 +327,6 @@ export default function RadioShowDetailModal({
           title: episode.title,
           author: episode.showTitle || 'رادیو نوا',
           farsiCategory: episode.categoryLabel,
-          scoreOverall: 95,
           coachFeedback: episode.summary,
           durationSeconds: episode.durationSeconds || 120,
           audioUrl: episode.audioUrl,
