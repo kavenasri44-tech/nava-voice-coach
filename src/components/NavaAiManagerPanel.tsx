@@ -197,6 +197,15 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
   const [oppReach, setOppReach] = useState('7');
   const [oppNote, setOppNote] = useState('');
 
+  // Direct Telegram send (social view)
+  const [telegramText, setTelegramText] = useState(
+    '🎙️ رادیو نوا | تست اتصال ایجنت نوا انجام شد. به‌زودی هر روز با شعر، آواز و ساز همراه‌تان هستیم. studionava.ir'
+  );
+  const [telegramSendResult, setTelegramSendResult] = useState<{
+    kind: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
   // Growth social draft form
   const [gsSourceKind, setGsSourceKind] = useState<'site' | 'radio' | 'podcast' | 'challenge'>('site');
   const [gsSourceTitle, setGsSourceTitle] = useState('');
@@ -683,6 +692,38 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       setNotice('متن معرفی اختصاصی و غیرتبلیغاتی آماده شد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در تولید متن معرفی.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleSendTelegramDirect = async () => {
+    const caption = telegramText.trim();
+    if (!caption) return;
+    setBusyKey('telegram-send');
+    setTelegramSendResult(null);
+    try {
+      const res = await fetch('/api/admin/agent/post-telegram', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ caption }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const detail = json.telegramDescription ? ` (${json.telegramDescription})` : '';
+        throw new Error(`${json.error || 'ارسال پیام به کانال تلگرام ناموفق بود.'}${detail}`);
+      }
+      setTelegramSendResult({
+        kind: 'success',
+        text: json.messageId
+          ? `پیام با موفقیت در کانال تلگرام منتشر شد. شناسه پیام: ${json.messageId}`
+          : json.message || 'پیام با موفقیت در کانال تلگرام منتشر شد.',
+      });
+    } catch (err) {
+      setTelegramSendResult({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'خطا در ارسال پیام به کانال تلگرام.',
+      });
     } finally {
       setBusyKey(null);
     }
@@ -1937,6 +1978,52 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     </a>
                   )}
                   <p className="text-[11px] text-[#F0A7C8]">{integration?.fallbackMode}</p>
+                  {id === 'telegram' && (
+                    <div className="mt-3 space-y-2 rounded-xl bg-[#15121B] border border-[#382D42] p-3">
+                      <label className="block text-[11px] font-bold text-[#F7F3FA]" htmlFor="telegram-direct-text">
+                        ارسال مستقیم به کانال تلگرام
+                      </label>
+                      <textarea
+                        id="telegram-direct-text"
+                        rows={4}
+                        value={telegramText}
+                        onChange={(e) => setTelegramText(e.target.value)}
+                        placeholder="متن پیام کانال تلگرام..."
+                        className="w-full rounded-xl bg-[#211B29] border border-[#382D42] px-3 py-2 text-xs leading-6 text-[#F7F3FA]"
+                      />
+                      {!integration?.configured && (
+                        <p className="text-[11px] leading-5 text-amber-200">
+                          ارسال مستقیم غیرفعال است؛ ابتدا TELEGRAM_BOT_TOKEN و TELEGRAM_CHANNEL_ID را در تنظیمات
+                          سرور (Cloudflare) ثبت کنید و ربات را مدیر کانال کنید.
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!integration?.configured || !telegramText.trim() || busyKey === 'telegram-send'}
+                        onClick={handleSendTelegramDirect}
+                        className="inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2AABEE] hover:bg-[#229ED9] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer transition"
+                      >
+                        {busyKey === 'telegram-send' ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Send className="w-4 h-4" />
+                        )}
+                        {busyKey === 'telegram-send' ? 'در حال ارسال...' : 'ارسال به کانال تلگرام'}
+                      </button>
+                      {telegramSendResult && (
+                        <p
+                          role="status"
+                          className={`text-[11px] leading-5 rounded-lg border px-2.5 py-2 ${
+                            telegramSendResult.kind === 'success'
+                              ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
+                              : 'bg-rose-500/10 border-rose-500/35 text-rose-200'
+                          }`}
+                        >
+                          {telegramSendResult.text}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="space-y-2">
                   {spec.samplePrompts.map((p) => (

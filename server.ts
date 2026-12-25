@@ -872,6 +872,35 @@ function extractBearerToken(headerValue: string | undefined): string {
   return match ? match[1].trim() : '';
 }
 
+
+interface TelegramApiResult {
+  ok: boolean;
+  messageId: number | null;
+  description: string;
+}
+
+// Parse a Telegram Bot API response without ever leaking the bot token:
+// the description is scrubbed of the token (and any bot<token> URL fragment)
+// before it reaches logs or API responses.
+async function readTelegramResult(res: Response, botToken: string): Promise<TelegramApiResult> {
+  let payload: { ok?: boolean; description?: string; result?: { message_id?: number } } = {};
+  try {
+    payload = (await res.json()) as typeof payload;
+  } catch {
+    // Non-JSON response; fall through with status-based description.
+  }
+  const rawDescription = typeof payload.description === 'string' ? payload.description : '';
+  const description = rawDescription
+    .split(botToken).join('[redacted]')
+    .replace(/bot\d+:[A-Za-z0-9_-]+/g, 'bot[redacted]')
+    .slice(0, 300);
+  return {
+    ok: res.ok && payload.ok !== false,
+    messageId: typeof payload.result?.message_id === 'number' ? payload.result.message_id : null,
+    description,
+  };
+}
+
 async function isRequestAdmin(req: express.Request): Promise<boolean> {
   const token = extractBearerToken(req.headers.authorization);
   if (!token) return false;
@@ -2508,10 +2537,19 @@ ${sectionList.join('\n')}
           });
         }
 
-        if (!tgRes.ok) {
-          return res.status(502).json({ error: 'ارسال پست به کانال تلگرام توسط تلگرام رد شد.' });
+        const tgResult = await readTelegramResult(tgRes, botToken);
+        if (!tgResult.ok) {
+          console.error('Telegram track post rejected:', tgRes.status, tgResult.description);
+          return res.status(502).json({
+            error: 'ارسال پست به کانال تلگرام توسط تلگرام رد شد.',
+            telegramDescription: tgResult.description || `HTTP ${tgRes.status}`,
+          });
         }
-        return res.json({ ok: true, message: 'اثر با موفقیت در کانال تلگرام منتشر شد.' });
+        return res.json({
+          ok: true,
+          message: 'اثر با موفقیت در کانال تلگرام منتشر شد.',
+          messageId: tgResult.messageId,
+        });
       }
 
       if (!caption) {
@@ -2523,10 +2561,19 @@ ${sectionList.join('\n')}
         body: JSON.stringify({ chat_id: channelId, text: caption }),
         signal: AbortSignal.timeout(8000),
       });
-      if (!tgRes.ok) {
-        return res.status(502).json({ error: 'ارسال پیام به کانال تلگرام ناموفق بود.' });
+      const tgResult = await readTelegramResult(tgRes, botToken);
+      if (!tgResult.ok) {
+        console.error('Telegram message post rejected:', tgRes.status, tgResult.description);
+        return res.status(502).json({
+          error: 'ارسال پیام به کانال تلگرام ناموفق بود.',
+          telegramDescription: tgResult.description || `HTTP ${tgRes.status}`,
+        });
       }
-      res.json({ ok: true, message: 'پیام با موفقیت در کانال تلگرام منتشر شد.' });
+      res.json({
+        ok: true,
+        message: 'پیام با موفقیت در کانال تلگرام منتشر شد.',
+        messageId: tgResult.messageId,
+      });
     } catch (err) {
       console.error('Agent telegram post failed:', err);
       res.status(500).json({ error: 'خطا در برقراری ارتباط با ربات تلگرام.' });
@@ -4661,11 +4708,15 @@ ${sectionList.join('\n')}
                     text: task.outputText.slice(0, 3900),
                   }),
                 });
-                if (tgRes.ok) {
+                const tgResult = await readTelegramResult(tgRes, botToken);
+                if (tgResult.ok) {
                   task.status = 'completed';
-                  dispatchNotice = 'پیام پس از تایید با موفقیت در کانال تلگرام نوا منتشر شد.';
+                  dispatchNotice = tgResult.messageId
+                    ? `پیام پس از تایید با موفقیت در کانال تلگرام نوا منتشر شد. (شناسه پیام: ${tgResult.messageId})`
+                    : 'پیام پس از تایید با موفقیت در کانال تلگرام نوا منتشر شد.';
                 } else {
-                  dispatchNotice = 'تایید ثبت شد اما ارسال خودکار تلگرام ناموفق بود؛ می‌توانید متن را دستی ارسال کنید.';
+                  console.error('Telegram approval dispatch rejected:', tgRes.status, tgResult.description);
+                  dispatchNotice = `تایید ثبت شد اما ارسال خودکار تلگرام ناموفق بود: ${tgResult.description || `HTTP ${tgRes.status}`}؛ می‌توانید متن را دستی ارسال کنید.`;
                 }
               } catch {
                 dispatchNotice = 'تایید ثبت شد اما ارتباط با تلگرام برقرار نشد.';
