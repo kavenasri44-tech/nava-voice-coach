@@ -127,6 +127,7 @@ export default function RadioStation({
   const [radio2Mode, setRadio2Mode] = useState<'online' | 'shows' | 'podcasts' | 'broadcasts'>('online');
   const [radio2, setRadio2] = useState<Radio2OverviewResponse | null>(null);
   const [radio2Loading, setRadio2Loading] = useState(true);
+  const [radioLoadError, setRadioLoadError] = useState<string | null>(null);
   const [podcastQuery, setPodcastQuery] = useState('');
   const [podcastCategory, setPodcastCategory] = useState('all');
   const [podcastShowFilter, setPodcastShowFilter] = useState<string | null>(null);
@@ -198,12 +199,15 @@ export default function RadioStation({
       if (res.ok) {
         const data = (await res.json()) as Radio2OverviewResponse;
         setRadio2(data);
+        setRadioLoadError(null);
         if (data.shows.length > 0) {
           setSugShowId((prev) => prev || data.shows[0].id);
         }
+      } else {
+        setRadioLoadError('جدول پخش رادیو دریافت نشد. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
       }
     } catch {
-      // Keep fallback empty state cleanly
+      setRadioLoadError('ارتباط با سرور رادیو برقرار نشد. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
     } finally {
       setRadio2Loading(false);
     }
@@ -430,6 +434,9 @@ export default function RadioStation({
     setIsLoadingTracks(true);
     try {
       const res = await fetch('/api/radio/tracks');
+      if (!res.ok) {
+        setRadioLoadError((prev) => prev || 'فهرست اجراهای رادیو دریافت نشد. دوباره تلاش کنید.');
+      }
       if (res.ok) {
         const data = (await res.json()) as {
           configured?: boolean;
@@ -449,7 +456,7 @@ export default function RadioStation({
         }
       }
     } catch {
-      // Keep last loaded real tracks if offline
+      setRadioLoadError((prev) => prev || 'ارتباط با سرور رادیو برقرار نشد. دوباره تلاش کنید.');
     } finally {
       setIsLoadingTracks(false);
     }
@@ -811,7 +818,21 @@ export default function RadioStation({
   ];
 
   const safeIdx = currentIdx < allStations.length ? currentIdx : 0;
-  const track = allStations[safeIdx];
+  // Never let an empty/failed track list crash the whole page: the tuner
+  // renders an honest standby placeholder until real tracks arrive.
+  const track: UnifiedStationItem = allStations[safeIdx] || {
+    id: 'nava-radio-standby',
+    kind: 'reference',
+    frequency: 'آنتن نوا',
+    title: radioLoadError ? 'رادیو موقتاً در دسترس نیست' : 'در حال آماده‌سازی رادیو نوا',
+    vocalist: 'رادیو نوا',
+    farsiCategory: 'پخش آنلاین',
+    poemAuthor: 'استودیو نوا',
+    duration: '۰:۰۰',
+    likes: 0,
+    coachReview: radioLoadError || 'جدول پخش و اجراهای برگزیده در حال دریافت است؛ چند لحظه صبر کنید.',
+    ambientFreq: 220,
+  };
 
   const getAudioContext = (): AudioContext | null => {
     try {
@@ -1157,6 +1178,39 @@ export default function RadioStation({
           </span>
         </div>
       </div>
+
+      {(radio2Loading || isLoadingTracks) && !radio2 && broadcastTracks.length === 0 && (
+        <div role="status" aria-live="polite" className="bg-[#211B29] border border-[#382D42] rounded-2xl p-6 space-y-4">
+          <div className="flex items-center gap-2 text-xs text-[#AAA0B4]">
+            <Loader2 className="w-4 h-4 animate-spin text-[#9B6BE0]" />
+            <span>در حال بارگذاری رادیو نوا...</span>
+          </div>
+          <div className="animate-pulse space-y-3" aria-hidden="true">
+            <div className="h-5 w-2/3 rounded-lg bg-[#382D42]/70" />
+            <div className="h-4 w-1/2 rounded-lg bg-[#382D42]/50" />
+            <div className="h-24 rounded-2xl bg-[#15121B]/80 border border-[#382D42]/60" />
+            <div className="h-10 w-40 rounded-xl bg-[#382D42]/60" />
+          </div>
+        </div>
+      )}
+
+      {radioLoadError && !radio2Loading && !isLoadingTracks && (
+        <div role="alert" className="bg-rose-500/10 border border-rose-500/35 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs text-rose-200 leading-6">{radioLoadError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setRadioLoadError(null);
+              fetchRadio2Overview();
+              fetchBroadcastQueue();
+            }}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-100 text-xs font-bold cursor-pointer shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            تلاش دوباره
+          </button>
+        </div>
+      )}
 
       {/* RADIO 2.0: ONLINE RADIO & SCHEDULE */}
       {radio2Mode === 'online' && (

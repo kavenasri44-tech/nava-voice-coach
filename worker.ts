@@ -20,7 +20,21 @@ import {
   DEFAULT_PODCAST_OWNER_EMAIL,
   normalizeRssAudioMime,
 } from "./shared/podcastRss.ts";
-import { buildRobotsTxt, buildSitemapXml, injectRouteSeo, seoRouteFor } from "./shared/seo.ts";
+import { buildRobotsTxt, buildSitemapXml, injectEpisodeSeo, injectRouteSeo, runLiveSeoAudit, seoRouteFor } from "./shared/seo.ts";
+import {
+  accessLevelForCalendarChannel,
+  agentForCalendarChannel,
+  calendarStatusAfterTask,
+  calendarTaskInstruction,
+  emptyRunnerSummary,
+  finalizeRunnerSummary,
+  isCalendarDue,
+  isTaskDue,
+  readyNoticeForChannel,
+  RUNNER_MAX_CALENDAR_PER_RUN,
+  RUNNER_MAX_TASKS_PER_RUN,
+  RunnerRunSummary,
+} from "./shared/taskRunner.ts";
 import {
   DEFAULT_SITE_CONFIG,
   sanitizeSiteConfig,
@@ -46,7 +60,6 @@ import {
   AiCalendarStatus,
   AiTaskStatus,
   buildIdempotencyKey,
-  buildLiveSeoAudit,
   checkPersianSpellingBasics,
   checkPoemDuplicate,
   getAgentSpec,
@@ -131,7 +144,7 @@ interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
   first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
   all<T = Record<string, unknown>>(): Promise<{ results?: T[] }>;
-  run(): Promise<{ success: boolean }>;
+  run(): Promise<{ success: boolean; meta?: { changes?: number } }>;
 }
 
 interface D1Database {
@@ -1400,7 +1413,7 @@ async function runDailyTelegramPost(
     } else {
       console.error(
         "Daily telegram Gemini generation failed, using fallback template:",
-        generated.ok ? "short output" : generated.detail
+        generated.ok ? "short output" : "detail" in generated ? generated.detail : "unknown error"
       );
     }
   }
@@ -1448,6 +1461,441 @@ async function runDailyTelegramPost(
     await logDailyTelegram(env, "error", error);
     return { ...base, usedFallback, error };
   }
+}
+
+
+// ---------------------------------------------------------------------------
+// Task & calendar runner (hourly cron + manual admin run)
+// ---------------------------------------------------------------------------
+
+async function writeAiLogTop(
+  db: D1Database,
+  actor: string,
+  agentId: string,
+  action: string,
+  level: number,
+  status: string,
+  details: string
+): Promise<void> {
+  try {
+    await db
+      .prepare(
+        `INSERT INTO ai_manager_logs (id, actor, agent_id, action, level, status, details, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        `log-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        actor,
+        agentId,
+        action,
+        level,
+        status,
+        details.slice(0, 600),
+        new Date().toISOString()
+      )
+      .run();
+  } catch (err) {
+    console.error("AI log write failed:", err);
+  }
+}
+
+interface WorkerTaskRunOutcome {
+  ok: boolean;
+  status: string;
+  error?: string;
+  httpStatus?: number;
+}
+
+/**
+ * Executes one queued task with the existing Gemini logic. The claim is an
+ * atomic queued -> running transition, so concurrent runner/manual runs
+ * cannot execute the same task twice. Level >= 2 output lands in the
+ * approval queue and is never auto-published.
+ */
+async function executeWorkerAiTask(
+  env: Env,
+  taskId: string,
+  actor: string
+): Promise<WorkerTaskRunOutcome> {
+  if (!env.RADIO_DB) return { ok: false, status: "failed", error: "پایگاه‌داده متصل نیست.", httpStatus: 503 };
+  if (!env.GEMINI_API_KEY)
+    return { ok: false, status: "failed", error: "کلید هوش مصنوعی در سرور تنظیم نشده است.", httpStatus: 503 };
+  await ensureRadioSchema(env.RADIO_DB);
+  const row = await env.RADIO_DB.prepare(`SELECT * FROM ai_manager_tasks WHERE id = ?`)
+    .bind(taskId)
+    .first<Record<string, unknown>>();
+  if (!row) return { ok: false, status: "failed", error: "وظیفه یافت نشد.", httpStatus: 404 };
+  if (String(row.status) === "cancelled")
+    return { ok: false, status: "cancelled", error: "این وظیفه لغو شده است.", httpStatus: 400 };
+  if (String(row.status) !== "queued" && String(row.status) !== "failed") {
+    return {
+      ok: false,
+      status: String(row.status),
+      error: `وظیفه در وضعیت «${String(row.status)}» قابل اجرا نیست.`,
+      httpStatus: 409,
+    };
+  }
+  const nowIso = new Date().toISOString();
+  const claim = await env.RADIO_DB.prepare(
+    `UPDATE ai_manager_tasks
+     SET status = 'running', attempts = attempts + 1, updated_at = ?
+     WHERE id = ? AND status IN ('queued', 'failed') AND attempts < max_attempts`
+  )
+    .bind(nowIso, taskId)
+    .run();
+  if (!claim.meta || Number(claim.meta.changes || 0) === 0) {
+    const fresh = await env.RADIO_DB.prepare(`SELECT status, attempts, max_attempts FROM ai_manager_tasks WHERE id = ?`)
+      .bind(taskId)
+      .first<Record<string, unknown>>();
+    if (fresh && Number(fresh.attempts || 0) >= Number(fresh.max_attempts || 3)) {
+      return { ok: false, status: String(fresh.status), error: "سقف تلاش مجدد تکمیل شده است.", httpStatus: 400 };
+    }
+    return {
+      ok: false,
+      status: fresh ? String(fresh.status) : "unknown",
+      error: "وظیفه هم‌اکنون توسط اجرای دیگری در حال انجام است.",
+      httpStatus: 409,
+    };
+  }
+
+  const spec = getAgentSpec(String(row.agent_id) as AiAgentId);
+  const aiRes = await callGeminiRest(
+    env.GEMINI_API_KEY,
+    {
+      contents: [
+        {
+          parts: [
+            {
+              text: `تو «${spec.name}» در سامانه «نوا» هستی (${spec.roleTitle}).\nوظیفه: ${String(row.title)}\nدستور: ${String(row.instruction)}\nقوانین: خروجی فارسی و آماده استفاده باشد؛ ادعا نکن چیزی در اینستاگرام، یوتیوب یا سایت منتشر شده است.\nخروجی فقط JSON فارسی باشد:\n{"summary":"خلاصه کوتاه","outputText":"متن کامل آماده استفاده"}`,
+            },
+          ],
+        },
+      ],
+      generationConfig: { temperature: 0.55 },
+    },
+    22000
+  );
+  const now = new Date().toISOString();
+  if (!aiRes.ok) {
+    const errDetail = "detail" in aiRes ? aiRes.detail : "خطا در تماس با هوش مصنوعی.";
+    await env.RADIO_DB.prepare(
+      `UPDATE ai_manager_tasks SET status = 'failed', error_message = ?, updated_at = ? WHERE id = ? AND status = 'running'`
+    )
+      .bind(errDetail, now, taskId)
+      .run();
+    await writeAiLogTop(env.RADIO_DB, "agent", spec.id, "خطا در اجرای وظیفه", Number(row.access_level || 1), "error", `${String(row.title)}: ${errDetail}`);
+    return { ok: false, status: "failed", error: errDetail, httpStatus: 502 };
+  }
+  let outputText = aiRes.text.trim();
+  let outputSummary = outputText.slice(0, 180);
+  try {
+    const cleaned = aiRes.text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/, "").trim();
+    const s = cleaned.indexOf("{");
+    const e = cleaned.lastIndexOf("}");
+    const parsed = JSON.parse(s >= 0 && e > s ? cleaned.slice(s, e + 1) : cleaned);
+    if (typeof parsed.outputText === "string") outputText = parsed.outputText.slice(0, 12000);
+    if (typeof parsed.summary === "string") outputSummary = parsed.summary.slice(0, 260);
+  } catch {
+    // use raw text
+  }
+  const level = Number(row.access_level || 1);
+  if (level >= 2) {
+    const aprvId = `aprv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    await env.RADIO_DB.prepare(
+      `INSERT INTO ai_manager_approvals (id, task_id, target_kind, target_id, agent_id, title, summary, payload_preview, access_level, status, created_at)
+       VALUES (?, ?, 'task', ?, ?, ?, ?, ?, ?, 'pending', ?)`
+    )
+      .bind(aprvId, taskId, taskId, spec.id, String(row.title), outputSummary, outputText.slice(0, 2500), level, now)
+      .run();
+    await env.RADIO_DB.prepare(
+      `UPDATE ai_manager_tasks SET status = 'awaiting_approval', output_text = ?, output_summary = ?, approval_id = ?, error_message = NULL, updated_at = ? WHERE id = ? AND status = 'running'`
+    )
+      .bind(outputText, outputSummary, aprvId, now, taskId)
+      .run();
+    await writeAiLogTop(env.RADIO_DB, "agent", spec.id, "ارسال خروجی به مرکز تاییدها", level, "success", `${String(row.title)} (اجرا: ${actor})`);
+    return { ok: true, status: "awaiting_approval" };
+  }
+  await env.RADIO_DB.prepare(
+    `UPDATE ai_manager_tasks SET status = 'completed', output_text = ?, output_summary = ?, error_message = NULL, updated_at = ? WHERE id = ? AND status = 'running'`
+  )
+    .bind(outputText, outputSummary, now, taskId)
+    .run();
+  await writeAiLogTop(env.RADIO_DB, "agent", spec.id, "تکمیل وظیفه خودکار", level, "success", `${String(row.title)} (اجرا: ${actor})`);
+  return { ok: true, status: "completed" };
+}
+
+/**
+ * Sends an already-approved Telegram task. Claim approved -> running is
+ * atomic; a definite Telegram API rejection returns the task to approved
+ * for a later retry, an ambiguous network failure marks it failed so the
+ * channel is checked manually instead of risking a duplicate post.
+ */
+async function dispatchApprovedTelegramTask(
+  env: Env,
+  row: Record<string, unknown>
+): Promise<{ ok: boolean; detail: string }> {
+  const db = env.RADIO_DB!;
+  const taskId = String(row.id);
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHANNEL_ID) {
+    return { ok: false, detail: "کلید ربات تلگرام روی سرور ثبت نشده؛ پیام تأییدشده ارسال نشد." };
+  }
+  const claim = await db
+    .prepare(
+      `UPDATE ai_manager_tasks SET status = 'running', attempts = attempts + 1, updated_at = ?
+       WHERE id = ? AND status = 'approved'`
+    )
+    .bind(new Date().toISOString(), taskId)
+    .run();
+  if (!claim.meta || Number(claim.meta.changes || 0) === 0) {
+    return { ok: false, detail: "وظیفه تلگرام هم‌اکنون توسط اجرای دیگری در حال ارسال است." };
+  }
+  const text = String(row.output_text || "").slice(0, 3900);
+  if (!text.trim()) {
+    await db
+      .prepare(`UPDATE ai_manager_tasks SET status = 'failed', error_message = ?, updated_at = ? WHERE id = ?`)
+      .bind("متن خروجی وظیفه تلگرام خالی است؛ چیزی ارسال نشد.", new Date().toISOString(), taskId)
+      .run();
+    return { ok: false, detail: "متن خروجی وظیفه تلگرام خالی است؛ چیزی ارسال نشد." };
+  }
+  try {
+    const tgRes = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text }),
+    });
+    const tgResult = await readTelegramResult(tgRes, env.TELEGRAM_BOT_TOKEN);
+    const now = new Date().toISOString();
+    if (tgResult.ok) {
+      await db
+        .prepare(`UPDATE ai_manager_tasks SET status = 'completed', error_message = NULL, updated_at = ? WHERE id = ? AND status = 'running'`)
+        .bind(now, taskId)
+        .run();
+      const detail = tgResult.messageId
+        ? `پیام تأییدشده واقعاً در کانال تلگرام منتشر شد. (شناسه پیام: ${tgResult.messageId})`
+        : "پیام تأییدشده واقعاً در کانال تلگرام منتشر شد.";
+      await writeAiLogTop(db, "agent", "telegram", "ارسال وظیفه تأییدشده تلگرام", 2, "success", `${String(row.title)} | ${detail}`);
+      return { ok: true, detail };
+    }
+    const detail = `ارسال تلگرام ناموفق بود و چیزی منتشر نشد: ${tgResult.description || `HTTP ${tgRes.status}`}`;
+    await db
+      .prepare(`UPDATE ai_manager_tasks SET status = 'approved', error_message = ?, updated_at = ? WHERE id = ? AND status = 'running'`)
+      .bind(detail, now, taskId)
+      .run();
+    await writeAiLogTop(db, "agent", "telegram", "خطا در ارسال وظیفه تأییدشده تلگرام", 2, "error", `${String(row.title)} | ${detail}`);
+    return { ok: false, detail };
+  } catch {
+    const detail =
+      "ارتباط با تلگرام نامشخص قطع شد؛ برای جلوگیری از ارسال تکراری، وظیفه ناموفق علامت خورد و کانال باید دستی بررسی شود.";
+    await db
+      .prepare(`UPDATE ai_manager_tasks SET status = 'failed', error_message = ?, updated_at = ? WHERE id = ? AND status = 'running'`)
+      .bind(detail, new Date().toISOString(), taskId)
+      .run();
+    await writeAiLogTop(db, "agent", "telegram", "خطای نامشخص ارسال تلگرام", 2, "error", `${String(row.title)} | ${detail}`);
+    return { ok: false, detail };
+  }
+}
+
+async function runTaskCalendarRunner(env: Env, source: string): Promise<RunnerRunSummary> {
+  const summary = emptyRunnerSummary(source);
+  if (!env.RADIO_DB) {
+    summary.failed += 1;
+    summary.items.push({ kind: "task", id: "", title: "اجراکننده", outcome: "failed", detail: "پایگاه‌داده متصل نیست؛ چیزی اجرا نشد." });
+    return finalizeRunnerSummary(summary);
+  }
+  const db = env.RADIO_DB;
+  await ensureRadioSchema(db);
+  const now = new Date();
+
+  // 1) Due calendar entries -> tasks (atomic claim on planned + no task yet,
+  //    or reuse the linked task). Calendar status then mirrors the task:
+  //    awaiting_approval / ready / failed; published only after a real
+  //    approved Telegram dispatch below.
+  const calRes = await db
+    .prepare(
+      `SELECT * FROM ai_manager_calendar
+       WHERE status = 'planned'
+       ORDER BY scheduled_date ASC
+       LIMIT 50`
+    )
+    .all<Record<string, unknown>>();
+  let calendarBudget = RUNNER_MAX_CALENDAR_PER_RUN;
+  for (const cal of calRes.results || []) {
+    if (calendarBudget <= 0) break;
+    if (!isCalendarDue(String(cal.scheduled_date), now)) continue;
+    calendarBudget -= 1;
+    const calId = String(cal.id);
+    const channel = String(cal.channel || "site");
+    let taskId = cal.task_id ? String(cal.task_id) : "";
+    if (!taskId) {
+      const agentId = agentForCalendarChannel(channel);
+      const accessLevel = accessLevelForCalendarChannel(channel);
+      const instruction = calendarTaskInstruction({
+        title: String(cal.title),
+        channel,
+        summary: String(cal.summary || ""),
+        scheduledDate: String(cal.scheduled_date),
+      });
+      const key = `calendar:${calId}`;
+      const existing = await db
+        .prepare(`SELECT id FROM ai_manager_tasks WHERE idempotency_key = ? LIMIT 1`)
+        .bind(key)
+        .first<{ id: string }>();
+      taskId = existing?.id || `task-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      if (!existing) {
+        const ts = new Date().toISOString();
+        await db
+          .prepare(
+            `INSERT INTO ai_manager_tasks (id, agent_id, title, instruction, source_command, idempotency_key, access_level, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`
+          )
+          .bind(taskId, agentId, String(cal.title).slice(0, 120), instruction, `تقویم انتشار ${calId}`, key, accessLevel, ts, ts)
+          .run();
+      }
+      const claim = await db
+        .prepare(
+          `UPDATE ai_manager_calendar SET task_id = ?, status = 'running'
+           WHERE id = ? AND status = 'planned' AND (task_id IS NULL OR task_id = '')`
+        )
+        .bind(taskId, calId)
+        .run();
+      if (!claim.meta || Number(claim.meta.changes || 0) === 0) {
+        summary.skipped += 1;
+        summary.items.push({ kind: "calendar", id: calId, title: String(cal.title), outcome: "skipped", detail: "آیتم تقویم توسط اجرای دیگری برداشته شد." });
+        continue;
+      }
+      summary.calendarConverted += 1;
+    } else {
+      const claim = await db
+        .prepare(`UPDATE ai_manager_calendar SET status = 'running' WHERE id = ? AND status = 'planned'`)
+        .bind(calId)
+        .run();
+      if (!claim.meta || Number(claim.meta.changes || 0) === 0) {
+        summary.skipped += 1;
+        continue;
+      }
+      summary.calendarConverted += 1;
+    }
+
+    const taskRow = await db.prepare(`SELECT * FROM ai_manager_tasks WHERE id = ?`).bind(taskId).first<Record<string, unknown>>();
+    let taskStatus = taskRow ? String(taskRow.status) : "failed";
+    if (taskRow && (taskStatus === "queued" || taskStatus === "failed")) {
+      if (Number(taskRow.access_level || 1) >= 3) {
+        taskStatus = "queued";
+        summary.skipped += 1;
+        await db.prepare(`UPDATE ai_manager_calendar SET status = 'planned' WHERE id = ?`).bind(calId).run();
+        summary.items.push({ kind: "calendar", id: calId, title: String(cal.title), outcome: "skipped", detail: "وظیفه سطح ۳ خودکار اجرا نمی‌شود و نیازمند مجوز ویژه مدیر است." });
+        continue;
+      }
+      const outcome = await executeWorkerAiTask(env, taskId, `runner:${source}`);
+      taskStatus = outcome.status;
+      if (outcome.ok) {
+        summary.tasksExecuted += 1;
+        if (taskStatus === "awaiting_approval") summary.tasksAwaitingApproval += 1;
+      } else {
+        summary.failed += 1;
+      }
+    }
+    const calStatus = calendarStatusAfterTask(channel, taskStatus);
+    await db.prepare(`UPDATE ai_manager_calendar SET status = ? WHERE id = ?`).bind(calStatus, calId).run();
+    if (calStatus === "ready") summary.readyForManualPublish += 1;
+    summary.items.push({
+      kind: "calendar",
+      id: calId,
+      title: String(cal.title),
+      outcome: calStatus,
+      detail:
+        calStatus === "ready"
+          ? readyNoticeForChannel(channel)
+          : calStatus === "awaiting_approval"
+            ? readyNoticeForChannel(channel)
+            : calStatus === "failed"
+              ? "اجرای وظیفه تقویم ناموفق بود؛ جزئیات در وظیفه ثبت شد."
+              : `وضعیت تقویم: ${calStatus}`,
+    });
+    await writeAiLogTop(db, "agent", agentForCalendarChannel(channel), "اجرای آیتم تقویم سررسیدشده", accessLevelForCalendarChannel(channel), calStatus === "failed" ? "error" : "success", `${String(cal.title)} -> ${calStatus}`);
+  }
+
+  // 2) Approved Telegram tasks -> real dispatch.
+  const approvedRes = await db
+    .prepare(
+      `SELECT * FROM ai_manager_tasks
+       WHERE status = 'approved' AND agent_id = 'telegram'
+       ORDER BY updated_at ASC
+       LIMIT ?`
+    )
+    .bind(RUNNER_MAX_TASKS_PER_RUN)
+    .all<Record<string, unknown>>();
+  for (const row of approvedRes.results || []) {
+    const dispatched = await dispatchApprovedTelegramTask(env, row);
+    if (dispatched.ok) {
+      summary.telegramSent += 1;
+      await db
+        .prepare(`UPDATE ai_manager_calendar SET status = 'published' WHERE task_id = ? AND channel = 'telegram' AND status IN ('running', 'awaiting_approval', 'ready')`)
+        .bind(String(row.id))
+        .run();
+    } else {
+      summary.failed += 1;
+    }
+    summary.items.push({ kind: "telegram_dispatch", id: String(row.id), title: String(row.title), outcome: dispatched.ok ? "published" : "failed", detail: dispatched.detail });
+  }
+
+  // 3) Queued low-level tasks (level 1 completes, level 2 goes to approval;
+  //    level 3 is never auto-run).
+  const queuedRes = await db
+    .prepare(
+      `SELECT * FROM ai_manager_tasks
+       WHERE status = 'queued'
+       ORDER BY created_at ASC
+       LIMIT 50`
+    )
+    .all<Record<string, unknown>>();
+  let taskBudget = RUNNER_MAX_TASKS_PER_RUN;
+  for (const row of queuedRes.results || []) {
+    if (taskBudget <= 0) break;
+    const level = Number(row.access_level || 1);
+    if (level >= 3) {
+      summary.skipped += 1;
+      continue;
+    }
+    if (!isTaskDue(row.scheduled_for ? String(row.scheduled_for) : null, now)) {
+      summary.skipped += 1;
+      continue;
+    }
+    if (Number(row.attempts || 0) >= Number(row.max_attempts || 3)) {
+      summary.skipped += 1;
+      continue;
+    }
+    taskBudget -= 1;
+    const outcome = await executeWorkerAiTask(env, String(row.id), `runner:${source}`);
+    if (outcome.ok) {
+      summary.tasksExecuted += 1;
+      if (outcome.status === "awaiting_approval") summary.tasksAwaitingApproval += 1;
+      if (outcome.status === "completed" && (String(row.agent_id) === "instagram" || String(row.agent_id) === "youtube")) {
+        summary.readyForManualPublish += 1;
+      }
+      summary.items.push({
+        kind: "task",
+        id: String(row.id),
+        title: String(row.title),
+        outcome: outcome.status,
+        detail:
+          outcome.status === "awaiting_approval"
+            ? "خروجی تولید و به مرکز تأییدها رفت؛ چیزی منتشر نشد."
+            : String(row.agent_id) === "instagram" || String(row.agent_id) === "youtube"
+              ? readyNoticeForChannel(String(row.agent_id))
+              : "وظیفه اجرا و خروجی آن ثبت شد.",
+      });
+    } else if (outcome.httpStatus === 409) {
+      summary.skipped += 1;
+    } else {
+      summary.failed += 1;
+      summary.items.push({ kind: "task", id: String(row.id), title: String(row.title), outcome: "failed", detail: outcome.error || "اجرای وظیفه ناموفق بود." });
+    }
+  }
+
+  finalizeRunnerSummary(summary);
+  await writeAiLogTop(db, "agent", "system", "اجرای اجراکننده وظایف و تقویم", 1, summary.failed ? "warning" : "success", summary.notice);
+  return summary;
 }
 
 export default {
@@ -1762,6 +2210,16 @@ export default {
            LIMIT 30`
         ).all<D1RadioTrackRow>();
 
+        const epRes = await env.RADIO_DB.prepare(
+          `SELECT id, title, summary, description, host_name, category_label,
+                  duration_seconds, mime_type, byte_size, published_at
+           FROM radio_episodes
+           WHERE status = 'published' AND storage_type != 'none' AND byte_size > 0
+           ORDER BY published_at DESC
+           LIMIT 50`
+        ).all<Record<string, unknown>>();
+        const episodeRows = epRes.results || [];
+
         return Response.json({
           configured: true,
           tracks: results.map((row) => ({
@@ -2023,20 +2481,24 @@ export default {
     if (url.pathname === "/sitemap.xml" && request.method === "GET") {
       try {
         let rows: Array<{ id: string; created_at: string }> = [];
+        let episodeRows: Array<{ id: string; published_at: string; updated_at: string }> = [];
         if (env.RADIO_DB) {
           await ensureRadioSchema(env.RADIO_DB);
-          const { results = [] } = await env.RADIO_DB.prepare(
-            `SELECT id, created_at
-             FROM radio_tracks
-             WHERE status = 'approved'
-             ORDER BY created_at DESC
-             LIMIT 200`
-          ).all<{ id: string; created_at: string }>();
-          rows = results;
+          const [trackRes, epRes] = await Promise.all([
+            env.RADIO_DB.prepare(
+              `SELECT id, created_at FROM radio_tracks WHERE status = 'approved' ORDER BY created_at DESC LIMIT 500`
+            ).all<{ id: string; created_at: string }>(),
+            env.RADIO_DB.prepare(
+              `SELECT id, published_at, updated_at FROM radio_episodes WHERE status = 'published' ORDER BY published_at DESC LIMIT 500`
+            ).all<{ id: string; published_at: string; updated_at: string }>(),
+          ]);
+          rows = trackRes.results || [];
+          episodeRows = epRes.results || [];
         }
         const xml = buildSitemapXml(
           url.origin,
-          rows.map((r) => ({ id: r.id, createdAt: r.created_at }))
+          rows.map((r) => ({ id: r.id, createdAt: r.created_at })),
+          episodeRows.map((r) => ({ id: r.id, publishedAt: r.published_at, updatedAt: r.updated_at }))
         );
         return new Response(xml, {
           headers: {
@@ -6731,11 +7193,9 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
           tasksByAgent[t.agentId] = (tasksByAgent[t.agentId] || 0) + 1;
         }
 
-        const seoAudit = buildLiveSeoAudit({
+        const seoAudit = await runLiveSeoAudit({
           origin: url.origin,
-          approvedTracksCount: Number(tracksCount?.cnt || 0),
-          publishedEpisodesCount: Number(epsCount?.cnt || 0),
-          gscConnected: Boolean(env.GSC_SITE_URL && env.GSC_ACCESS_TOKEN),
+          gscConfigured: Boolean(env.GSC_SITE_URL && env.GSC_ACCESS_TOKEN),
         });
 
         return Response.json({
@@ -6777,11 +7237,9 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM radio_tracks WHERE status = 'approved'`).first<{ cnt: number }>(),
         env.RADIO_DB.prepare(`SELECT COUNT(*) AS cnt FROM radio_episodes WHERE status = 'published'`).first<{ cnt: number }>(),
       ]);
-      const seoAudit = buildLiveSeoAudit({
+      const seoAudit = await runLiveSeoAudit({
         origin: url.origin,
-        approvedTracksCount: Number(tracksCount?.cnt || 0),
-        publishedEpisodesCount: Number(epsCount?.cnt || 0),
-        gscConnected: Boolean(env.GSC_SITE_URL && env.GSC_ACCESS_TOKEN),
+        gscConfigured: Boolean(env.GSC_SITE_URL && env.GSC_ACCESS_TOKEN),
       });
       return Response.json({ seoAudit });
     }
@@ -6854,7 +7312,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
 
         if (!replyText) {
           replyText = createdTaskIds.length > 0
-            ? `دستور شما بررسی شد و ${createdTaskIds.length} وظیفه تخصصی در صف وظایف ثبت شد (اجرا از مدیریت وظایف).`
+            ? `دستور شما بررسی شد و ${createdTaskIds.length} وظیفه تخصصی در صف قرار گرفت؛ اجراکننده ساعتی وظایف سطح ۱ و ۲ را اجرا می‌کند و خروجی سطح ۲ به مرکز تأییدها می‌رود.`
             : "این دستور هم‌اکنون در صف فعال قرار دارد و دوباره ثبت نشد.";
         }
         const mgrMsgId = `msg-${Date.now()}-m`;
@@ -6899,63 +7357,25 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
     if (aiTaskRunMatch && request.method === "POST") {
       if (!(await isRequestAdminOrMuseAgent(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
       if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
-      if (!env.GEMINI_API_KEY) return Response.json({ error: "کلید هوش مصنوعی در سرور تنظیم نشده است." }, { status: 503 });
-      await ensureRadioSchema(env.RADIO_DB);
       const taskId = decodeURIComponent(aiTaskRunMatch[1]);
-      const row = await env.RADIO_DB.prepare(`SELECT * FROM ai_manager_tasks WHERE id = ?`).bind(taskId).first<Record<string, unknown>>();
-      if (!row) return Response.json({ error: "وظیفه یافت نشد." }, { status: 404 });
-      if (String(row.status) === "cancelled") return Response.json({ error: "این وظیفه لغو شده است." }, { status: 400 });
-      if (isRequestMuseAgent(request, env) && Number(row.access_level || 1) >= 3) return Response.json({ error: "دسترسی زمان‌بند خارجی شامل عملیات سطح ۳ نمی‌شود." }, { status: 403 });
-      const attempts = Number(row.attempts || 0) + 1;
-      if (attempts > Number(row.max_attempts || 3)) return Response.json({ error: "سقف تلاش مجدد تکمیل شده است." }, { status: 400 });
-      await env.RADIO_DB.prepare(`UPDATE ai_manager_tasks SET status = 'running', attempts = ?, updated_at = ? WHERE id = ?`)
-        .bind(attempts, new Date().toISOString(), taskId).run();
-      const spec = getAgentSpec(String(row.agent_id) as AiAgentId);
-      const aiRes = await callGeminiRest(
-        env.GEMINI_API_KEY,
-        {
-          contents: [{ parts: [{ text: `تو «${spec.name}» در سامانه «نوا» هستی (${spec.roleTitle}).\nوظیفه: ${String(row.title)}\nدستور: ${String(row.instruction)}\nخروجی فقط JSON فارسی باشد:\n{"summary":"خلاصه کوتاه","outputText":"متن کامل آماده استفاده"}` }] }],
-          generationConfig: { temperature: 0.55 },
-        },
-        22000
-      );
-      const now = new Date().toISOString();
-      if (!aiRes.ok) {
-        const errDetail = "detail" in aiRes ? aiRes.detail : "خطا در تماس با هوش مصنوعی.";
-        await env.RADIO_DB.prepare(`UPDATE ai_manager_tasks SET status = 'failed', error_message = ?, updated_at = ? WHERE id = ?`)
-          .bind(errDetail, now, taskId).run();
-        await writeWorkerAiLog(env.RADIO_DB, "agent", spec.id, "خطا در اجرای وظیفه", Number(row.access_level || 1), "error", errDetail);
-        return Response.json({ error: errDetail }, { status: 502 });
-      }
-      let outputText = aiRes.text.trim();
-      let outputSummary = outputText.slice(0, 180);
-      try {
-        const cleaned = aiRes.text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/, "").trim();
-        const s = cleaned.indexOf("{");
-        const e = cleaned.lastIndexOf("}");
-        const parsed = JSON.parse(s >= 0 && e > s ? cleaned.slice(s, e + 1) : cleaned);
-        if (typeof parsed.outputText === "string") outputText = parsed.outputText.slice(0, 12000);
-        if (typeof parsed.summary === "string") outputSummary = parsed.summary.slice(0, 260);
-      } catch {
-        // use raw text
-      }
-      const level = Number(row.access_level || 1);
-      if (level >= 2) {
-        const aprvId = `aprv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        await env.RADIO_DB.prepare(
-          `INSERT INTO ai_manager_approvals (id, task_id, agent_id, title, summary, payload_preview, access_level, status, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
-        ).bind(aprvId, taskId, spec.id, String(row.title), outputSummary, outputText.slice(0, 2500), level, now).run();
-        await env.RADIO_DB.prepare(
-          `UPDATE ai_manager_tasks SET status = 'awaiting_approval', output_text = ?, output_summary = ?, approval_id = ?, error_message = NULL, updated_at = ? WHERE id = ?`
-        ).bind(outputText, outputSummary, aprvId, now, taskId).run();
-      } else {
-        await env.RADIO_DB.prepare(
-          `UPDATE ai_manager_tasks SET status = 'completed', output_text = ?, output_summary = ?, error_message = NULL, updated_at = ? WHERE id = ?`
-        ).bind(outputText, outputSummary, now, taskId).run();
-      }
-      await writeWorkerAiLog(env.RADIO_DB, "agent", spec.id, level >= 2 ? "ارسال خروجی به مرکز تاییدها" : "تکمیل وظیفه خودکار", level, "success", String(row.title));
-      return Response.json({ ok: true });
+      await ensureRadioSchema(env.RADIO_DB);
+      const existing = await env.RADIO_DB.prepare(`SELECT access_level FROM ai_manager_tasks WHERE id = ?`).bind(taskId).first<{ access_level: number }>();
+      if (!existing) return Response.json({ error: "وظیفه یافت نشد." }, { status: 404 });
+      if (isRequestMuseAgent(request, env) && Number(existing.access_level || 1) >= 3)
+        return Response.json({ error: "دسترسی زمان‌بند خارجی شامل عملیات سطح ۳ نمی‌شود." }, { status: 403 });
+      const outcome = await executeWorkerAiTask(env, taskId, "manual");
+      if (!outcome.ok) return Response.json({ error: outcome.error || "اجرای وظیفه ناموفق بود." }, { status: outcome.httpStatus || 502 });
+      return Response.json({ ok: true, status: outcome.status });
+    }
+
+    if (
+      (url.pathname === "/api/admin/agent/runner/run" || url.pathname === "/api/admin/ai-manager/runner/run") &&
+      request.method === "POST"
+    ) {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      const summary = await runTaskCalendarRunner(env, "manual");
+      return Response.json({ ok: summary.ok, summary, notice: summary.notice });
     }
 
     const aiTaskCancelMatch = url.pathname.match(/^\/api\/admin\/ai-manager\/tasks\/([^/]+)\/cancel$/);
@@ -7149,7 +7569,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         return Response.json({ ok: true, notice: "آیتم تقویم حذف شد." });
       }
       const body = (await request.json().catch(() => ({}))) as { status?: string };
-      const validCalStatuses = new Set(["planned", "draft", "awaiting_approval", "published", "cancelled"]);
+      const validCalStatuses = new Set(["planned", "draft", "running", "awaiting_approval", "ready", "published", "failed", "cancelled"]);
       if (!body.status || !validCalStatuses.has(body.status)) {
         return Response.json({ error: "وضعیت تقویم معتبر نیست." }, { status: 400 });
       }
@@ -7161,8 +7581,10 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         ok: true,
         notice:
           body.status === "published"
-            ? "وضعیت «منتشرشده» فقط به‌صورت ثبت دستی ذخیره شد؛ این تقویم چیزی منتشر نمی‌کند."
-            : "وضعیت تقویم ذخیره شد؛ این تقویم انتشار خودکار انجام نمی‌دهد.",
+            ? "وضعیت «منتشرشده» فقط به‌صورت ثبت دستی ذخیره شد؛ انتشار واقعی فقط برای تلگرامِ تأییدشده توسط اجراکننده انجام می‌شود."
+            : body.status === "planned"
+              ? "وضعیت تقویم ذخیره شد؛ آیتم سررسیدشده توسط اجراکننده ساعتی به وظیفه تبدیل و اجرا می‌شود."
+              : "وضعیت تقویم ذخیره شد.",
       });
     }
 
@@ -8001,6 +8423,58 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       return Response.json({ ok: true, session: found, confirmation: conf, replyText, createdTaskIds, createdCampaignId, executed: false });
     }
 
+    const episodeMatch = request.method === "GET" ? url.pathname.match(/^\/radio\/episode\/([^/]+)\/?$/) : null;
+    if (episodeMatch) {
+      const episodeId = decodeURIComponent(episodeMatch[1]);
+      let episode: Record<string, unknown> | null = null;
+      if (env.RADIO_DB) {
+        await ensureRadioSchema(env.RADIO_DB);
+        episode = await env.RADIO_DB.prepare(
+          `SELECT id, title, summary, description, transcript, host_name, category_label,
+                  duration_seconds, mime_type, storage_type, published_at, updated_at
+           FROM radio_episodes WHERE id = ? AND status = 'published'`
+        )
+          .bind(episodeId)
+          .first<Record<string, unknown>>();
+      }
+      if (!episode) {
+        return new Response("قسمت رادیویی یافت نشد.", {
+          status: 404,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+      const assetResponse = await env.ASSETS.fetch(new Request(`${url.origin}/`, { headers: request.headers }));
+      const contentType = assetResponse.headers.get("content-type") || "";
+      if (assetResponse.ok && contentType.includes("text/html")) {
+        const html = await assetResponse.text();
+        const ext = String(episode.mime_type || "").includes("wav") ? "wav" : String(episode.mime_type || "").includes("webm") ? "webm" : "mp3";
+        return new Response(
+          injectEpisodeSeo(html, url.origin, {
+            id: String(episode.id),
+            title: String(episode.title),
+            summary: String(episode.summary || ""),
+            description: String(episode.description || ""),
+            transcript: String(episode.transcript || ""),
+            hostName: String(episode.host_name || ""),
+            categoryLabel: String(episode.category_label || ""),
+            durationSeconds: Number(episode.duration_seconds || 0),
+            publishedAt: String(episode.published_at || ""),
+            updatedAt: String(episode.updated_at || ""),
+            audioUrl:
+              String(episode.storage_type || "none") !== "none"
+                ? `/api/radio2/audio/${encodeURIComponent(String(episode.id))}.${ext}`
+                : undefined,
+            audioMimeType: String(episode.mime_type || ""),
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" },
+          }
+        );
+      }
+      return assetResponse;
+    }
+
     const seoRoute = request.method === "GET" ? seoRouteFor(url.pathname) : undefined;
     if (seoRoute) {
       const assetResponse = await env.ASSETS.fetch(request);
@@ -8017,16 +8491,27 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
     return env.ASSETS.fetch(request);
   },
 
-  // Daily Telegram channel post at 09:00 Tehran (05:30 UTC).
+  // Cron dispatch: daily 05:30 UTC = Telegram daily post (09:00 Tehran);
+  // hourly = task & calendar runner.
   async scheduled(
     controller: { scheduledTime: number; cron: string },
     env: Env,
     ctx: { waitUntil: (promise: Promise<unknown>) => void }
   ): Promise<void> {
+    if (controller.cron === "30 5 * * *") {
+      ctx.waitUntil(
+        runDailyTelegramPost(env, "cron").then((result) => {
+          if (!result.ok) {
+            console.error("Scheduled daily telegram post failed:", result.error);
+          }
+        })
+      );
+      return;
+    }
     ctx.waitUntil(
-      runDailyTelegramPost(env, "cron").then((result) => {
-        if (!result.ok) {
-          console.error("Scheduled daily telegram post failed:", result.error);
+      runTaskCalendarRunner(env, `cron:${controller.cron}`).then((summary) => {
+        if (!summary.ok) {
+          console.error("Scheduled task/calendar runner finished with failures:", summary.notice);
         }
       })
     );

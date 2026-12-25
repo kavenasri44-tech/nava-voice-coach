@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
-import { Megaphone, Send } from 'lucide-react';
-import { TELEGRAM_SUPPORT_HANDLE, TELEGRAM_SUPPORT_URL } from '../config/community';
+import { RadioTower, Send } from 'lucide-react';
+import {
+  TELEGRAM_CHANNEL_HANDLE,
+  TELEGRAM_CHANNEL_URL,
+  TELEGRAM_SUPPORT_HANDLE,
+  TELEGRAM_SUPPORT_URL,
+} from '../config/community';
 import { DEFAULT_SITE_CONFIG, sanitizeSafeUrl, SiteConfig } from '../../shared/siteConfig';
 
 interface AdBannerSlotProps {
@@ -21,21 +26,23 @@ export default function AdBannerSlot({
   }
 
   const isCompact = variant === 'compact';
-  const contactHandle = siteConfig.adContactHandle || TELEGRAM_SUPPORT_HANDLE;
-  const contactUrl = sanitizeSafeUrl(siteConfig.adContactUrl, TELEGRAM_SUPPORT_URL) || TELEGRAM_SUPPORT_URL;
+  const supportHandle = siteConfig.adContactHandle || TELEGRAM_SUPPORT_HANDLE;
+  const supportUrl = sanitizeSafeUrl(siteConfig.adContactUrl, TELEGRAM_SUPPORT_URL) || TELEGRAM_SUPPORT_URL;
   const bannerImage = !imageError ? sanitizeSafeUrl(siteConfig.adImageUrl, '') : '';
   const bannerText = siteConfig.adLeaderboardText || DEFAULT_SITE_CONFIG.adLeaderboardText;
 
-  return (
-    <aside
-      id={slotId}
-      aria-label="جایگاه بنر تبلیغاتی نوا"
-      className={`bg-gradient-to-l from-[#221729] via-[#1C1628] to-[#221729] border border-dashed border-[#B84A69]/45 rounded-2xl ${
-        isCompact ? 'p-4' : 'px-5 py-4 sm:px-6'
-      } flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
-    >
-      <div className="flex items-center gap-3.5 text-right min-w-0">
-        {bannerImage ? (
+  // With a real sponsor banner, show it; otherwise this is a genuine
+  // invitation card for the site's own channel, not an empty ad placeholder.
+  if (bannerImage) {
+    return (
+      <aside
+        id={slotId}
+        aria-label="بنر حامی نوا"
+        className={`bg-gradient-to-l from-[#221729] via-[#1C1628] to-[#221729] border border-[#B84A69]/35 rounded-2xl ${
+          isCompact ? 'p-4' : 'px-5 py-4 sm:px-6'
+        } flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+      >
+        <div className="flex items-center gap-3.5 text-right min-w-0">
           <img
             src={bannerImage}
             alt="بنر تبلیغاتی حامی نوا"
@@ -43,34 +50,72 @@ export default function AdBannerSlot({
             onError={() => setImageError(true)}
             className="w-16 h-12 rounded-xl object-cover border border-white/15 shrink-0"
           />
-        ) : (
-          <div className="w-10 h-10 rounded-xl bg-[#B84A69]/15 border border-[#B84A69]/30 text-[#F0B6C2] flex items-center justify-center shrink-0">
-            <Megaphone className="w-5 h-5" />
+          <div className="space-y-0.5 min-w-0">
+            <p className="text-[11px] font-bold text-[#F0B6C2]">حامی نوا</p>
+            <p className="text-xs sm:text-sm font-bold text-white leading-relaxed">{bannerText}</p>
           </div>
-        )}
+        </div>
+        <a
+          href={supportUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="px-5 py-2.5 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-center"
+        >
+          <Send className="w-3.5 h-3.5" />
+          <span>پشتیبانی تلگرام</span>
+          <span dir="ltr" className="font-mono text-[11px]">
+            {supportHandle}
+          </span>
+        </a>
+      </aside>
+    );
+  }
+
+  return (
+    <aside
+      id={slotId}
+      aria-label="دعوت به کانال تلگرام و رادیو نوا"
+      className={`bg-gradient-to-l from-[#221729] via-[#1C1628] to-[#221729] border border-[#229ED9]/30 rounded-2xl ${
+        isCompact ? 'p-4' : 'px-5 py-4 sm:px-6'
+      } flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+    >
+      <div className="flex items-center gap-3.5 text-right min-w-0">
+        <div className="w-10 h-10 rounded-xl bg-[#229ED9]/15 border border-[#229ED9]/35 text-[#7AD3FF] flex items-center justify-center shrink-0">
+          <RadioTower className="w-5 h-5" />
+        </div>
         <div className="space-y-0.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-            <span className="font-bold text-[#F0B6C2]">جایگاه ویژه تبلیغات نوا</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono">{isCompact ? 'INLINE AD' : '728×90'}</span>
-          </div>
-          <p className="text-xs sm:text-sm font-bold text-white leading-relaxed">{bannerText}</p>
+          <p className="text-[11px] font-bold text-[#7AD3FF]">هر روز با شعر، آواز و ساز</p>
+          <p className="text-xs sm:text-sm font-bold text-white leading-relaxed">
+            به کانال تلگرام نوا بپیوندید و رادیوی ۲۴ساعته را از دست ندهید.
+          </p>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            برای درج تبلیغ آموزشگاه‌ها و تجهیزات موسیقی، با پشتیبانی تلگرام{' '}
+            <a
+              href={supportUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              dir="ltr"
+              className="font-mono text-[#E9BE82] hover:underline"
+            >
+              {supportHandle}
+            </a>{' '}
+            در تماس باشید.
+          </p>
         </div>
       </div>
 
       <a
-        href={contactUrl}
+        href={TELEGRAM_CHANNEL_URL}
         target="_blank"
         rel="noopener noreferrer"
-        className="px-5 py-2.5 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-center"
+        className="px-5 py-2.5 rounded-full bg-[#229ED9] hover:bg-[#1B8AC2] text-white text-xs font-bold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-center"
       >
         <Send className="w-3.5 h-3.5" />
-        <span>تماس در تلگرام</span>
+        <span>کانال تلگرام نوا</span>
         <span dir="ltr" className="font-mono text-[11px]">
-          {contactHandle}
+          {TELEGRAM_CHANNEL_HANDLE}
         </span>
       </a>
     </aside>
   );
 }
-

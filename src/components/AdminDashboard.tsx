@@ -1877,7 +1877,7 @@ export default function AdminDashboard({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-300">آیدی تلگرام تبلیغات</label>
+                    <label className="block text-xs font-semibold text-slate-300">آیدی پشتیبانی تلگرام (تبلیغات)</label>
                     <input
                       type="text"
                       dir="ltr"
@@ -1890,7 +1890,7 @@ export default function AdminDashboard({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-300">لینک تلگرام تبلیغات</label>
+                    <label className="block text-xs font-semibold text-slate-300">لینک پشتیبانی تلگرام (تبلیغات)</label>
                     <input
                       type="url"
                       dir="ltr"

@@ -25,7 +25,7 @@ export type AiApprovalStatus = 'pending' | 'approved' | 'rejected';
 
 export type AiCalendarChannel = 'site' | 'radio' | 'youtube' | 'instagram' | 'telegram';
 
-export type AiCalendarStatus = 'planned' | 'draft' | 'awaiting_approval' | 'published' | 'cancelled';
+export type AiCalendarStatus = 'planned' | 'draft' | 'running' | 'awaiting_approval' | 'ready' | 'published' | 'failed' | 'cancelled';
 
 export type PoemLicenseStatus =
   | 'public_domain'

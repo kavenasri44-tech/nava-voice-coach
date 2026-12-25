@@ -1,3 +1,4 @@
+export const TELEGRAM_CHANNEL_HANDLE = '@studonava';
 export const TELEGRAM_CHANNEL_URL = 'https://t.me/studonava';
 export const TELEGRAM_SUPPORT_HANDLE = '@studionavaa';
 export const TELEGRAM_SUPPORT_URL = 'https://t.me/studionavaa';

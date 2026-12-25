@@ -173,7 +173,7 @@ export function buildPodcastRssXml(options: PodcastRssBuildOptions): string {
       return `    <item>
       <title>${escapeXml(episode.title)}</title>
       <description>${escapeXml(descriptionText)}</description>
-      <link>${escapeXml(radioPageUrl)}</link>
+      <link>${escapeXml(`${cleanOrigin}/radio/episode/${encodeURIComponent(episode.id)}`)}</link>
       <guid isPermaLink="false">nava-episode-${escapeXml(episode.id)}</guid>
       <pubDate>${escapeXml(safePubDate)}</pubDate>
       <enclosure url="${escapeXml(audioHref)}" length="${byteLength}" type="${escapeXml(audioMeta.mime)}" />
