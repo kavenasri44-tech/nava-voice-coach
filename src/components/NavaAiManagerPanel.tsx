@@ -729,6 +729,36 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
     }
   };
 
+
+  const handleRunTelegramDaily = async () => {
+    setBusyKey('telegram-daily');
+    setTelegramSendResult(null);
+    try {
+      const res = await fetch('/api/admin/agent/telegram-daily/run', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({}),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'اجرای پست روزانه تلگرام ناموفق بود.');
+      setTelegramSendResult({
+        kind: 'success',
+        text: json.skipped
+          ? 'پست روزانه امروز قبلاً منتشر شده است و دوباره ارسال نشد.'
+          : json.messageId
+            ? `پست روزانه تلگرام منتشر شد. شناسه پیام: ${json.messageId}`
+            : json.message || 'پست روزانه تلگرام منتشر شد.',
+      });
+    } catch (err) {
+      setTelegramSendResult({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'خطا در اجرای پست روزانه تلگرام.',
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handleCreateSocialDraft = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!gsSourceTitle.trim()) return;
@@ -2009,6 +2039,16 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           <Send className="w-4 h-4" />
                         )}
                         {busyKey === 'telegram-send' ? 'در حال ارسال...' : 'ارسال به کانال تلگرام'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!integration?.configured || busyKey === 'telegram-daily'}
+                        onClick={handleRunTelegramDaily}
+                        className="inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-[#2AABEE]/50 text-[#7CD0F7] hover:bg-[#2AABEE]/10 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold cursor-pointer transition"
+                      >
+                        {busyKey === 'telegram-daily' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                        {busyKey === 'telegram-daily' ? 'در حال تولید و ارسال...' : 'اجرای پست روزانه الان (خودکار: هر روز ۹ صبح)'}
                       </button>
                       {telegramSendResult && (
                         <p
