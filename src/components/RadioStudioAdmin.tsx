@@ -18,8 +18,6 @@ import {
   Youtube,
 } from 'lucide-react';
 import {
-  AUDIO_PROCESSING_PRESETS,
-  EDUCATIONAL_TOPICS,
   formatRadioDuration,
   formatScheduleTime,
   MAX_RADIO_EPISODE_AUDIO_BYTES,
@@ -27,72 +25,23 @@ import {
   OFFICIAL_INSTAGRAM_HANDLE,
   OFFICIAL_INSTAGRAM_URL,
   PERSIAN_WEEKDAYS,
-  RADIO_INTEL_CONTENT_LABELS,
-  RADIO_INTEL_LICENSE_LABELS,
   RADIO_JOB_STAGES,
   RADIO_LICENSE_LABELS,
   RADIO_STAGE_LABELS,
   Radio2Analytics,
   RadioAiAgentRole,
-  RadioComplianceResult,
   RadioContentJob,
   RadioEpisode,
-  RadioIntelApproval,
-  RadioIntelContent,
-  RadioIntelContentKind,
-  RadioIntelLicense,
-  RadioIntelLicenseType,
-  RadioIntelPlayHistory,
-  RadioIntelProgram,
-  RadioIntelQualityCheck,
-  RadioIntelRightStatus,
-  RadioIntelScript,
-  RadioIntelSource,
-  RadioIntelSourceKind,
-  RadioIntelSpeaker,
   RadioJobStage,
   RadioLicenseScope,
-  RadioSchedulePlanKind,
   RadioScheduleSlot,
   RadioShow,
   RadioSuggestion,
-  TALK_SHOW_FORMATS,
   YoutubePrivacyStatus,
   YoutubePublicationRecord,
 } from '../../shared/radio2';
 
-type StudioTab = 'overview' | 'pipeline' | 'schedule' | 'licenses' | 'youtube' | 'suggestions' | 'intelligence';
-
-type IntelSubTab =
-  | 'discovery'
-  | 'copyright'
-  | 'artists'
-  | 'edu_studio'
-  | 'talk_studio'
-  | 'processing'
-  | 'queue'
-  | 'qc'
-  | 'archive'
-  | 'smart_schedule'
-  | 'license_registry'
-  | 'approvals';
-
-interface IntelDashboardData {
-  sources: RadioIntelSource[];
-  content: RadioIntelContent[];
-  licenses: RadioIntelLicense[];
-  speakers: RadioIntelSpeaker[];
-  scripts: RadioIntelScript[];
-  qualityChecks: RadioIntelQualityCheck[];
-  programs: RadioIntelProgram[];
-  playHistory: RadioIntelPlayHistory[];
-  approvals: RadioIntelApproval[];
-  episodes: RadioEpisode[];
-  productionJobs: RadioContentJob[];
-  geminiConfigured: boolean;
-  storageMode: 'r2' | 'd1' | 'local';
-  officialInstagram: { handle: string; url: string; apiConnected: boolean };
-}
+type StudioTab = 'overview' | 'pipeline' | 'schedule' | 'licenses' | 'youtube' | 'suggestions';
 
 interface DashboardData {
   shows: RadioShow[];
@@ -156,55 +105,6 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
   const [ytPrivacy, setYtPrivacy] = useState<YoutubePrivacyStatus>('private');
   const [ytSchedule, setYtSchedule] = useState('');
 
-  // Nava Radio Intelligence Center state
-  const [intelSub, setIntelSub] = useState<IntelSubTab>('discovery');
-  const [intel, setIntel] = useState<IntelDashboardData | null>(null);
-  const [srcName, setSrcName] = useState('');
-  const [srcUrl, setSrcUrl] = useState('');
-  const [srcKind, setSrcKind] = useState<RadioIntelSourceKind>('creative_commons');
-  const [artTitle, setArtTitle] = useState('');
-  const [artCreator, setArtCreator] = useState('');
-  const [artUrl, setArtUrl] = useState('');
-  const [artNote, setArtNote] = useState('');
-  const [chkTitle, setChkTitle] = useState('');
-  const [chkLicType, setChkLicType] = useState<RadioIntelLicenseType>('unknown');
-  const [chkComp, setChkComp] = useState<RadioIntelRightStatus>('unknown');
-  const [chkLyrics, setChkLyrics] = useState<RadioIntelRightStatus>('unknown');
-  const [chkPerf, setChkPerf] = useState<RadioIntelRightStatus>('unknown');
-  const [chkRec, setChkRec] = useState<RadioIntelRightStatus>('unknown');
-  const [chkPdWork, setChkPdWork] = useState(false);
-  const [chkPdRec, setChkPdRec] = useState(false);
-  const [chkCommercial, setChkCommercial] = useState(false);
-  const [chkEditing, setChkEditing] = useState(false);
-  const [chkPermDoc, setChkPermDoc] = useState(false);
-  const [chkSourceUrl, setChkSourceUrl] = useState('');
-  const [chkAttribution, setChkAttribution] = useState('');
-  const [chkResult, setChkResult] = useState<RadioComplianceResult | null>(null);
-  const [eduTopicId, setEduTopicId] = useState(EDUCATIONAL_TOPICS[0].id);
-  const [eduFocus, setEduFocus] = useState('');
-  const [eduSpeakerId, setEduSpeakerId] = useState('spk_ava');
-  const [eduGenAudio, setEduGenAudio] = useState(false);
-  const [talkFormatId, setTalkFormatId] = useState(TALK_SHOW_FORMATS[0].id);
-  const [talkTopic, setTalkTopic] = useState('');
-  const [talkSpeakerIds, setTalkSpeakerIds] = useState<string[]>(['spk_ava', 'spk_radin']);
-  const [talkGenAudio, setTalkGenAudio] = useState(false);
-  const [qcPreset, setQcPreset] = useState(AUDIO_PROCESSING_PRESETS[0].id);
-  const [qcTargetId, setQcTargetId] = useState('');
-  const [planKind, setPlanKind] = useState<RadioSchedulePlanKind>('daily');
-
-  const loadIntel = useCallback(async () => {
-    try {
-      const res = await fetch('/api/admin/radio-intel/dashboard', {
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
-      if (!res.ok) return;
-      const json = await res.json();
-      setIntel(json as IntelDashboardData);
-    } catch {
-      // silent secondary refresh
-    }
-  }, [adminToken]);
-
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -225,13 +125,12 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
       if (json.episodes?.length) {
         setYtTargetId((prev) => prev || json.episodes[0].id);
       }
-      await loadIntel();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در دریافت اطلاعات.');
     } finally {
       setLoading(false);
     }
-  }, [adminToken, loadIntel]);
+  }, [adminToken]);
 
   useEffect(() => {
     loadDashboard();
@@ -334,12 +233,28 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
         reader.onerror = () => reject(new Error('خواندن فایل صوتی ناموفق بود.'));
         reader.readAsDataURL(file);
       });
+      const durationSeconds = await new Promise<number>((resolve) => {
+        const url = URL.createObjectURL(file);
+        const audio = new Audio();
+        audio.preload = 'metadata';
+        audio.onloadedmetadata = () => {
+          URL.revokeObjectURL(url);
+          resolve(Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0);
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(0);
+        };
+        audio.src = url;
+      });
       const res = await fetch(`/api/admin/radio2/jobs/${encodeURIComponent(job.id)}/upload-audio`, {
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({
           audioBase64: base64,
+          base64Audio: base64,
           mimeType: file.type || 'audio/mpeg',
+          durationSeconds,
           licenseId: job.licenseId,
         }),
       });
@@ -407,12 +322,19 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
 
   const handleDeleteSchedule = async (id: string) => {
     setBusyId(`del-sched-${id}`);
+    setError(null);
+    setNotice(null);
     try {
-      await fetch(`/api/admin/radio2/schedule/${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/admin/radio2/schedule/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${adminToken}` },
       });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'حذف نوبت پخش ناموفق بود.');
       await loadDashboard();
+      setNotice('نوبت پخش حذف شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در حذف نوبت پخش.');
     } finally {
       setBusyId(null);
     }
@@ -490,7 +412,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'انتشار مستقیم در دسترس نیست.');
       await loadDashboard();
-      setNotice('درخواست انتشار ثبت شد.');
+      setNotice(json.notice || 'انتشار مستقیم از این پنل انجام نشد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در انتشار یوتیوب.');
     } finally {
@@ -540,7 +462,6 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
 
   const tabs: Array<{ id: StudioTab; label: string; icon: React.ReactNode }> = [
     { id: 'overview', label: 'آمار و وضعیت', icon: <BarChart3 className="w-3.5 h-3.5" /> },
-    { id: 'intelligence', label: 'مرکز هوشمند رادیو', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
     { id: 'pipeline', label: 'خط تولید هوشمند', icon: <Sparkles className="w-3.5 h-3.5" /> },
     { id: 'schedule', label: 'جدول پخش', icon: <Calendar className="w-3.5 h-3.5" /> },
     { id: 'licenses', label: 'مجوزهای رسانه', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
@@ -556,7 +477,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
           <div>
             <h2 className="text-base font-extrabold text-[#F7F3FA]">مرکز محتوا و استودیو رادیو هوشمند نوا</h2>
             <p className="text-xs text-[#AAA0B4] mt-1">
-              کشف آرشیو مجاز، کنترل حق نشر، استودیو آموزشی و گفت‌وگوی چندنفره، پایش کیفیت صوت و جدول پخش هوشمند.
+              خط تولید قسمت‌ها، مجوزهای رسانه، جدول پخش، پیشنهادهای شنوندگان و بسته انتشار یوتیوب.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -649,7 +570,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                   : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
               }`}
             >
-              هوش مصنوعی: {data.geminiConfigured ? 'فعال روی سرور' : 'تنظیم‌نشده'}
+              هوش مصنوعی: {data.geminiConfigured ? 'کلید روی سرور ثبت شده' : 'تنظیم‌نشده'}
             </span>
             <span
               className={`px-3 py-1.5 rounded-xl border ${
@@ -658,7 +579,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                   : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
               }`}
             >
-              انتشار مستقیم یوتوب: {data.youtubeConfigured ? 'متصل' : 'غیرفعال (خروجی قابل دانلود)'}
+              انتشار مستقیم یوتوب از این پنل: فعال نیست ({data.youtubeConfigured ? 'کلید ثبت شده' : 'کلید ثبت نشده'}؛ خروجی قابل دانلود)
             </span>
           </div>
         </div>
@@ -1141,11 +1062,10 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
       {/* TAB: YOUTUBE */}
       {tab === 'youtube' && data && (
         <div className="space-y-4">
-          {!data.youtubeConfigured && (
-            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-100 leading-6">
-              اتصال مستقیم به کانال یوتوب هنوز در تنظیمات سرور فعال نشده است. در این حالت می‌توانید بسته کامل شامل عنوان، توضیحات استاندارد، برچسب‌ها، شفاف‌سازی هوش مصنوعی و زیرنویس فارسی را تولید و دانلود کنید تا بدون خطا و به‌صورت دستی منتشر شود.
-            </div>
-          )}
+          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-100 leading-6">
+            انتشار مستقیم یوتیوب از این پنل پیاده‌سازی نشده است{data.youtubeConfigured ? ' (کلیدها ثبت شده‌اند اما آپلود انجام نمی‌شود)' : ''}.
+            اینجا فقط بسته عنوان، توضیحات، برچسب‌ها و زیرنویس فارسی ساخته و دانلود می‌شود؛ انتشار از مسیر دستی یا Muse انجام می‌شود.
+          </div>
 
           <form
             onSubmit={handlePrepareYoutube}
@@ -1250,7 +1170,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-600 disabled:opacity-40 text-white font-bold cursor-pointer"
                       >
                         <Youtube className="w-3.5 h-3.5" />
-                        <span>انتشار در یوتوب</span>
+                        <span>بررسی انتشار مستقیم (غیرفعال)</span>
                       </button>
                     </div>
                   </div>
@@ -1305,740 +1225,6 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
         </div>
       )}
 
-      {/* TAB: NAVA RADIO INTELLIGENCE (12-module Content Center) */}
-      {tab === 'intelligence' && intel && (
-        <div className="space-y-4">
-          <div className="p-3 rounded-2xl bg-[#211B29] border border-[#382D42] flex flex-wrap gap-1.5">
-            {(
-              [
-                { id: 'discovery', label: 'کشف منابع صوتی' },
-                { id: 'copyright', label: 'بررسی مجوز و حق نشر' },
-                { id: 'artists', label: 'استادان و هنرمندان' },
-                { id: 'edu_studio', label: 'استودیو آموزشی' },
-                { id: 'talk_studio', label: 'استودیو گفت‌وگو' },
-                { id: 'processing', label: 'پردازش صدا' },
-                { id: 'queue', label: 'صف تولید' },
-                { id: 'qc', label: 'کنترل کیفیت' },
-                { id: 'archive', label: 'آرشیو رادیو' },
-                { id: 'smart_schedule', label: 'جدول پخش هوشمند' },
-                { id: 'license_registry', label: 'دفتر مجوزها' },
-                { id: 'approvals', label: 'مرکز تایید' },
-              ] as Array<{ id: IntelSubTab; label: string }>
-            ).map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => setIntelSub(st.id)}
-                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
-                  intelSub === st.id
-                    ? 'bg-[#D66BA6]/20 border-[#D66BA6] text-[#F7F3FA]'
-                    : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
-                }`}
-              >
-                {st.label}
-              </button>
-            ))}
-          </div>
-
-          {/* 1. Audio Discovery */}
-          {intelSub === 'discovery' && (
-            <div className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-100 leading-6">
-                هیچ منبعی به‌طور خودکار کاملاً آزاد فرض نمی‌شود. وضعیت حقوقی و مجوز هر فایل صوتی باید پیش از پخش به‌صورت جداگانه بررسی و تایید شود.
-              </div>
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!srcName.trim() || !srcUrl.trim()) return;
-                  setBusyId('add-src');
-                  setError(null);
-                  try {
-                    const res = await fetch('/api/admin/radio-intel/sources', {
-                      method: 'POST',
-                      headers: authHeaders,
-                      body: JSON.stringify({ name: srcName.trim(), url: srcUrl.trim(), kind: srcKind }),
-                    });
-                    const json = await res.json();
-                    if (!res.ok) throw new Error(json.error || 'ثبت منبع ناموفق بود.');
-                    setSrcName('');
-                    setSrcUrl('');
-                    await loadIntel();
-                    setNotice('منبع جدید در فهرست کشف ثبت شد (نیازمند بررسی جداگانه هر فایل).');
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : 'خطا در ثبت منبع.');
-                  } finally {
-                    setBusyId(null);
-                  }
-                }}
-                className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] grid grid-cols-1 md:grid-cols-4 gap-2.5"
-              >
-                <input
-                  value={srcName}
-                  onChange={(e) => setSrcName(e.target.value)}
-                  placeholder="نام آرشیو یا مرجع..."
-                  className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
-                />
-                <input
-                  value={srcUrl}
-                  onChange={(e) => setSrcUrl(e.target.value)}
-                  placeholder="نشانی رسمی منبع..."
-                  className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
-                />
-                <select
-                  value={srcKind}
-                  onChange={(e) => setSrcKind(e.target.value as RadioIntelSourceKind)}
-                  className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
-                >
-                  <option value="historical_archive">آرشیو تاریخی</option>
-                  <option value="public_domain_hub">مالکیت عمومی</option>
-                  <option value="university_archive">آرشیو دانشگاهی</option>
-                  <option value="library_archive">آرشیو کتابخانه‌ای</option>
-                  <option value="creative_commons">مجوز آزاد</option>
-                  <option value="artist_teacher_site">سایت رسمی استاد یا هنرمند</option>
-                  <option value="education_publisher">ناشر آموزشی</option>
-                </select>
-                <button
-                  type="submit"
-                  disabled={busyId === 'add-src'}
-                  className="rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold px-3 py-2 cursor-pointer"
-                >
-                  افزودن منبع
-                </button>
-              </form>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {intel.sources.map((s) => (
-                  <div key={s.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-[#F7F3FA]">{s.name}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#15121B] border border-[#382D42] text-[10px] text-[#F0A7C8]">
-                        {s.verifiedStatus === 'verified' ? 'تاییدشده' : s.verifiedStatus === 'blocked' ? 'مسدود' : 'فهرست‌شده'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#AAA0B4] leading-5">{s.description}</p>
-                    <p className="text-[11px] text-amber-200/90">{s.notes}</p>
-                    <a
-                      href={s.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-block text-[11px] text-[#9B6BE0] hover:underline"
-                      dir="ltr"
-                    >
-                      {s.url}
-                    </a>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 2. Copyright & License Checker */}
-          {intelSub === 'copyright' && (
-            <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-4 text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <input value={chkTitle} onChange={(e) => setChkTitle(e.target.value)} placeholder="نام اثر..." className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]" />
-                <select value={chkLicType} onChange={(e) => setChkLicType(e.target.value as RadioIntelLicenseType)} className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]">
-                  {(Object.keys(RADIO_INTEL_LICENSE_LABELS) as RadioIntelLicenseType[]).map((k) => (
-                    <option key={k} value={k}>{RADIO_INTEL_LICENSE_LABELS[k]}</option>
-                  ))}
-                </select>
-                <input value={chkSourceUrl} onChange={(e) => setChkSourceUrl(e.target.value)} placeholder="نشانی منبع..." className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]" />
-              </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-                {[
-                  { label: 'حق آهنگسازی', val: chkComp, set: setChkComp },
-                  { label: 'حق شعر و متن', val: chkLyrics, set: setChkLyrics },
-                  { label: 'حق اجرا', val: chkPerf, set: setChkPerf },
-                  { label: 'حق ضبط صوتی', val: chkRec, set: setChkRec },
-                ].map((f) => (
-                  <label key={f.label} className="space-y-1 text-[11px] text-[#AAA0B4]">
-                    <span>{f.label}</span>
-                    <select value={f.val} onChange={(e) => f.set(e.target.value as RadioIntelRightStatus)} className="w-full rounded-xl bg-[#15121B] border border-[#382D42] px-2.5 py-2 text-xs text-[#F7F3FA]">
-                      <option value="unknown">نامشخص</option>
-                      <option value="public_domain">مالکیت عمومی</option>
-                      <option value="licensed">دارای مجوز</option>
-                      <option value="permission_granted">اجازه کتبی</option>
-                      <option value="ai_original">تولید اختصاصی نوا</option>
-                      <option value="restricted">محدود / دارای حق نشر</option>
-                    </select>
-                  </label>
-                ))}
-              </div>
-              <input value={chkAttribution} onChange={(e) => setChkAttribution(e.target.value)} placeholder="متن ذکر نام پدیدآورنده..." className="w-full rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]" />
-              <div className="flex flex-wrap gap-4 text-[11px] text-[#AAA0B4]">
-                <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={chkPdWork} onChange={(e) => setChkPdWork(e.target.checked)} /><span>اثر در مالکیت عمومی</span></label>
-                <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={chkPdRec} onChange={(e) => setChkPdRec(e.target.checked)} /><span>ضبط در مالکیت عمومی</span></label>
-                <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={chkCommercial} onChange={(e) => setChkCommercial(e.target.checked)} /><span>استفاده تجاری</span></label>
-                <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={chkEditing} onChange={(e) => setChkEditing(e.target.checked)} /><span>ویرایش و برش</span></label>
-                <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={chkPermDoc} onChange={(e) => setChkPermDoc(e.target.checked)} /><span>اجازه کتبی مستند</span></label>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={busyId === 'chk-lic'}
-                  onClick={async () => {
-                    setBusyId('chk-lic');
-                    try {
-                      const res = await fetch('/api/admin/radio-intel/licenses/check', {
-                        method: 'POST',
-                        headers: authHeaders,
-                        body: JSON.stringify({
-                          licenseType: chkLicType,
-                          compositionRights: chkComp,
-                          lyricsRights: chkLyrics,
-                          performanceRights: chkPerf,
-                          recordingRights: chkRec,
-                          publicDomainWork: chkPdWork,
-                          publicDomainRecording: chkPdRec,
-                          commercialUseAllowed: chkCommercial,
-                          editingAllowed: chkEditing,
-                          permissionDocumented: chkPermDoc,
-                          sourceUrl: chkSourceUrl,
-                          attributionText: chkAttribution,
-                        }),
-                      });
-                      const json = await res.json();
-                      setChkResult(json.compliance || null);
-                    } finally {
-                      setBusyId(null);
-                    }
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#292131] hover:bg-[#382D42] border border-[#382D42] font-bold text-[#F7F3FA] cursor-pointer"
-                >
-                  ارزیابی هوشمند حق نشر
-                </button>
-                <button
-                  type="button"
-                  disabled={busyId === 'save-lic' || !chkTitle.trim()}
-                  onClick={async () => {
-                    setBusyId('save-lic');
-                    setError(null);
-                    try {
-                      const res = await fetch('/api/admin/radio-intel/licenses', {
-                        method: 'POST',
-                        headers: authHeaders,
-                        body: JSON.stringify({
-                          workTitle: chkTitle.trim(),
-                          licenseType: chkLicType,
-                          compositionRights: chkComp,
-                          lyricsRights: chkLyrics,
-                          performanceRights: chkPerf,
-                          recordingRights: chkRec,
-                          publicDomainWork: chkPdWork,
-                          publicDomainRecording: chkPdRec,
-                          commercialUseAllowed: chkCommercial,
-                          editingAllowed: chkEditing,
-                          permissionDocumented: chkPermDoc,
-                          sourceUrl: chkSourceUrl,
-                          attributionText: chkAttribution,
-                        }),
-                      });
-                      const json = await res.json();
-                      if (!res.ok) throw new Error(json.error || 'ثبت سند مجوز ناموفق بود.');
-                      setChkResult(json.compliance || null);
-                      setChkTitle('');
-                      await loadIntel();
-                      setNotice('سند مجوز و نتیجه بررسی حقوقی در دفتر مجوزها ثبت شد.');
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : 'خطا در ثبت مجوز.');
-                    } finally {
-                      setBusyId(null);
-                    }
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-40 font-bold text-white cursor-pointer"
-                >
-                  ثبت در دفتر مجوزها
-                </button>
-              </div>
-              {chkResult && (
-                <div className={`p-3.5 rounded-xl border space-y-2 ${chkResult.status === 'blocked' ? 'bg-rose-500/10 border-rose-500/35 text-rose-100' : chkResult.status === 'review_required' ? 'bg-amber-500/10 border-amber-500/35 text-amber-100' : 'bg-emerald-500/10 border-emerald-500/35 text-emerald-100'}`}>
-                  <p className="font-bold">
-                    وضعیت: {chkResult.status === 'blocked' ? 'مسدود — غیرمجاز برای پخش' : chkResult.status === 'review_required' ? 'نیازمند بازبینی انسانی' : 'مجاز و منطبق با قوانین پخش'}
-                  </p>
-                  {chkResult.blockers.map((b) => <p key={b} className="text-[11px]">• مانع: {b}</p>)}
-                  {chkResult.warnings.map((w) => <p key={w} className="text-[11px]">• هشدار: {w}</p>)}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* 3. Artist & Teacher Discovery */}
-          {intelSub === 'artists' && (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!artTitle.trim() || !artCreator.trim()) return;
-                setBusyId('add-art');
-                setError(null);
-                try {
-                  const res = await fetch('/api/admin/radio-intel/content', {
-                    method: 'POST',
-                    headers: authHeaders,
-                    body: JSON.stringify({
-                      title: artTitle.trim(),
-                      creatorName: artCreator.trim(),
-                      contactPageUrl: artUrl.trim(),
-                      permissionNote: artNote.trim(),
-                      kind: 'artist_exclusive',
-                      isTeacherSubmission: true,
-                      permissionRequested: true,
-                    }),
-                  });
-                  const json = await res.json();
-                  if (!res.ok) throw new Error(json.error || 'ثبت درخواست همکاری ناموفق بود.');
-                  setArtTitle('');
-                  setArtCreator('');
-                  setArtUrl('');
-                  setArtNote('');
-                  await loadIntel();
-                  setNotice('پرونده استاد یا هنرمند ثبت و برای دریافت و تایید اجازه کتبی ارسال شد.');
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : 'خطا در ثبت.');
-                } finally {
-                  setBusyId(null);
-                }
-              }}
-              className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3 text-xs"
-            >
-              <p className="text-[#AAA0B4] leading-6">
-                ثبت استادان، آموزشگاه‌ها و هنرمندان همراه با نشانی رسمی تماس و یادداشت اجازه کتبی بازنشر. هیچ محتوایی پیش از ثبت اجازه کتبی منتشر نمی‌شود.
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                <input value={artTitle} onChange={(e) => setArtTitle(e.target.value)} placeholder="عنوان اثر یا دوره آموزشی..." className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]" />
-                <input value={artCreator} onChange={(e) => setArtCreator(e.target.value)} placeholder="نام استاد یا هنرمند..." className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]" />
-                <input value={artUrl} onChange={(e) => setArtUrl(e.target.value)} placeholder="صفحه رسمی تماس..." className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]" />
-              </div>
-              <textarea value={artNote} onChange={(e) => setArtNote(e.target.value)} rows={2} placeholder="یادداشت پیشنهاد همکاری و وضعیت اجازه کتبی..." className="w-full rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]" />
-              <button type="submit" disabled={busyId === 'add-art'} className="px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white font-bold cursor-pointer">
-                ثبت در فهرست استادان و هنرمندان
-              </button>
-              <div className="space-y-2 pt-2">
-                {intel.content.filter((c) => c.isTeacherSubmission).map((c) => (
-                  <div key={c.id} className="p-3 rounded-xl bg-[#15121B] border border-[#382D42] flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-[#F7F3FA]">{c.title} — {c.creatorName}</p>
-                      <p className="text-[11px] text-[#AAA0B4] mt-0.5">{c.permissionNote || 'در انتظار ثبت اجازه کتبی'}</p>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full bg-[#292131] text-[10px] text-[#F0A7C8]">
-                      {c.permissionGranted ? 'اجازه کتبی ثبت شده' : 'در انتظار اجازه'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </form>
-          )}
-
-          {/* 4. AI Educational Studio (19 topics) */}
-          {intelSub === 'edu_studio' && (
-            <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3 text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                <select value={eduTopicId} onChange={(e) => setEduTopicId(e.target.value)} className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]">
-                  {EDUCATIONAL_TOPICS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-                </select>
-                <select value={eduSpeakerId} onChange={(e) => setEduSpeakerId(e.target.value)} className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]">
-                  {intel.speakers.map((sp) => <option key={sp.id} value={sp.id}>{sp.name} — {sp.roleTitle}</option>)}
-                </select>
-                <input value={eduFocus} onChange={(e) => setEduFocus(e.target.value)} placeholder="تمرکز یا زاویه دلخواه..." className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]" />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="inline-flex items-center gap-2 text-[11px] text-[#AAA0B4]">
-                  <input type="checkbox" checked={eduGenAudio} onChange={(e) => setEduGenAudio(e.target.checked)} />
-                  <span>تولید هم‌زمان فایل صوتی و کنترل کیفیت خودکار (نیازمند فعال بودن کلید هوش مصنوعی سرور)</span>
-                </label>
-                <button
-                  type="button"
-                  disabled={busyId === 'gen-edu'}
-                  onClick={async () => {
-                    setBusyId('gen-edu');
-                    setError(null);
-                    try {
-                      const res = await fetch('/api/admin/radio-intel/studio/educational', {
-                        method: 'POST',
-                        headers: authHeaders,
-                        body: JSON.stringify({ topicId: eduTopicId, customFocus: eduFocus.trim(), speakerId: eduSpeakerId, generateAudio: eduGenAudio }),
-                      });
-                      const json = await res.json();
-                      if (!res.ok) throw new Error(json.error || 'تولید برنامه آموزشی ناموفق بود.');
-                      setEduFocus('');
-                      await loadIntel();
-                      setNotice(json.audioError ? `متن ذخیره شد اما تولید صوت ناموفق بود: ${json.audioError}` : 'برنامه آموزشی ساخته شد و به مرکز تایید ارسال گردید.');
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : 'خطا در تولید.');
-                    } finally {
-                      setBusyId(null);
-                    }
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white font-bold cursor-pointer"
-                >
-                  {busyId === 'gen-edu' ? 'در حال تولید...' : 'تولید برنامه آموزشی'}
-                </button>
-              </div>
-              <div className="space-y-2">
-                {intel.scripts.filter((s) => s.mode === 'educational').map((sc) => (
-                  <div key={sc.id} className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-[#F7F3FA]">{sc.title}</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#292131] text-[#F0A7C8]">{sc.speakers.join('، ')}</span>
-                    </div>
-                    <p className="text-[11px] text-[#AAA0B4] whitespace-pre-line max-h-36 overflow-y-auto leading-6">{sc.scriptText}</p>
-                    {sc.uncertainClaims.length > 0 && (
-                      <p className="text-[11px] text-amber-200">نیازمند بازبینی انسانی: {sc.uncertainClaims.join(' | ')}</p>
-                    )}
-                    {sc.audioUrl && (
-                      <audio controls className="w-full h-9" src={sc.audioUrl} />
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 5. AI Talk Show Studio (7 formats) */}
-          {intelSub === 'talk_studio' && (
-            <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3 text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                <select value={talkFormatId} onChange={(e) => setTalkFormatId(e.target.value)} className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]">
-                  {TALK_SHOW_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label} — {f.description}</option>)}
-                </select>
-                <input value={talkTopic} onChange={(e) => setTalkTopic(e.target.value)} placeholder="موضوع گفت‌وگوی چندنفره..." className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]" />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {intel.speakers.map((sp) => {
-                  const active = talkSpeakerIds.includes(sp.id);
-                  return (
-                    <button
-                      key={sp.id}
-                      type="button"
-                      onClick={() => setTalkSpeakerIds((prev) => active ? prev.filter((x) => x !== sp.id) : [...prev, sp.id].slice(-3))}
-                      className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer ${active ? 'bg-[#9B6BE0]/25 border-[#9B6BE0] text-[#F7F3FA]' : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'}`}
-                    >
-                      {sp.name} ({sp.roleTitle})
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="inline-flex items-center gap-2 text-[11px] text-[#AAA0B4]">
-                  <input type="checkbox" checked={talkGenAudio} onChange={(e) => setTalkGenAudio(e.target.checked)} />
-                  <span>تولید گفت‌وگوی صوتی چندنفره بدون هم‌پوشانی صدا</span>
-                </label>
-                <button
-                  type="button"
-                  disabled={busyId === 'gen-talk'}
-                  onClick={async () => {
-                    setBusyId('gen-talk');
-                    setError(null);
-                    try {
-                      const res = await fetch('/api/admin/radio-intel/studio/talkshow', {
-                        method: 'POST',
-                        headers: authHeaders,
-                        body: JSON.stringify({ formatId: talkFormatId, topic: talkTopic.trim(), speakerIds: talkSpeakerIds, generateAudio: talkGenAudio }),
-                      });
-                      const json = await res.json();
-                      if (!res.ok) throw new Error(json.error || 'تولید گفت‌وگو ناموفق بود.');
-                      setTalkTopic('');
-                      await loadIntel();
-                      setNotice(json.audioError ? `متن گفت‌وگو ذخیره شد اما تولید صوت ناموفق بود: ${json.audioError}` : 'گفت‌وگوی چندنفره ساخته شد و در مرکز تایید قرار گرفت.');
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : 'خطا در تولید.');
-                    } finally {
-                      setBusyId(null);
-                    }
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#D66BA6] hover:bg-[#c55994] text-white font-bold cursor-pointer"
-                >
-                  {busyId === 'gen-talk' ? 'در حال تولید...' : 'ساخت گفت‌وگوی چندنفره'}
-                </button>
-              </div>
-              <div className="space-y-2">
-                {intel.scripts.filter((s) => s.mode === 'talk_show').map((sc) => (
-                  <div key={sc.id} className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-[#F7F3FA]">{sc.title}</span>
-                      <span className="text-[10px] text-[#F0A7C8]">{sc.speakers.join(' و ')}</span>
-                    </div>
-                    <p className="text-[11px] text-[#AAA0B4] whitespace-pre-line max-h-40 overflow-y-auto leading-6">{sc.scriptText}</p>
-                    {sc.audioUrl && <audio controls className="w-full h-9" src={sc.audioUrl} />}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 6. Audio Processing Studio */}
-          {intelSub === 'processing' && (
-            <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-4 text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {AUDIO_PROCESSING_PRESETS.map((pr) => (
-                  <div key={pr.id} className={`p-3.5 rounded-xl border ${qcPreset === pr.id ? 'bg-[#292131] border-[#9B6BE0]' : 'bg-[#15121B] border-[#382D42]'} space-y-1.5`}>
-                    <p className="font-bold text-[#F7F3FA]">{pr.label}</p>
-                    <p className="text-[11px] text-[#AAA0B4] leading-5">{pr.eqNote}</p>
-                    <p className="text-[10px] text-[#F0A7C8]">هدف بلندی: {pr.targetRmsDb} دسی‌بل · حداقل نسبت سیگنال به نویز: {pr.minSnrDb} دسی‌بل</p>
-                  </div>
-                ))}
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <select value={qcPreset} onChange={(e) => setQcPreset(e.target.value)} className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]">
-                  {AUDIO_PROCESSING_PRESETS.map((pr) => <option key={pr.id} value={pr.id}>{pr.label}</option>)}
-                </select>
-                <select value={qcTargetId} onChange={(e) => setQcTargetId(e.target.value)} className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]">
-                  <option value="">انتخاب فایل تولیدشده برای بررسی...</option>
-                  {intel.scripts.filter((s) => s.audioUrl).map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-                </select>
-                <button
-                  type="button"
-                  disabled={!qcTargetId || busyId === 'run-qc'}
-                  onClick={async () => {
-                    setBusyId('run-qc');
-                    setError(null);
-                    try {
-                      const res = await fetch('/api/admin/radio-intel/quality-check', {
-                        method: 'POST',
-                        headers: authHeaders,
-                        body: JSON.stringify({ targetId: qcTargetId, presetId: qcPreset }),
-                      });
-                      const json = await res.json();
-                      if (!res.ok) throw new Error(json.error || 'بررسی کیفیت ناموفق بود.');
-                      await loadIntel();
-                      setNotice('تحلیل واقعی بلندی، نویز، اعوجاج و سکوت فایل صوتی ثبت شد.');
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : 'خطا در کنترل کیفیت.');
-                    } finally {
-                      setBusyId(null);
-                    }
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-40 text-white font-bold cursor-pointer"
-                >
-                  اجرای کنترل کیفیت
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* 7. Production Queue */}
-          {intelSub === 'queue' && (
-            <div className="space-y-2 text-xs">
-              {intel.scripts.length === 0 && (intel.productionJobs || []).length === 0 ? (
-                <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-[#AAA0B4]">
-                  صف تولید خالی است؛ از استودیو آموزشی یا گفت‌وگو برنامه جدید بسازید.
-                </div>
-              ) : (
-                intel.scripts.map((sc) => (
-                  <div key={sc.id} className="p-3.5 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-[#F7F3FA]">{sc.title}</p>
-                      <p className="text-[11px] text-[#AAA0B4] mt-0.5">نوع: {sc.mode === 'talk_show' ? 'گفت‌وگوی چندنفره' : 'برنامه آموزشی'} · گویندگان: {sc.speakers.join('، ')}</p>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-full bg-[#15121B] border border-[#382D42] text-[10px] font-bold text-[#F0A7C8]">{sc.status}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {/* 8. Quality Control History */}
-          {intelSub === 'qc' && (
-            <div className="space-y-2 text-xs">
-              {intel.qualityChecks.length === 0 ? (
-                <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-[#AAA0B4]">
-                  هنوز گزارش کنترل کیفیت صوت ثبت نشده است.
-                </div>
-              ) : (
-                intel.qualityChecks.map((qc) => (
-                  <div key={qc.id} className="p-4 rounded-xl bg-[#211B29] border border-[#382D42] space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-[#F7F3FA]">{qc.targetTitle}</span>
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${qc.passed ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}>
-                        {qc.passed ? 'قبول شده برای پخش' : 'رد شده — نیازمند اصلاح'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#AAA0B4]">
-                      مدت: {qc.durationSeconds} ثانیه · بلندی: {qc.rmsDb} دسی‌بل · سقف اوج: {qc.peakDb} دسی‌بل · نسبت سیگنال به نویز: {qc.estimatedSnrDb} · بریدگی: {qc.clippingRatioPct}% · سکوت: {qc.silenceRatioPct}%
-                    </p>
-                    {qc.issues.map((iss) => <p key={iss} className="text-[11px] text-rose-200">• {iss}</p>)}
-                    {qc.recommendations.map((rec) => <p key={rec} className="text-[11px] text-[#F0A7C8]">• {rec}</p>)}
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {/* 9. Radio Archive */}
-          {intelSub === 'archive' && (
-            <div className="space-y-2 text-xs">
-              {intel.content.length === 0 && intel.scripts.filter((s) => s.status === 'approved' || s.status === 'published').length === 0 ? (
-                <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-[#AAA0B4]">
-                  آرشیو هنوز خالی است؛ هیچ فایل صوتی جعلی یا تاییدنشده نمایش داده نمی‌شود.
-                </div>
-              ) : (
-                intel.content.map((c) => (
-                  <div key={c.id} className="p-3.5 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-[#F7F3FA]">{c.title}</p>
-                      <p className="text-[11px] text-[#AAA0B4]">{RADIO_INTEL_CONTENT_LABELS[c.kind]} · {c.creatorName || 'منبع داخلی'}</p>
-                    </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#15121B] text-[10px] text-[#F0A7C8]">کیفیت: {c.qualityStatus === 'passed' ? 'قبول' : c.qualityStatus === 'failed' ? 'رد' : 'بررسی‌نشده'}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {/* 10. Smart Radio Scheduler */}
-          {intelSub === 'smart_schedule' && (
-            <div className="space-y-3 text-xs">
-              <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center gap-2.5">
-                <select value={planKind} onChange={(e) => setPlanKind(e.target.value as RadioSchedulePlanKind)} className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-[#F7F3FA]">
-                  <option value="daily">جدول پخش روزانه</option>
-                  <option value="two_hour">برنامه ویژه دو ساعته</option>
-                  <option value="weekly">جدول پخش هفتگی</option>
-                </select>
-                <button
-                  type="button"
-                  disabled={busyId === 'gen-sched'}
-                  onClick={async () => {
-                    setBusyId('gen-sched');
-                    setError(null);
-                    try {
-                      const res = await fetch('/api/admin/radio-intel/scheduler/generate', {
-                        method: 'POST',
-                        headers: authHeaders,
-                        body: JSON.stringify({ planKind }),
-                      });
-                      const json = await res.json();
-                      if (!res.ok) throw new Error(json.error || 'تولید جدول پخش ناموفق بود.');
-                      await loadIntel();
-                      setNotice(`جدول پخش ساخته شد (${json.fallbackCount || 0} نوبت رزرو به دلیل کمبود محتوای تاییدشده).`);
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : 'خطا در زمان‌بندی.');
-                    } finally {
-                      setBusyId(null);
-                    }
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white font-bold cursor-pointer"
-                >
-                  ساخت هوشمند جدول پخش
-                </button>
-              </div>
-              <div className="space-y-2">
-                {intel.programs.map((p) => (
-                  <div key={p.id} className="p-3.5 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-[#F7F3FA]">{p.title} — {p.itemTitle}</p>
-                      <p className="text-[11px] text-[#AAA0B4] mt-0.5">
-                        {PERSIAN_WEEKDAYS[p.dayOfWeek]} · ساعت {formatScheduleTime(p.startMinute)} · {p.durationMinutes} دقیقه · {RADIO_INTEL_CONTENT_LABELS[p.contentKind]}
-                      </p>
-                    </div>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${p.isFallback ? 'bg-amber-500/15 text-amber-200' : 'bg-emerald-500/15 text-emerald-300'}`}>
-                      {p.isFallback ? 'رزرو (نیازمند محتوای مجاز)' : 'آماده پخش'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 11. License Registry */}
-          {intelSub === 'license_registry' && (
-            <div className="space-y-2 text-xs">
-              {intel.licenses.length === 0 ? (
-                <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-[#AAA0B4]">
-                  هنوز سندی در دفتر مجوزهای هوشمند ثبت نشده است.
-                </div>
-              ) : (
-                intel.licenses.map((lic) => (
-                  <div key={lic.id} className="p-3.5 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-[#F7F3FA]">{lic.workTitle}</p>
-                      <p className="text-[11px] text-[#AAA0B4] mt-0.5">{RADIO_INTEL_LICENSE_LABELS[lic.licenseType]} · {lic.attributionText || 'بدون متن ارجاع'}</p>
-                    </div>
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${lic.complianceStatus === 'compliant' ? 'bg-emerald-500/15 text-emerald-300' : lic.complianceStatus === 'review_required' ? 'bg-amber-500/15 text-amber-200' : 'bg-rose-500/15 text-rose-300'}`}>
-                      {lic.complianceStatus === 'compliant' ? 'مجاز' : lic.complianceStatus === 'review_required' ? 'نیازمند بررسی' : 'مسدود'}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {/* 12. Approval Center */}
-          {intelSub === 'approvals' && (
-            <div className="space-y-2.5 text-xs">
-              {intel.approvals.length === 0 ? (
-                <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-[#AAA0B4]">
-                  موردی در صف تایید نهایی قرار ندارد.
-                </div>
-              ) : (
-                intel.approvals.map((ap) => (
-                  <div key={ap.id} className="p-4 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-3">
-                    <div className="space-y-1">
-                      <p className="font-bold text-[#F7F3FA]">{ap.title}</p>
-                      <p className="text-[11px] text-[#AAA0B4]">{ap.summary}</p>
-                      <div className="flex flex-wrap gap-1.5 text-[10px]">
-                        <span className={`px-2 py-0.5 rounded-full ${ap.licenseStatus === 'blocked' ? 'bg-rose-500/15 text-rose-300' : 'bg-emerald-500/15 text-emerald-300'}`}>مجوز: {ap.licenseStatus === 'blocked' ? 'مسدود' : ap.licenseStatus === 'compliant' ? 'تاییدشده' : 'نیازمند بررسی'}</span>
-                        <span className={`px-2 py-0.5 rounded-full ${ap.qualityStatus === 'failed' ? 'bg-rose-500/15 text-rose-300' : ap.qualityStatus === 'passed' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-[#15121B] text-[#AAA0B4]'}`}>کیفیت: {ap.qualityStatus === 'passed' ? 'قبول' : ap.qualityStatus === 'failed' ? 'رد' : 'بررسی‌نشده'}</span>
-                      </div>
-                    </div>
-                    {ap.status === 'pending' ? (
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          disabled={busyId === `aprv-${ap.id}` || ap.licenseStatus === 'blocked' || ap.qualityStatus === 'failed'}
-                          onClick={async () => {
-                            setBusyId(`aprv-${ap.id}`);
-                            setError(null);
-                            try {
-                              const res = await fetch(`/api/admin/radio-intel/approvals/${encodeURIComponent(ap.id)}/decide`, {
-                                method: 'POST',
-                                headers: authHeaders,
-                                body: JSON.stringify({ decision: 'approve' }),
-                              });
-                              const json = await res.json();
-                              if (!res.ok) throw new Error(json.error || 'تایید ممکن نبود.');
-                              await loadIntel();
-                              setNotice('محتوا توسط مدیر تایید شد و مجاز به قرارگیری در جدول پخش است.');
-                            } catch (err) {
-                              setError(err instanceof Error ? err.message : 'خطا.');
-                            } finally {
-                              setBusyId(null);
-                            }
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold cursor-pointer"
-                        >
-                          تایید نهایی
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === `aprv-${ap.id}`}
-                          onClick={async () => {
-                            setBusyId(`aprv-${ap.id}`);
-                            try {
-                              await fetch(`/api/admin/radio-intel/approvals/${encodeURIComponent(ap.id)}/decide`, {
-                                method: 'POST',
-                                headers: authHeaders,
-                                body: JSON.stringify({ decision: 'reject' }),
-                              });
-                              await loadIntel();
-                            } finally {
-                              setBusyId(null);
-                            }
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-rose-600/80 hover:bg-rose-600 text-white font-bold cursor-pointer"
-                        >
-                          رد کردن
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="px-2.5 py-1 rounded-full bg-[#15121B] text-[10px] font-bold text-[#F0A7C8]">
-                        {ap.status === 'approved' ? 'تاییدشده' : 'ردشده'}
-                      </span>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }

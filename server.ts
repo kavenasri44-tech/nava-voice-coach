@@ -346,7 +346,8 @@ function buildLocalIntegrations(): IntegrationStatus[] {
       name: 'سرویس هوش مصنوعی مرکزی',
       category: 'مغز پردازشی ایجنت‌ها',
       configured: geminiOk,
-      statusLabel: geminiOk ? 'متصل و فعال' : 'تنظیم‌نشده',
+      verified: false,
+      statusLabel: geminiOk ? 'کلید ثبت شده (اعتبار با فراخوانی واقعی آزموده نشده)' : 'تنظیم‌نشده',
       requiredEnvVars: ['GEMINI_API_KEY'],
       capabilities: ['گفت‌وگو و برنامه‌ریزی', 'تولید متن و سناریو', 'تحلیل سئو و محتوا'],
       fallbackMode: 'برنامه‌ریزی پایه‌ای وظایف بدون تولید متن هوشمند',
@@ -356,7 +357,8 @@ function buildLocalIntegrations(): IntegrationStatus[] {
       name: 'ربات کانال تلگرام نوا',
       category: 'شبکه اجتماعی',
       configured: telegramOk,
-      statusLabel: telegramOk ? 'متصل (ارسال پس از تایید مدیر)' : 'غیرفعال — حالت کپی و ارسال دستی',
+      verified: false,
+      statusLabel: telegramOk ? 'کلید و کانال ثبت شده؛ ارسال از پنل فعال است (توکن در این کارت آزموده نشده)' : 'غیرفعال — حالت کپی و ارسال دستی',
       requiredEnvVars: ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHANNEL_ID'],
       capabilities: ['ارسال پیام به کانال رسمی', 'معرفی پادکست و چالش‌ها'],
       fallbackMode: 'آماده‌سازی متن کامل جهت کپی و انتشار دستی',
@@ -366,7 +368,8 @@ function buildLocalIntegrations(): IntegrationStatus[] {
       name: 'کانال یوتوب نوا',
       category: 'ویدیو و پادکست',
       configured: youtubeOk,
-      statusLabel: youtubeOk ? 'کلید ثبت شده (نیازمند تبدیل ویدیو سرور)' : 'غیرفعال — بسته دانلودی آماده',
+      verified: false,
+      statusLabel: youtubeOk ? 'کلید ثبت شده، انتشار از این پنل فعال نیست' : 'غیرفعال — فقط بسته دانلودی و انتشار دستی/Muse',
       requiredEnvVars: ['YOUTUBE_CLIENT_ID', 'YOUTUBE_CLIENT_SECRET', 'YOUTUBE_REFRESH_TOKEN'],
       capabilities: ['عنوان، توضیحات و تگ استاندارد', 'زیرنویس فارسی', 'آماده‌سازی ویدیوی موج صوتی'],
       fallbackMode: 'دانلود مستقیم ویدیوی ۱۶:۹ و ۹:۱۶ همراه زیرنویس و توضیحات',
@@ -376,7 +379,8 @@ function buildLocalIntegrations(): IntegrationStatus[] {
       name: 'اینستاگرام نوا',
       category: 'شبکه اجتماعی',
       configured: instagramOk,
-      statusLabel: instagramOk ? 'متصل' : 'غیرفعال — تولید کپشن و سناریو',
+      verified: false,
+      statusLabel: instagramOk ? 'کلید ثبت شده، انتشار از این پنل فعال نیست' : 'غیرفعال — تولید کپشن و سناریو برای انتشار دستی/Muse',
       requiredEnvVars: ['INSTAGRAM_ACCESS_TOKEN', 'INSTAGRAM_ACCOUNT_ID'],
       capabilities: ['تقویم هفتگی', 'کپشن، هشتگ و متن کاروسل', 'سناریوی ریلز و استوری'],
       fallbackMode: 'خروجی آماده برای طراحی و انتشار دستی',
@@ -386,27 +390,30 @@ function buildLocalIntegrations(): IntegrationStatus[] {
       name: 'سرچ کنسول گوگل',
       category: 'سئو و جست‌وجو',
       configured: gscOk,
-      statusLabel: gscOk ? 'متصل' : 'غیرفعال — بررسی فنی داخلی',
+      verified: false,
+      statusLabel: gscOk ? 'کلید ثبت شده؛ فراخوانی واقعی GSC در پنل پیاده‌سازی نشده' : 'غیرفعال — فقط چک‌لیست ثابت داخلی',
       requiredEnvVars: ['GSC_SITE_URL', 'GSC_ACCESS_TOKEN'],
-      capabilities: ['گزارش کلیک و رتبه کلمات کلیدی', 'پایش وضعیت ایندکس'],
-      fallbackMode: 'ممیزی فنی واقعی کد، متاتگ، نقشه سایت و داده‌های ساختاریافته',
+      capabilities: ['چک‌لیست ثابت پیکربندی سئو'],
+      fallbackMode: 'چک‌لیست ثابت و شمارش داخلی؛ داده کلیک/رتبه GSC نمایش داده نمی‌شود',
     },
     {
       id: 'tts',
       name: 'تبدیل متن به گفتار',
       category: 'تولید صوت',
       configured: ttsOk,
-      statusLabel: ttsOk ? 'متصل' : 'غیرفعال — بارگذاری دستی فایل صوتی',
+      verified: false,
+      statusLabel: ttsOk ? 'کلید ثبت شده؛ این TTS در تولید رادیو مصرف نمی‌شود' : 'غیرفعال — بارگذاری دستی فایل صوتی',
       requiredEnvVars: ['TTS_API_URL', 'TTS_API_KEY'],
-      capabilities: ['تولید صدای گوینده هوشمند'],
-      fallbackMode: 'بارگذاری فایل صوتی ضبط‌شده در استودیو رادیو هوشمند',
+      capabilities: ['بدون مصرف‌کننده در خط تولید رادیو'],
+      fallbackMode: 'بارگذاری فایل صوتی ضبط‌شده در استودیو رادیو',
     },
     {
       id: 'media',
       name: 'پردازش صوت و ویدیو',
       category: 'رسانه',
       configured: true,
-      statusLabel: 'فعال در مرورگر مدیر',
+      verified: true,
+      statusLabel: 'قابلیت محلی مرورگر مدیر',
       requiredEnvVars: [],
       capabilities: ['تولید ویدیوی موج صوتی ۱۶:۹ و ۹:۱۶', 'پخش جریانی و کارت اشتراک‌گذاری'],
       fallbackMode: 'پردازش امن درون مرورگر بدون نیاز به سرور ویدیو',
@@ -4004,7 +4011,7 @@ ${sectionList.join('\n')}
       const store = await readRadio2Store();
       const job = store.jobs.find((j) => j.id === req.params.id);
       if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
-      const rawBase64 = String(req.body?.audioBase64 || '');
+      const rawBase64 = String(req.body?.audioBase64 || req.body?.base64Audio || '');
       const cleanBase64 = rawBase64.includes(',') ? rawBase64.split(',')[1] : rawBase64;
       const mimeType = String(req.body?.mimeType || 'audio/mpeg').split(';')[0].trim().toLowerCase();
       if (!cleanBase64) return res.status(400).json({ error: 'فایل صوتی ارسال نشده است.' });
@@ -4170,6 +4177,9 @@ ${sectionList.join('\n')}
     }
     try {
       const store = await readRadio2Store();
+      if (!store.schedule.some((s) => s.id === req.params.id)) {
+        return res.status(404).json({ error: 'نوبت پخش یافت نشد.' });
+      }
       store.schedule = store.schedule.filter((s) => s.id !== req.params.id);
       await writeRadio2Store(store);
       res.json({ ok: true });
@@ -4302,16 +4312,13 @@ ${sectionList.join('\n')}
         process.env.YOUTUBE_CLIENT_SECRET &&
         process.env.YOUTUBE_REFRESH_TOKEN
     );
-    if (!youtubeConfigured) {
-      pub.lastError = 'اتصال مستقیم یوتیوب تنظیم نشده است. می‌توانید بسته ویدیو، زیرنویس و توضیحات را دانلود و دستی بارگذاری کنید.';
-      pub.updatedAt = new Date().toISOString();
-      await writeRadio2Store(store);
-      return res.status(503).json({ error: pub.lastError, youtubeConfigured: false });
-    }
-    return res.status(501).json({
-      error: 'اتصال مستقیم برای آپلود باینری ویدیو نیازمند فعال‌سازی سرویس تبدیل ویدیو سمت سرور است؛ بسته آماده دانلود در اختیار شماست.',
-      youtubeConfigured: true,
-    });
+    const notice = youtubeConfigured
+      ? 'کلیدهای یوتیوب ثبت شده‌اند، اما انتشار مستقیم از این پنل پیاده‌سازی نشده و هیچ ویدیویی آپلود نشد. بسته عنوان/توضیح/زیرنویس را دانلود و دستی منتشر کنید یا انتشار را از مسیر Muse انجام دهید.'
+      : 'انتشار مستقیم یوتیوب از این پنل فعال نیست و هیچ ویدیویی آپلود نشد. بسته عنوان/توضیح/زیرنویس را دانلود و دستی منتشر کنید یا انتشار را از مسیر Muse انجام دهید.';
+    pub.lastError = notice;
+    pub.updatedAt = new Date().toISOString();
+    await writeRadio2Store(store);
+    return res.status(501).json({ error: notice, youtubeConfigured, published: false });
   });
 
   app.post('/api/admin/radio2/suggestions/:id/convert', async (req, res) => {
@@ -4555,7 +4562,7 @@ ${sectionList.join('\n')}
       if (!replyText) {
         replyText =
           createdTaskIds.length > 0
-            ? `دستور شما بررسی شد و ${createdTaskIds.length} وظیفه تخصصی در صف اجرا قرار گرفت. می‌توانید از بخش مدیریت وظایف آن‌ها را اجرا، بازبینی یا لغو کنید.`
+            ? `دستور شما بررسی شد و ${createdTaskIds.length} وظیفه تخصصی در صف وظایف ثبت شد (اجرا از مدیریت وظایف). می‌توانید از بخش مدیریت وظایف آن‌ها را اجرا، بازبینی یا لغو کنید.`
             : 'این دستور هم‌اکنون در صف وظایف فعال شما وجود دارد و برای جلوگیری از اجرای تکراری دوباره ثبت نشد.';
       }
 
@@ -4742,6 +4749,9 @@ ${sectionList.join('\n')}
       const mgr = await readAiManagerStore();
       const task = mgr.tasks.find((t) => t.id === req.params.id);
       if (!task) return res.status(404).json({ error: 'وظیفه یافت نشد.' });
+      if (task.status === 'completed' || task.status === 'cancelled') {
+        return res.status(409).json({ error: `وظیفه در وضعیت «${task.status}» قابل لغو نیست.` });
+      }
       task.status = 'cancelled';
       task.updatedAt = new Date().toISOString();
       pushAiLog(mgr, {
@@ -4763,7 +4773,10 @@ ${sectionList.join('\n')}
     if (!(await isRequestAdmin(req))) {
       return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
     }
-    const decision = req.body?.decision === 'reject' ? 'rejected' : 'approved';
+    if (req.body?.decision !== 'approve' && req.body?.decision !== 'reject') {
+      return res.status(400).json({ error: 'تصمیم باید approve یا reject باشد.' });
+    }
+    const decision = req.body.decision === 'reject' ? 'rejected' : 'approved';
     const note = String(req.body?.note || '').trim().slice(0, 400);
     const confirmSpecial = Boolean(req.body?.confirmSpecial);
     try {
@@ -4771,55 +4784,129 @@ ${sectionList.join('\n')}
       const approval = mgr.approvals.find((a) => a.id === req.params.id);
       if (!approval) return res.status(404).json({ error: 'درخواست تایید یافت نشد.' });
       if (approval.status !== 'pending') {
-        return res.status(400).json({ error: 'برای این درخواست قبلاً تصمیم‌گیری شده است.' });
+        return res.status(409).json({ error: 'برای این درخواست قبلاً تصمیم‌گیری شده است.' });
       }
       if (decision === 'approved' && approval.accessLevel === 3 && !confirmSpecial) {
         return res.status(400).json({ error: 'برای تایید عملیات سطح ۳، تیک مجوز ویژه مدیر الزامی است.' });
       }
       const now = new Date().toISOString();
+
+      // Resolve the real target record (with legacy title-based matching).
+      let targetKind = approval.targetKind || (approval.taskId ? 'task' : null);
+      let targetId = approval.targetId || approval.taskId || null;
+      if (!targetKind) {
+        if (approval.title.startsWith('تایید سقف بودجه کمپین: ')) {
+          const cmp = mgr.campaigns.find(
+            (c) => c.name === approval.title.slice('تایید سقف بودجه کمپین: '.length) && c.status === 'awaiting_approval'
+          );
+          if (cmp) { targetKind = 'campaign'; targetId = cmp.id; }
+        } else if (approval.title.startsWith('تایید انتشار محتوای ')) {
+          const draft = mgr.socialDrafts.find((d) => d.channel === approval.agentId && d.status === 'awaiting_approval');
+          if (draft) { targetKind = 'social_draft'; targetId = draft.id; }
+        }
+      }
+      const task = targetKind === 'task' && targetId ? mgr.tasks.find((t) => t.id === targetId) : undefined;
+      const draft = targetKind === 'social_draft' && targetId ? mgr.socialDrafts.find((d) => d.id === targetId) : undefined;
+      const campaign = targetKind === 'campaign' && targetId ? mgr.campaigns.find((c) => c.id === targetId) : undefined;
+      if (targetKind === 'task' && targetId && !task) {
+        return res.status(404).json({ error: 'وظیفه مرتبط با این تأیید یافت نشد؛ تصمیمی ثبت نشد.' });
+      }
+      if (targetKind === 'social_draft' && targetId && !draft) {
+        return res.status(404).json({ error: 'پیش‌نویس اجتماعی مرتبط با این تأیید یافت نشد؛ تصمیمی ثبت نشد.' });
+      }
+      if (targetKind === 'campaign' && targetId && !campaign) {
+        return res.status(404).json({ error: 'کمپین مرتبط با این تأیید یافت نشد؛ تصمیمی ثبت نشد.' });
+      }
+
       approval.status = decision;
       approval.decisionNote = note;
       approval.decidedAt = now;
+      approval.targetKind = targetKind;
+      approval.targetId = targetId;
 
       let dispatchNotice = '';
-      if (approval.taskId) {
-        const task = mgr.tasks.find((t) => t.id === approval.taskId);
-        if (task) {
-          task.status = decision === 'approved' ? 'approved' : 'cancelled';
-          task.updatedAt = now;
-
-          // Honest Telegram auto-dispatch only when explicitly approved & bot configured
-          if (decision === 'approved' && task.agentId === 'telegram') {
-            const botToken = process.env.TELEGRAM_BOT_TOKEN;
-            const channelId = process.env.TELEGRAM_CHANNEL_ID;
-            if (botToken && channelId) {
-              try {
-                const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    chat_id: channelId,
-                    text: task.outputText.slice(0, 3900),
-                  }),
-                });
-                const tgResult = await readTelegramResult(tgRes, botToken);
-                if (tgResult.ok) {
-                  task.status = 'completed';
-                  dispatchNotice = tgResult.messageId
-                    ? `پیام پس از تایید با موفقیت در کانال تلگرام نوا منتشر شد. (شناسه پیام: ${tgResult.messageId})`
-                    : 'پیام پس از تایید با موفقیت در کانال تلگرام نوا منتشر شد.';
-                } else {
-                  console.error('Telegram approval dispatch rejected:', tgRes.status, tgResult.description);
-                  dispatchNotice = `تایید ثبت شد اما ارسال خودکار تلگرام ناموفق بود: ${tgResult.description || `HTTP ${tgRes.status}`}؛ می‌توانید متن را دستی ارسال کنید.`;
-                }
-              } catch {
-                dispatchNotice = 'تایید ثبت شد اما ارتباط با تلگرام برقرار نشد.';
+      if (task) {
+        task.status = decision === 'approved' ? 'approved' : 'cancelled';
+        task.updatedAt = now;
+        if (decision === 'rejected') {
+          dispatchNotice = 'درخواست رد شد و وظیفه لغو شد؛ چیزی منتشر نشد.';
+        } else if (task.agentId === 'telegram') {
+          const botToken = process.env.TELEGRAM_BOT_TOKEN;
+          const channelId = process.env.TELEGRAM_CHANNEL_ID;
+          if (botToken && channelId) {
+            try {
+              const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ chat_id: channelId, text: task.outputText.slice(0, 3900) }),
+              });
+              const tgResult = await readTelegramResult(tgRes, botToken);
+              if (tgResult.ok) {
+                task.status = 'completed';
+                dispatchNotice = tgResult.messageId
+                  ? `پیام واقعاً در کانال تلگرام نوا منتشر شد. (شناسه پیام: ${tgResult.messageId})`
+                  : 'پیام واقعاً در کانال تلگرام نوا منتشر شد.';
+              } else {
+                dispatchNotice = `تأیید ثبت شد اما ارسال تلگرام ناموفق بود و چیزی منتشر نشد: ${tgResult.description || `HTTP ${tgRes.status}`}`;
               }
-            } else {
-              dispatchNotice = 'تایید ثبت شد. به دلیل تنظیم‌نبودن کلید ربات تلگرام، متن آماده کپی و انتشار دستی است.';
+            } catch {
+              dispatchNotice = 'تأیید ثبت شد اما ارتباط با تلگرام برقرار نشد و چیزی منتشر نشد.';
             }
+          } else {
+            dispatchNotice = 'تأیید ثبت شد ولی منتشر نشد؛ کلید ربات تلگرام روی سرور ثبت نشده و متن آماده انتشار دستی است.';
           }
+        } else {
+          dispatchNotice = 'تأیید ثبت شد ولی منتشر نشد؛ خروجی وظیفه آماده است و انتشار از مسیر Muse یا دستی انجام می‌شود.';
         }
+      } else if (draft) {
+        if (decision === 'rejected') {
+          draft.status = 'rejected';
+          dispatchNotice = 'پیش‌نویس اجتماعی رد شد و وضعیت رکورد آن به «ردشده» تغییر کرد؛ چیزی منتشر نشد.';
+        } else if (draft.channel === 'telegram' && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHANNEL_ID) {
+          const botToken = process.env.TELEGRAM_BOT_TOKEN;
+          const text = `${draft.caption}${draft.hashtags.length ? `\n\n${draft.hashtags.map((h) => '#' + h.replace(/^#/, '')).join(' ')}` : ''}`.slice(0, 3900);
+          try {
+            const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHANNEL_ID, text }),
+            });
+            const tgResult = await readTelegramResult(tgRes, botToken);
+            if (tgResult.ok) {
+              draft.status = 'published';
+              dispatchNotice = tgResult.messageId
+                ? `پیش‌نویس تأیید و واقعاً در کانال تلگرام منتشر شد. (شناسه پیام: ${tgResult.messageId})`
+                : 'پیش‌نویس تأیید و واقعاً در کانال تلگرام منتشر شد.';
+            } else {
+              draft.status = 'approved';
+              dispatchNotice = `پیش‌نویس تأیید شد اما ارسال تلگرام ناموفق بود و چیزی منتشر نشد: ${tgResult.description || `HTTP ${tgRes.status}`}`;
+            }
+          } catch {
+            draft.status = 'approved';
+            dispatchNotice = 'پیش‌نویس تأیید شد اما ارتباط با تلگرام برقرار نشد و چیزی منتشر نشد.';
+          }
+        } else {
+          draft.status = 'approved';
+          dispatchNotice =
+            draft.channel === 'telegram'
+              ? 'پیش‌نویس تأیید شد ولی منتشر نشد؛ کلید ربات تلگرام روی سرور ثبت نشده و انتشار دستی انجام می‌شود.'
+              : `پیش‌نویس ${draft.channel === 'instagram' ? 'اینستاگرام' : draft.channel === 'youtube' ? 'یوتیوب' : draft.channel} تأیید شد ولی منتشر نشد؛ انتشار از مسیر Muse یا دستی انجام می‌شود.`;
+        }
+      } else if (campaign) {
+        if (decision === 'approved') {
+          campaign.status = 'approved';
+          campaign.updatedAt = now;
+          dispatchNotice = 'سقف بودجه کمپین تأیید و روی رکورد کمپین ثبت شد؛ اما هیچ تبلیغی اجرا و هیچ هزینه‌ای پرداخت نشد. اجرای تبلیغ از مسیر دستی/Muse انجام می‌شود.';
+        } else {
+          campaign.status = 'draft';
+          campaign.updatedAt = now;
+          dispatchNotice = 'بودجه کمپین رد شد و کمپین به پیش‌نویس برگشت؛ تبلیغی اجرا نشد.';
+        }
+      } else {
+        dispatchNotice =
+          decision === 'approved'
+            ? 'فقط تأیید ثبت شد؛ رکورد مقصد مشخصی به این درخواست وصل نیست و هیچ انتشار یا اقدام بیرونی انجام نشد.'
+            : 'درخواست رد شد؛ اقدامی انجام نشد.';
       }
 
       pushAiLog(mgr, {
@@ -4828,10 +4915,10 @@ ${sectionList.join('\n')}
         action: decision === 'approved' ? 'تایید درخواست سطح بالا' : 'رد درخواست',
         level: approval.accessLevel,
         status: decision === 'approved' ? 'success' : 'warning',
-        details: `${approval.title}${note ? ` — ${note}` : ''}${dispatchNotice ? ` | ${dispatchNotice}` : ''}`,
+        details: `${approval.title}${note ? ` — ${note}` : ''} | ${dispatchNotice}`,
       });
       await writeAiManagerStore(mgr);
-      res.json({ approval, dispatchNotice });
+      res.json({ approval, dispatchNotice, targetKind, targetId });
     } catch {
       res.status(500).json({ error: 'خطا در ثبت تصمیم مدیر.' });
     }
@@ -4884,11 +4971,21 @@ ${sectionList.join('\n')}
       const mgr = await readAiManagerStore();
       const entry = mgr.calendar.find((c) => c.id === req.params.id);
       if (!entry) return res.status(404).json({ error: 'آیتم تقویم یافت نشد.' });
-      if (typeof req.body?.status === 'string' && validStatuses.has(req.body.status as AiCalendarStatus)) {
-        entry.status = req.body.status as AiCalendarStatus;
+      if (typeof req.body?.status !== 'string' || !validStatuses.has(req.body.status as AiCalendarStatus)) {
+        return res.status(400).json({ error: 'وضعیت تقویم معتبر نیست.' });
       }
+      if (entry.status === 'cancelled' && req.body.status !== 'cancelled') {
+        return res.status(409).json({ error: 'آیتم لغوشده تقویم قابل بازگشت به وضعیت دیگر نیست.' });
+      }
+      entry.status = req.body.status as AiCalendarStatus;
       await writeAiManagerStore(mgr);
-      res.json({ entry });
+      res.json({
+        entry,
+        notice:
+          entry.status === 'published'
+            ? 'وضعیت «منتشرشده» فقط به‌صورت ثبت دستی ذخیره شد؛ این تقویم چیزی منتشر نمی‌کند.'
+            : 'وضعیت تقویم ذخیره شد؛ این تقویم انتشار خودکار انجام نمی‌دهد.',
+      });
     } catch {
       res.status(500).json({ error: 'خطا در به‌روزرسانی تقویم.' });
     }
@@ -4900,9 +4997,12 @@ ${sectionList.join('\n')}
     }
     try {
       const mgr = await readAiManagerStore();
+      if (!mgr.calendar.some((c) => c.id === req.params.id)) {
+        return res.status(404).json({ error: 'آیتم تقویم یافت نشد.' });
+      }
       mgr.calendar = mgr.calendar.filter((c) => c.id !== req.params.id);
       await writeAiManagerStore(mgr);
-      res.json({ ok: true });
+      res.json({ ok: true, notice: 'آیتم تقویم حذف شد.' });
     } catch {
       res.status(500).json({ error: 'خطا در حذف آیتم تقویم.' });
     }
@@ -5243,6 +5343,8 @@ ${sectionList.join('\n')}
         mgr.approvals.unshift({
           id: `aprv_${crypto.randomUUID().slice(0, 10)}`,
           taskId: null,
+          targetKind: 'campaign',
+          targetId: campaign.id,
           agentId: 'content',
           title: `تایید سقف بودجه کمپین: ${name}`,
           summary: `سقف بودجه پیشنهادی: ${budget.toLocaleString('fa-IR')} تومان`,
@@ -5264,7 +5366,7 @@ ${sectionList.join('\n')}
 
   app.patch('/api/admin/growth/campaigns/:id', async (req, res) => {
     if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
-    const valid = new Set<GrowthCampaignStatus>(['draft', 'awaiting_approval', 'active', 'paused', 'completed']);
+    const valid = new Set<GrowthCampaignStatus>(['draft', 'awaiting_approval', 'approved', 'active', 'paused', 'completed']);
     try {
       const mgr = await readAiManagerStore();
       const cmp = mgr.campaigns.find((c) => c.id === req.params.id);
@@ -5276,12 +5378,18 @@ ${sectionList.join('\n')}
         }
         cmp.spentTomans = nextSpent;
       }
-      if (typeof req.body?.status === 'string' && valid.has(req.body.status as GrowthCampaignStatus)) {
+      if (typeof req.body?.status === 'string') {
+        if (!valid.has(req.body.status as GrowthCampaignStatus)) {
+          return res.status(400).json({ error: 'وضعیت کمپین معتبر نیست.' });
+        }
+        if (req.body.status === 'active' && cmp.status === 'awaiting_approval') {
+          return res.status(409).json({ error: 'کمپین هنوز منتظر تأیید بودجه است و فعال نمی‌شود؛ ابتدا از مرکز تأییدها تصمیم بگیرید.' });
+        }
         cmp.status = req.body.status as GrowthCampaignStatus;
       }
       cmp.updatedAt = new Date().toISOString();
       await writeAiManagerStore(mgr);
-      res.json({ campaign: cmp });
+      res.json({ campaign: cmp, notice: 'وضعیت/هزینه کمپین فقط ثبت دستی شد؛ تبلیغی اجرا یا هزینه‌ای پرداخت نشد.' });
     } catch {
       res.status(500).json({ error: 'خطا در به‌روزرسانی کمپین.' });
     }
@@ -5335,14 +5443,17 @@ ${sectionList.join('\n')}
       const mgr = await readAiManagerStore();
       const opp = mgr.opportunities.find((o) => o.id === req.params.id);
       if (!opp) return res.status(404).json({ error: 'فرصت یافت نشد.' });
-      if (typeof req.body?.status === 'string' && valid.has(req.body.status as GrowthOpportunityStatus)) {
+      if (typeof req.body?.status === 'string') {
+        if (!valid.has(req.body.status as GrowthOpportunityStatus)) {
+          return res.status(400).json({ error: 'وضعیت فرصت معتبر نیست.' });
+        }
         opp.status = req.body.status as GrowthOpportunityStatus;
       }
       if (typeof req.body?.resultNote === 'string') opp.resultNote = req.body.resultNote.slice(0, 500);
       opp.updatedAt = new Date().toISOString();
       pushAiLog(mgr, { actor: 'admin', agentId: 'content', action: 'تغییر وضعیت فرصت معرفی', level: 2, status: 'info', details: `${opp.title} → ${opp.status}` });
       await writeAiManagerStore(mgr);
-      res.json({ opportunity: opp });
+      res.json({ opportunity: opp, notice: 'وضعیت فرصت فقط ثبت دستی شد؛ تماسی از طرف سیستم گرفته نشد.' });
     } catch {
       res.status(500).json({ error: 'خطا در به‌روزرسانی فرصت.' });
     }
@@ -5417,10 +5528,16 @@ ${sectionList.join('\n')}
       const mgr = await readAiManagerStore();
       const c = mgr.outreach.find((x) => x.id === req.params.id);
       if (!c) return res.status(404).json({ error: 'مخاطب یافت نشد.' });
-      if (typeof req.body?.consentStatus === 'string' && validConsent.has(req.body.consentStatus as OutreachConsentStatus)) {
+      if (typeof req.body?.consentStatus === 'string') {
+        if (!validConsent.has(req.body.consentStatus as OutreachConsentStatus)) {
+          return res.status(400).json({ error: 'وضعیت رضایت مخاطب معتبر نیست.' });
+        }
         c.consentStatus = req.body.consentStatus as OutreachConsentStatus;
       }
-      if (typeof req.body?.status === 'string' && validSt.has(req.body.status as OutreachStatus)) {
+      if (typeof req.body?.status === 'string') {
+        if (!validSt.has(req.body.status as OutreachStatus)) {
+          return res.status(400).json({ error: 'وضعیت مخاطب معتبر نیست.' });
+        }
         if (req.body.status === 'contacted' && c.consentStatus === 'declined') {
           return res.status(400).json({ error: 'به دلیل انصراف مخاطب، تماس مجدد مجاز نیست.' });
         }
@@ -5430,7 +5547,7 @@ ${sectionList.join('\n')}
       if (typeof req.body?.followUpDate === 'string' || req.body?.followUpDate === null) c.followUpDate = req.body.followUpDate || null;
       c.updatedAt = new Date().toISOString();
       await writeAiManagerStore(mgr);
-      res.json({ contact: c });
+      res.json({ contact: c, notice: 'وضعیت مخاطب فقط ثبت دستی شد؛ پیامی از طرف سیستم ارسال نشد.' });
     } catch {
       res.status(500).json({ error: 'خطا در به‌روزرسانی همکاری.' });
     }
@@ -5518,6 +5635,8 @@ ${sectionList.join('\n')}
       mgr.approvals.unshift({
         id: `aprv_${crypto.randomUUID().slice(0, 10)}`,
         taskId: null,
+        targetKind: 'social_draft',
+        targetId: draft.id,
         agentId: channel,
         title: `تایید انتشار محتوای ${channel === 'instagram' ? 'اینستاگرام' : channel === 'youtube' ? 'یوتوب' : 'تلگرام'}: ${title}`,
         summary: caption.slice(0, 160),
@@ -6193,7 +6312,7 @@ ${sectionList.join('\n')}
               : text,
           }));
           replyText = `دستور شما به ${proposedTasks.length} وظیفه در صف مرکزی مدیر هوشمند واگذار شد تا توسط زیرایجنت‌های تخصصی پیگیری شود.`;
-          spokenSummary = `دستور شما ثبت شد و ${proposedTasks.length} وظیفه جدید در صف اجرای ایجنت‌ها قرار گرفت.`;
+          spokenSummary = `دستور شما ثبت شد و ${proposedTasks.length} وظیفه جدید در صف وظایف ثبت شد (اجرا از مدیریت وظایف).`;
           contextUpdate = `آخرین درخواست مدیر: ${text.slice(0, 180)}`;
         }
       }
@@ -6300,7 +6419,10 @@ ${sectionList.join('\n')}
 
   app.post('/api/admin/voice-commander/confirmations/:id/decide', async (req, res) => {
     if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
-    const decision = req.body?.decision === 'confirm' ? 'confirm' : 'cancel';
+    if (req.body?.decision !== 'confirm' && req.body?.decision !== 'cancel') {
+      return res.status(400).json({ error: 'تصمیم باید confirm یا cancel باشد.' });
+    }
+    const decision = req.body.decision;
     const specialAck = Boolean(req.body?.specialAck);
     try {
       const mgr = await readAiManagerStore();
@@ -6334,26 +6456,30 @@ ${sectionList.join('\n')}
       }
 
       const createdTaskIds: string[] = [];
-      let replyText = 'درخواست لغو شد و هیچ تغییر حساسی انجام نشد.';
+      let createdCampaignId: string | null = null;
+      let replyText = 'درخواست لغو شد و هیچ تغییری اعمال نشد.';
       if (decision === 'confirm') {
         const cmdText = String(conf.payload?.commandText || conf.title);
         if (conf.kind === 'financial_budget') {
           const budget = Math.max(0, Number(conf.payload?.budgetLimitTomans) || 0);
+          createdCampaignId = `cmp_${crypto.randomUUID().slice(0, 10)}`;
           mgr.campaigns.unshift({
-            id: `cmp_${crypto.randomUUID().slice(0, 10)}`,
+            id: createdCampaignId,
             name: cmdText.slice(0, 80),
             channel: 'چندکاناله',
             objective: 'ایجادشده با تأیید صریح مدیر در فرمانده صوتی',
             utmCampaign: sanitizeUtmValue(cmdText.slice(0, 32), 'voice-campaign'),
             budgetLimitTomans: budget,
             spentTomans: 0,
-            status: 'active',
+            status: 'approved',
             approvalRequired: true,
-            notes: 'تأیید شده از طریق پنل فرمانده صوتی نوا',
+            notes: 'بودجه تأیید شده؛ تبلیغی اجرا نشده است.',
             createdAt: now,
             updatedAt: now,
           });
-          replyText = 'کمپین با سقف بودجه تأییدشده ثبت و فعال شد.';
+          replyText = 'کمپین با سقف بودجه تأییدشده ثبت شد؛ اما هیچ تبلیغی اجرا و هیچ هزینه‌ای پرداخت نشد. اجرای تبلیغ قدم بعدیِ دستی/Muse است.';
+        } else if (conf.kind === 'permanent_delete') {
+          replyText = 'فقط تأیید شما ثبت شد و هیچ داده‌ای حذف نشد؛ چون رکورد دقیق حذف در این دستور مشخص نیست. حذف را از بخش مربوط به همان رکورد انجام دهید.';
         } else {
           const domains = Array.isArray(conf.payload?.domains) ? (conf.payload.domains as VoiceDomainId[]) : ['content'];
           const meta = VOICE_DOMAIN_META[domains[0]] || VOICE_DOMAIN_META.content;
@@ -6365,11 +6491,11 @@ ${sectionList.join('\n')}
             sourceCommand: `[فرمان صوتی تأییدشده] ${cmdText}`,
             idempotencyKey: `vconf_${conf.id}`,
             accessLevel: conf.accessLevel,
-            status: 'approved',
+            status: 'queued',
             attempts: 0,
             maxAttempts: 2,
             outputText: '',
-            outputSummary: 'تأیید صریح داخل پنل ثبت شد.',
+            outputSummary: 'تأیید صریح داخل پنل ثبت شد؛ هنوز اجرا یا منتشر نشده است.',
             errorMessage: null,
             scheduledFor: null,
             approvalId: conf.approvalId,
@@ -6379,9 +6505,9 @@ ${sectionList.join('\n')}
           mgr.tasks.unshift(newTask);
           createdTaskIds.push(newTask.id);
           replyText =
-            conf.kind === 'permanent_delete'
-              ? 'درخواست سطح ۳ تأیید و در صف بررسی نهایی قرار گرفت؛ هیچ داده‌ای به‌صورت خودکار و ناخواسته پاک نشده است.'
-              : 'عملیات پس از تأیید صریح شما در پنل ثبت و مجاز شد.';
+            conf.kind === 'public_publish'
+              ? 'تأیید ثبت و یک وظیفه در صف مدیر هوشمند ساخته شد؛ اما هنوز چیزی منتشر نشد. قدم بعدی: وظیفه را از «مدیریت وظایف» اجرا کنید و خروجی را در مرکز تأییدها تأیید کنید تا انتشار واقعی انجام شود.'
+              : 'تأیید ثبت و یک وظیفه در صف مدیر هوشمند ساخته شد؛ هنوز اجرا نشده است. قدم بعدی: اجرا از «مدیریت وظایف».';
         }
       }
 
@@ -6390,7 +6516,7 @@ ${sectionList.join('\n')}
         role: 'manager',
         text: replyText,
         spokenSummary: replyText,
-        state: decision === 'confirm' ? 'completed' : 'ready',
+        state: 'ready',
         domains: [],
         createdTaskIds,
         actionType: 'sensitive_confirmation',
@@ -6409,7 +6535,7 @@ ${sectionList.join('\n')}
       });
 
       await writeAiManagerStore(mgr);
-      res.json({ ok: true, session: foundSession, confirmation: conf, replyText, createdTaskIds });
+      res.json({ ok: true, session: foundSession, confirmation: conf, replyText, createdTaskIds, createdCampaignId, executed: false });
     } catch {
       res.status(500).json({ error: 'خطا در ثبت تصمیم تأیید.' });
     }

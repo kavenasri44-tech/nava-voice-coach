@@ -67,9 +67,13 @@ export interface AiManagerTask {
   updatedAt: string;
 }
 
+export type AiApprovalTargetKind = 'task' | 'social_draft' | 'campaign';
+
 export interface AiApprovalRequest {
   id: string;
   taskId: string | null;
+  targetKind?: AiApprovalTargetKind | null;
+  targetId?: string | null;
   agentId: AiAgentId;
   title: string;
   summary: string;
@@ -132,7 +136,10 @@ export interface IntegrationStatus {
   id: string;
   name: string;
   category: string;
+  /** فقط یعنی کلید/تنظیمات روی سرور ثبت شده؛ به‌تنهایی اتصال یا انتشار را ثابت نمی‌کند. */
   configured: boolean;
+  /** فقط وقتی فراخوانی واقعی سرویس موفق بوده یا قابلیت محلی مرورگر است. */
+  verified: boolean;
   statusLabel: string;
   requiredEnvVars: string[];
   capabilities: string[];
@@ -541,6 +548,7 @@ export function planTasksFromCommandFallback(command: string): PlannedTaskDraft[
   return drafts.slice(0, 4);
 }
 
+/** چک‌لیست ثابت بر اساس پیکربندی شناخته‌شده کد و شمارش داخلی؛ بررسی زنده سایت یا GSC نیست. */
 export function buildLiveSeoAudit(params: {
   origin: string;
   approvedTracksCount: number;
@@ -555,31 +563,31 @@ export function buildLiveSeoAudit(params: {
       id: 'meta-core',
       label: 'عنوان و توضیحات اصلی فارسی',
       status: 'ok',
-      detail: 'عنوان، توضیحات فارسی، تگ زبان فارسی و جهت راست‌به‌چپ در صفحه اصلی فعال است.',
+      detail: 'در پیکربندی شناخته‌شده کد، عنوان و توضیحات فارسی و جهت راست‌به‌چپ تعریف شده‌اند؛ این چک‌لیست صفحه زنده را واکشی نمی‌کند.',
     },
     {
       id: 'social-cards',
       label: 'کارت اشتراک‌گذاری شبکه‌ها',
       status: 'ok',
-      detail: 'تگ‌های استاندارد تصویر، عنوان و توضیح برای تلگرام و شبکه‌های اجتماعی تعریف شده‌اند.',
+      detail: 'در پیکربندی شناخته‌شده کد، تگ‌های تصویر، عنوان و توضیح برای اشتراک‌گذاری تعریف شده‌اند.',
     },
     {
       id: 'schema-jsonld',
       label: 'داده‌های ساختاریافته',
       status: 'ok',
-      detail: 'ساختار برنامه وب و مجموعه پادکست رادیو نوا در صفحه اصلی درج شده است.',
+      detail: 'در پیکربندی شناخته‌شده کد، داده ساختاریافته برنامه وب و پادکست تعریف شده است.',
     },
     {
       id: 'robots-sitemap',
       label: 'نقشه سایت و فایل راهنمای خزنده‌ها',
       status: 'ok',
-      detail: `مسیرهای خصوصی مدیر مسدود هستند و حدود ${sitemapUrlCount} نشانی برای ایندکس‌شدن در نقشه سایت تولید می‌شود.`,
+      detail: `برآورد داخلی چک‌لیست حدود ${sitemapUrlCount} نشانی است؛ نقشه سایت زنده در این بررسی واکشی نشده است.`,
     },
     {
       id: 'rss-feed',
       label: 'خوراک استاندارد پادکست',
       status: 'ok',
-      detail: 'خوراک رسمی رادیو نوا در هدر صفحه برای ثبت در دایرکتوری‌های پادکست معرفی شده است.',
+      detail: 'نشانی خوراک پادکست در پیکربندی شناخته‌شده کد معرفی شده است؛ محتوای زنده فید در این چک‌لیست بررسی نمی‌شود.',
     },
     {
       id: 'spa-routes',
@@ -598,11 +606,11 @@ export function buildLiveSeoAudit(params: {
     {
       id: 'gsc',
       label: 'اتصال به سرچ کنسول گوگل',
-      status: params.gscConnected ? 'ok' : 'missing',
+      status: params.gscConnected ? 'warning' : 'missing',
       detail: params.gscConnected
-        ? 'اتصال رسمی سرچ کنسول فعال است.'
-        : 'کلید اتصال سرچ کنسول ثبت نشده؛ گزارش بر اساس بررسی واقعی کد و ساختار سایت تهیه شده است.',
-      recommendation: 'پس از ثبت کلید رسمی در تنظیمات سرور، داده واقعی کلیک و رتبه کلمات کلیدی نمایش داده می‌شود.',
+        ? 'کلیدهای سرچ کنسول روی سرور ثبت شده‌اند، اما این پنل هیچ فراخوانی واقعی به GSC انجام نمی‌دهد و داده کلیک/رتبه نمایش نمی‌دهد.'
+        : 'کلید سرچ کنسول ثبت نشده و این گزارش فقط چک‌لیست ثابت پیکربندی و شمارش داخلی است.',
+      recommendation: 'برای داده واقعی کلیک و رتبه، اتصال API سرچ کنسول باید جداگانه پیاده‌سازی و با یک فراخوانی موفق آزموده شود.',
     },
   ];
 
@@ -675,7 +683,7 @@ export type OutreachStatus =
 
 export type OutreachConsentStatus = 'pending' | 'opted_in' | 'declined';
 
-export type GrowthCampaignStatus = 'draft' | 'awaiting_approval' | 'active' | 'paused' | 'completed';
+export type GrowthCampaignStatus = 'draft' | 'awaiting_approval' | 'approved' | 'active' | 'paused' | 'completed';
 
 export type GrowthSocialChannel = 'instagram' | 'youtube' | 'telegram';
 
@@ -743,7 +751,7 @@ export interface GrowthSocialDraft {
   thumbnailHint: string;
   contentHash: string;
   scheduledDate: string | null;
-  status: 'draft' | 'awaiting_approval' | 'approved' | 'published_manual';
+  status: 'draft' | 'awaiting_approval' | 'approved' | 'rejected' | 'published' | 'published_manual';
   duplicateWarning: string | null;
   createdAt: string;
 }
@@ -853,10 +861,10 @@ export const OPPORTUNITY_CATEGORY_LABELS: Record<GrowthOpportunityCategory, stri
 
 export const OPPORTUNITY_STATUS_LABELS: Record<GrowthOpportunityStatus, string> = {
   discovered: 'کشف‌شده',
-  contacted: 'تماس گرفته شده',
+  contacted: 'تماس گرفته شده (ثبت دستی)',
   approved: 'تاییدشده',
-  published: 'منتشرشده',
-  measured: 'نتیجه‌گیری‌شده',
+  published: 'منتشرشده (ثبت دستی)',
+  measured: 'نتیجه‌گیری‌شده (ثبت دستی)',
   declined: 'رد یا انصراف',
 };
 
@@ -878,18 +886,19 @@ export const OUTREACH_STATUS_LABELS: Record<OutreachStatus, string> = {
   identified: 'شناسایی‌شده',
   drafted: 'پیش‌نویس آماده',
   awaiting_approval: 'منتظر تایید مدیر',
-  contacted: 'ارسال‌شده',
-  replied: 'پاسخ دریافت شده',
-  partnered: 'همکاری فعال',
+  contacted: 'ارسال‌شده (ثبت دستی)',
+  replied: 'پاسخ دریافت شده (ثبت دستی)',
+  partnered: 'همکاری فعال (ثبت دستی)',
   closed: 'بسته‌شده',
 };
 
 export const CAMPAIGN_STATUS_LABELS: Record<GrowthCampaignStatus, string> = {
   draft: 'پیش‌نویس',
   awaiting_approval: 'منتظر تایید بودجه',
-  active: 'فعال',
-  paused: 'متوقف',
-  completed: 'تکمیل‌شده',
+  approved: 'بودجه تأییدشده (تبلیغی اجرا نشده)',
+  active: 'فعال (ثبت دستی؛ تبلیغی اجرا نمی‌شود)',
+  paused: 'متوقف (ثبت دستی)',
+  completed: 'تکمیل‌شده (ثبت دستی)',
 };
 
 export const INITIAL_DISCOVERY_SOURCES: Array<{

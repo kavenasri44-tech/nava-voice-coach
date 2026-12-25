@@ -419,13 +419,19 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
   const handleCancelTask = async (taskId: string) => {
     setBusyKey(`cancel-${taskId}`);
+    setError(null);
+    setNotice(null);
     try {
-      await fetch(`/api/admin/ai-manager/tasks/${encodeURIComponent(taskId)}/cancel`, {
+      const res = await fetch(`/api/admin/ai-manager/tasks/${encodeURIComponent(taskId)}/cancel`, {
         method: 'POST',
         headers: authHeaders,
       });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'لغو وظیفه ناموفق بود.');
       await loadDashboard();
-      setNotice('وظیفه متوقف و لغو شد.');
+      setNotice('وظیفه لغو شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در لغو وظیفه.');
     } finally {
       setBusyKey(null);
     }
@@ -485,20 +491,39 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
   };
 
   const handleUpdateCalendarStatus = async (id: string, status: AiCalendarStatus) => {
-    await fetch(`/api/admin/ai-manager/calendar/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: authHeaders,
-      body: JSON.stringify({ status }),
-    });
-    await loadDashboard();
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/admin/ai-manager/calendar/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: authHeaders,
+        body: JSON.stringify({ status }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'تغییر وضعیت تقویم ناموفق بود.');
+      await loadDashboard();
+      setNotice(json.notice || 'وضعیت تقویم ذخیره شد؛ این تقویم انتشار خودکار انجام نمی‌دهد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در تغییر وضعیت تقویم.');
+      await loadDashboard();
+    }
   };
 
   const handleDeleteCalendar = async (id: string) => {
-    await fetch(`/api/admin/ai-manager/calendar/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    await loadDashboard();
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/admin/ai-manager/calendar/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'حذف آیتم تقویم ناموفق بود.');
+      await loadDashboard();
+      setNotice(json.notice || 'آیتم تقویم حذف شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در حذف آیتم تقویم.');
+    }
   };
 
   const handleAddPoem = async (e: React.FormEvent) => {
@@ -617,7 +642,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'به‌روزرسانی کمپین ناموفق بود.');
       await loadGrowth();
-      setNotice('وضعیت یا هزینه کمپین به‌روزرسانی شد.');
+      setNotice(json.notice || 'وضعیت/هزینه کمپین فقط ثبت دستی شد؛ تبلیغی اجرا نشد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در تغییر کمپین.');
     } finally {
@@ -671,6 +696,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'تغییر وضعیت ناموفق بود.');
       await loadGrowth();
+      setNotice(json.notice || 'وضعیت فرصت فقط ثبت دستی شد؛ تماسی از طرف سیستم گرفته نشد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در تغییر وضعیت فرصت.');
     } finally {
@@ -835,6 +861,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'به‌روزرسانی وضعیت ناموفق بود.');
       await loadGrowth();
+      setNotice(json.notice || 'وضعیت مخاطب فقط ثبت دستی شد؛ پیامی از طرف سیستم ارسال نشد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در تغییر وضعیت همکاری.');
     } finally {
@@ -1334,7 +1361,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'ثبت تصمیم تأیید ناموفق بود.');
       await Promise.all([loadVoiceSessions(voiceSearch), loadDashboard(), loadGrowth()]);
-      setVoiceState(decision === 'confirm' ? 'completed' : 'ready');
+      setVoiceState('ready');
       setNotice(json.replyText || 'تصمیم شما ثبت شد.');
       if (json.replyText) speakReply(json.replyText);
     } catch (err) {
@@ -1490,8 +1517,8 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               { label: 'وظایف دارای خطا', value: data.analytics.tasksByStatus.failed },
               { label: 'کاربران ثبت‌نام‌شده', value: data.analytics.totalUsers },
               { label: 'قسمت‌های رادیو جدید', value: data.analytics.totalRadio2Episodes },
-              { label: 'امتیاز فنی سئو', value: `${data.seoAudit.score}%` },
-              { label: 'سرویس‌های متصل', value: `${data.integrations.filter((i) => i.configured).length} / ${data.integrations.length}` },
+              { label: 'امتیاز چک‌لیست ثابت سئو', value: `${data.seoAudit.score}%` },
+              { label: 'کلید/قابلیت ثبت‌شده (نه اتصال آزموده‌شده)', value: `${data.integrations.filter((i) => i.configured).length} / ${data.integrations.length}` },
             ].map((k) => (
               <div key={k.label} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42]">
                 <p className="text-[11px] text-[#AAA0B4]">{k.label}</p>
@@ -1866,7 +1893,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         onClick={() => handleDecideApproval(aprv.id, 'approve')}
                         className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
                       >
-                        تایید و ادامه
+                        ثبت تأیید و اجرای اقدام ممکن
                       </button>
                       <button
                         type="button"
@@ -1952,7 +1979,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                       <option value="planned">برنامه‌ریزی‌شده</option>
                       <option value="draft">پیش‌نویس</option>
                       <option value="awaiting_approval">منتظر تایید</option>
-                      <option value="published">منتشرشده</option>
+                      <option value="published">منتشرشده (ثبت دستی)</option>
                       <option value="cancelled">لغوشده</option>
                     </select>
                     <button
@@ -1987,12 +2014,14 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     <h3 className="text-sm font-extrabold text-[#F7F3FA]">{spec.name}</h3>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        integration?.configured
+                        integration?.verified
                           ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                          : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                          : integration?.configured
+                            ? 'bg-amber-500/15 border-amber-500/35 text-amber-200'
+                            : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
                       }`}
                     >
-                      {integration?.configured ? 'متصل' : 'خروجی دستی'}
+                      {integration?.statusLabel || 'خروجی دستی'}
                     </span>
                   </div>
                   <p className="text-xs text-[#AAA0B4] leading-6">{spec.description}</p>
@@ -2090,11 +2119,11 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
             <div>
               <h3 className="text-base font-extrabold text-[#F7F3FA]">مرکز سئوی فنی و محتوایی نوا</h3>
               <p className="text-xs text-[#AAA0B4] mt-1">
-                بررسی زنده بر اساس ساختار واقعی صفحه اصلی، نقشه سایت، داده‌های ساختاریافته و وضعیت اتصال سرچ کنسول.
+                چک‌لیست ثابت بر اساس پیکربندی شناخته‌شده کد و شمارش داخلی است؛ بررسی زنده سایت یا فراخوانی سرچ کنسول انجام نمی‌شود.
               </p>
             </div>
             <div className="text-center px-5 py-2.5 rounded-2xl bg-[#15121B] border border-[#382D42]">
-              <p className="text-[10px] text-[#AAA0B4]">امتیاز فنی فعلی</p>
+              <p className="text-[10px] text-[#AAA0B4]">امتیاز چک‌لیست ثابت</p>
               <p className="text-2xl font-extrabold text-[#F0A7C8] tabular-nums">{data.seoAudit.score}%</p>
             </div>
           </div>
@@ -2113,7 +2142,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           : 'bg-[#15121B] text-[#AAA0B4]'
                     }`}
                   >
-                    {chk.status === 'ok' ? 'مناسب' : chk.status === 'warning' ? 'نیازمند بهبود' : 'متصل‌نشده'}
+                    {chk.status === 'ok' ? 'در پیکربندی تعریف شده' : chk.status === 'warning' ? 'نیازمند بهبود/آزمون واقعی' : 'ثبت‌نشده'}
                   </span>
                 </div>
                 <p className="text-[#AAA0B4] leading-6">{chk.detail}</p>
@@ -2124,7 +2153,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
           <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold text-[#F7F3FA]">کلمات کلیدی پیشنهادی برای رشد ارگانیک</h4>
+              <h4 className="text-xs font-bold text-[#F7F3FA]">کلمات کلیدی پیشنهادی ثابت برای رشد ارگانیک (داده GSC نیست)</h4>
               <button
                 type="button"
                 onClick={() => sendCommand('وضعیت سئوی سایت را بررسی کن و برنامه بهبود متاتگ و ساختار صفحات را بنویس')}
@@ -2694,24 +2723,24 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               {growthSub === 'social' && (
                 <div className="space-y-4">
                   <div className="p-3.5 rounded-2xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <span className="text-[#AAA0B4]">وضعیت اتصال رسمی کانال‌ها:</span>
+                    <span className="text-[#AAA0B4]">وضعیت کلید و انتشار کانال‌ها در این پنل:</span>
                     <div className="flex flex-wrap gap-2">
                       {(
                         [
-                          { label: 'اینستاگرام', ok: growthData.integrations.instagram },
-                          { label: 'یوتوب', ok: growthData.integrations.youtube },
-                          { label: 'تلگرام', ok: growthData.integrations.telegram },
+                          { label: 'اینستاگرام', ok: growthData.integrations.instagram, okLabel: 'کلید ثبت شده؛ انتشار از این پنل فعال نیست' },
+                          { label: 'یوتوب', ok: growthData.integrations.youtube, okLabel: 'کلید ثبت شده؛ انتشار از این پنل فعال نیست' },
+                          { label: 'تلگرام', ok: growthData.integrations.telegram, okLabel: 'کلید ثبت شده؛ ارسال از پنل فعال است' },
                         ] as const
                       ).map((ch) => (
                         <span
                           key={ch.label}
                           className={`px-2.5 py-0.5 rounded-full border font-bold ${
                             ch.ok
-                              ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                              ? 'bg-amber-500/15 border-amber-500/35 text-amber-200'
                               : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
                           }`}
                         >
-                          {ch.label}: {ch.ok ? 'متصل' : 'خروجی آماده انتشار دستی'}
+                          {ch.label}: {ch.ok ? ch.okLabel : 'خروجی آماده انتشار دستی/Muse'}
                         </span>
                       ))}
                       <a
@@ -2785,6 +2814,19 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                             <div className="flex items-center gap-1.5">
                               <span className="px-2 py-0.5 rounded-full bg-[#9B6BE0]/20 text-[#F0A7C8] text-[10px] font-bold">
                                 {d.channel === 'instagram' ? 'اینستاگرام' : d.channel === 'youtube' ? 'یوتوب' : 'تلگرام'}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-[#15121B] border border-[#382D42] text-[#AAA0B4] text-[10px] font-bold">
+                                {d.status === 'awaiting_approval'
+                                  ? 'منتظر تأیید'
+                                  : d.status === 'approved'
+                                    ? 'تأییدشده، منتشرنشده'
+                                    : d.status === 'rejected'
+                                      ? 'ردشده'
+                                      : d.status === 'published'
+                                        ? 'منتشرشده'
+                                        : d.status === 'published_manual'
+                                          ? 'منتشرشده (ثبت دستی)'
+                                          : 'پیش‌نویس'}
                               </span>
                               <button
                                 type="button"
@@ -3516,6 +3558,9 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     </span>
                   </div>
                   <p className="text-[11px] text-[#AAA0B4] leading-6">{conf.summary}</p>
+                  <p className="text-[11px] text-amber-200 leading-6">
+                    پس از تأیید، نتیجه دقیق همین‌جا نمایش داده می‌شود؛ انتشار یا حذفِ بدون محتوای/رکورد مشخص، خودکار انجام نمی‌شود.
+                  </p>
                   {conf.accessLevel === 3 && (
                     <label className="inline-flex items-center gap-2 text-[11px] text-amber-200 cursor-pointer">
                       <input
@@ -3535,7 +3580,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                       className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-[11px] font-bold cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>تأیید و ثبت در صف اجرا</span>
+                      <span>تأیید و ثبت اقدام بعدی</span>
                     </button>
                     <button
                       type="button"
@@ -3642,7 +3687,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                               onClick={() => setView('tasks')}
                               className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] text-emerald-300 font-bold cursor-pointer"
                             >
-                              {turn.createdTaskIds.length} وظیفه در صف اجرا ←
+                              {turn.createdTaskIds.length} وظیفه در صف وظایف ←
                             </button>
                           )}
                         </div>
@@ -3745,7 +3790,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
           {/* Connected 13-Domain Strip */}
           <div className="rounded-2xl border border-[#382D42] bg-[#211B29] p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-extrabold text-[#F7F3FA]">زیرایجنت‌ها و بخش‌های متصل به فرمانده صوتی (۱۳ واحد)</h4>
+              <h4 className="text-xs font-extrabold text-[#F7F3FA]">زیرایجنت‌ها و بخش‌های فرمانده صوتی (۱۳ واحد)</h4>
               <div className="flex flex-wrap gap-1.5 text-[10px]">
                 <button type="button" onClick={() => setView('tasks')} className="px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[#F0A7C8] cursor-pointer">
                   صف وظایف
@@ -3784,9 +3829,11 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                 </div>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                    intg.configured
+                    intg.verified
                       ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                      : intg.configured
+                        ? 'bg-amber-500/15 border-amber-500/35 text-amber-200'
+                        : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
                   }`}
                 >
                   {intg.statusLabel}

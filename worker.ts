@@ -840,6 +840,8 @@ async function ensureRadioSchema(db: D1Database) {
       `CREATE TABLE IF NOT EXISTS ai_manager_approvals (
         id TEXT PRIMARY KEY,
         task_id TEXT,
+        target_kind TEXT,
+        target_id TEXT,
         agent_id TEXT NOT NULL,
         title TEXT NOT NULL,
         summary TEXT NOT NULL,
@@ -852,6 +854,13 @@ async function ensureRadioSchema(db: D1Database) {
       )`
     )
     .run();
+  for (const col of ["target_kind TEXT", "target_id TEXT"]) {
+    try {
+      await db.prepare(`ALTER TABLE ai_manager_approvals ADD COLUMN ${col}`).run();
+    } catch {
+      // Column already exists on migrated databases
+    }
+  }
 
   await db
     .prepare(
@@ -5819,7 +5828,10 @@ ${sectionList.join("\n")}
           now,
           now
         ).run();
-        return Response.json({ ok: true, id });
+        return Response.json(
+          { ok: true, id, job: { id, showId, title, topic, stage: "draft", createdAt: now, updatedAt: now } },
+          { status: 201 }
+        );
       } catch (err) {
         console.error("Worker admin radio2 create job failed:", err);
         return Response.json({ error: "خطا در ایجاد برنامه جدید." }, { status: 500 });
@@ -6057,7 +6069,10 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       try {
         await ensureRadioSchema(env.RADIO_DB);
         const jobId = decodeURIComponent(adminJobUploadMatch[1]);
+        const job = await env.RADIO_DB.prepare(`SELECT id FROM content_jobs WHERE id = ?`).bind(jobId).first();
+        if (!job) return Response.json({ error: "پرونده یافت نشد." }, { status: 404 });
         const body = (await request.json()) as {
+          audioBase64?: string;
           base64Audio?: string;
           mimeType?: string;
           durationSeconds?: number;
@@ -6067,7 +6082,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         if (!isValidRadioAudioMime(mimeType)) {
           return Response.json({ error: "فرمت فایل صوتی مجاز نیست." }, { status: 400 });
         }
-        const cleanB64 = (body.base64Audio || "").replace(/^data:[^;]+;base64,/, "").trim();
+        const cleanB64 = (body.audioBase64 || body.base64Audio || "").replace(/^data:[^;]+;base64,/, "").trim();
         if (!cleanB64) return Response.json({ error: "فایل صوتی خالی است." }, { status: 400 });
         const bytes = base64ToUint8Array(cleanB64);
         if (bytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
@@ -6204,6 +6219,10 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
           durationMinutes?: number;
           isLive?: boolean;
         };
+        if (body.episodeId) {
+          const ep = await env.RADIO_DB.prepare(`SELECT id FROM radio_episodes WHERE id = ?`).bind(body.episodeId).first();
+          if (!ep) return Response.json({ error: "قسمت انتخاب‌شده یافت نشد." }, { status: 404 });
+        }
         const id = `sch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         const now = new Date().toISOString();
         await env.RADIO_DB.prepare(
@@ -6232,7 +6251,10 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
       if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
       await ensureRadioSchema(env.RADIO_DB);
-      await env.RADIO_DB.prepare(`DELETE FROM radio_schedule WHERE id = ?`).bind(decodeURIComponent(adminSchedDelMatch[1])).run();
+      const schedId = decodeURIComponent(adminSchedDelMatch[1]);
+      const existingSched = await env.RADIO_DB.prepare(`SELECT id FROM radio_schedule WHERE id = ?`).bind(schedId).first();
+      if (!existingSched) return Response.json({ error: "نوبت پخش یافت نشد." }, { status: 404 });
+      await env.RADIO_DB.prepare(`DELETE FROM radio_schedule WHERE id = ?`).bind(schedId).run();
       return Response.json({ ok: true });
     }
 
@@ -6375,28 +6397,31 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       }
     }
 
-    // POST /api/admin/radio2/youtube/publish/:id (Honest OAuth check!)
+    // POST /api/admin/radio2/youtube/publish/:id
+    // انتشار مستقیم از این پنل پیاده‌سازی نشده است؛ پاسخ باید همین را صریح بگوید.
     const adminYtPublishMatch = url.pathname.match(/^\/api\/admin\/radio2\/youtube\/publish\/([^/]+)$/);
     if (adminYtPublishMatch && request.method === "POST") {
       if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
       if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      await ensureRadioSchema(env.RADIO_DB);
       const pubId = decodeURIComponent(adminYtPublishMatch[1]);
-      if (!hasYoutubeOAuth) {
-        await env.RADIO_DB.prepare(
-          `UPDATE youtube_publications SET last_error = ?, updated_at = ? WHERE id = ?`
-        ).bind("اتصال رسمی YouTube OAuth هنوز در Cloudflare Secrets تنظیم نشده است.", new Date().toISOString(), pubId).run().catch(() => {});
-        return Response.json(
-          {
-            error: "اتصال رسمی YouTube Data API هنوز در تنظیمات سرور فعال نشده است. می‌توانید بسته آماده انتشار (عنوان، توضیحات، برچسب‌ها، زیرنویس فارسی و ویدئو) را دانلود و دستی منتشر کنید.",
-            youtubeConfigured: false,
-          },
-          { status: 503 }
-        );
+      const pub = await env.RADIO_DB.prepare(`SELECT id, status FROM youtube_publications WHERE id = ?`)
+        .bind(pubId)
+        .first<{ id: string; status: string }>();
+      if (!pub) return Response.json({ error: "بسته یوتیوب یافت نشد." }, { status: 404 });
+      if (String(pub.status) === "uploaded") {
+        return Response.json({ error: "این بسته قبلاً بارگذاری شده است و دوباره منتشر نمی‌شود." }, { status: 409 });
       }
-      return Response.json({
-        error: "آپلود مستقیم فایل ویدئویی به یوتوب نیازمند تولید باینری MP4 در سرویس پس‌زمینه است. اکنون می‌توانید فایل ویدئوی تولیدشده را همراه بسته اطلاعات دانلود کنید.",
-        youtubeConfigured: true,
-      }, { status: 501 });
+      const notice = hasYoutubeOAuth
+        ? "کلیدهای یوتیوب ثبت شده‌اند، اما انتشار مستقیم از این پنل پیاده‌سازی نشده و هیچ ویدیویی آپلود نشد. بسته عنوان/توضیح/زیرنویس را دانلود و دستی منتشر کنید یا انتشار را از مسیر Muse انجام دهید."
+        : "انتشار مستقیم یوتیوب از این پنل فعال نیست و هیچ ویدیویی آپلود نشد. بسته عنوان/توضیح/زیرنویس را دانلود و دستی منتشر کنید یا انتشار را از مسیر Muse انجام دهید.";
+      await env.RADIO_DB.prepare(
+        `UPDATE youtube_publications SET last_error = ?, updated_at = ? WHERE id = ?`
+      ).bind(notice, new Date().toISOString(), pubId).run().catch(() => {});
+      return Response.json(
+        { error: notice, youtubeConfigured: hasYoutubeOAuth, published: false },
+        { status: 501 }
+      );
     }
 
     // POST /api/admin/radio2/suggestions/:id/convert
@@ -6419,7 +6444,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
           ).bind(jobId, sug.show_id ? String(sug.show_id) : "show-music-talk", msg.slice(0, 80), msg, `برگرفته از پیام ${String(sug.sender_name || "شنونده نوا")}`, now, now).run(),
           env.RADIO_DB.prepare(`UPDATE radio_suggestions SET status = 'converted' WHERE id = ?`).bind(sugId).run(),
         ]);
-        return Response.json({ ok: true, jobId });
+        return Response.json({ ok: true, jobId, job: { id: jobId, stage: "draft", createdAt: now, updatedAt: now } }, { status: 201 });
       } catch (err) {
         console.error("Worker admin suggestion convert failed:", err);
         return Response.json({ error: "خطا در تبدیل پیشنهاد به برنامه." }, { status: 500 });
@@ -6437,13 +6462,13 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       const gscOk = Boolean(env.GSC_SITE_URL && env.GSC_ACCESS_TOKEN);
       const ttsOk = Boolean(env.TTS_API_URL && env.TTS_API_KEY);
       return [
-        { id: "gemini", name: "سرویس هوش مصنوعی مرکزی", category: "مغز پردازشی ایجنت‌ها", configured: geminiOk, statusLabel: geminiOk ? "متصل و فعال" : "تنظیم‌نشده", requiredEnvVars: ["GEMINI_API_KEY"], capabilities: ["گفت‌وگو و برنامه‌ریزی", "تولید متن و سناریو", "تحلیل سئو و محتوا"], fallbackMode: "برنامه‌ریزی پایه‌ای وظایف بدون تولید متن هوشمند" },
-        { id: "telegram", name: "ربات کانال تلگرام نوا", category: "شبکه اجتماعی", configured: telegramOk, statusLabel: telegramOk ? "متصل (ارسال پس از تایید مدیر)" : "غیرفعال — حالت کپی و ارسال دستی", requiredEnvVars: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID"], capabilities: ["ارسال پیام به کانال رسمی", "معرفی پادکست و چالش‌ها"], fallbackMode: "آماده‌سازی متن کامل جهت کپی و انتشار دستی" },
-        { id: "youtube", name: "کانال یوتوب نوا", category: "ویدیو و پادکست", configured: youtubeOk, statusLabel: youtubeOk ? "کلید ثبت شده (نیازمند تبدیل ویدیو سرور)" : "غیرفعال — بسته دانلودی آماده", requiredEnvVars: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"], capabilities: ["عنوان، توضیحات و تگ استاندارد", "زیرنویس فارسی", "آماده‌سازی ویدیوی موج صوتی"], fallbackMode: "دانلود مستقیم ویدیوی ۱۶:۹ و ۹:۱۶ همراه زیرنویس و توضیحات" },
-        { id: "instagram", name: "اینستاگرام نوا", category: "شبکه اجتماعی", configured: instagramOk, statusLabel: instagramOk ? "متصل" : "غیرفعال — تولید کپشن و سناریو", requiredEnvVars: ["INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_ACCOUNT_ID"], capabilities: ["تقویم هفتگی", "کپشن، هشتگ و متن کاروسل", "سناریوی ریلز و استوری"], fallbackMode: "خروجی آماده برای طراحی و انتشار دستی" },
-        { id: "gsc", name: "سرچ کنسول گوگل", category: "سئو و جست‌وجو", configured: gscOk, statusLabel: gscOk ? "متصل" : "غیرفعال — بررسی فنی داخلی", requiredEnvVars: ["GSC_SITE_URL", "GSC_ACCESS_TOKEN"], capabilities: ["گزارش کلیک و رتبه کلمات کلیدی", "پایش وضعیت ایندکس"], fallbackMode: "ممیزی فنی واقعی کد، متاتگ، نقشه سایت و داده‌های ساختاریافته" },
-        { id: "tts", name: "تبدیل متن به گفتار", category: "تولید صوت", configured: ttsOk, statusLabel: ttsOk ? "متصل" : "غیرفعال — بارگذاری دستی فایل صوتی", requiredEnvVars: ["TTS_API_URL", "TTS_API_KEY"], capabilities: ["تولید صدای گوینده هوشمند"], fallbackMode: "بارگذاری فایل صوتی ضبط‌شده در استودیو رادیو هوشمند" },
-        { id: "media", name: "پردازش صوت و ویدیو", category: "رسانه", configured: true, statusLabel: "فعال در مرورگر مدیر", requiredEnvVars: [], capabilities: ["تولید ویدیوی موج صوتی ۱۶:۹ و ۹:۱۶", "پخش جریانی و کارت اشتراک‌گذاری"], fallbackMode: "پردازش امن درون مرورگر بدون نیاز به سرور ویدیو" },
+        { id: "gemini", name: "سرویس هوش مصنوعی مرکزی", category: "مغز پردازشی ایجنت‌ها", configured: geminiOk, verified: false, statusLabel: geminiOk ? "کلید ثبت شده (اعتبار با فراخوانی واقعی آزموده نشده)" : "تنظیم‌نشده", requiredEnvVars: ["GEMINI_API_KEY"], capabilities: ["گفت‌وگو و برنامه‌ریزی", "تولید متن و سناریو", "تحلیل سئو و محتوا"], fallbackMode: "برنامه‌ریزی پایه‌ای وظایف بدون تولید متن هوشمند" },
+        { id: "telegram", name: "ربات کانال تلگرام نوا", category: "شبکه اجتماعی", configured: telegramOk, verified: false, statusLabel: telegramOk ? "کلید و کانال ثبت شده؛ ارسال از پنل فعال است (توکن در این کارت آزموده نشده)" : "غیرفعال — حالت کپی و ارسال دستی", requiredEnvVars: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID"], capabilities: ["ارسال پیام به کانال رسمی", "معرفی پادکست و چالش‌ها"], fallbackMode: "آماده‌سازی متن کامل جهت کپی و انتشار دستی" },
+        { id: "youtube", name: "کانال یوتوب نوا", category: "ویدیو و پادکست", configured: youtubeOk, verified: false, statusLabel: youtubeOk ? "کلید ثبت شده، انتشار از این پنل فعال نیست" : "غیرفعال — فقط بسته دانلودی و انتشار دستی/Muse", requiredEnvVars: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"], capabilities: ["عنوان، توضیحات و تگ استاندارد", "زیرنویس فارسی", "آماده‌سازی ویدیوی موج صوتی"], fallbackMode: "دانلود مستقیم ویدیوی ۱۶:۹ و ۹:۱۶ همراه زیرنویس و توضیحات" },
+        { id: "instagram", name: "اینستاگرام نوا", category: "شبکه اجتماعی", configured: instagramOk, verified: false, statusLabel: instagramOk ? "کلید ثبت شده، انتشار از این پنل فعال نیست" : "غیرفعال — تولید کپشن و سناریو برای انتشار دستی/Muse", requiredEnvVars: ["INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_ACCOUNT_ID"], capabilities: ["تقویم هفتگی", "کپشن، هشتگ و متن کاروسل", "سناریوی ریلز و استوری"], fallbackMode: "خروجی آماده برای طراحی و انتشار دستی" },
+        { id: "gsc", name: "سرچ کنسول گوگل", category: "سئو و جست‌وجو", configured: gscOk, verified: false, statusLabel: gscOk ? "کلید ثبت شده؛ فراخوانی واقعی GSC در پنل پیاده‌سازی نشده" : "غیرفعال — فقط چک‌لیست ثابت داخلی", requiredEnvVars: ["GSC_SITE_URL", "GSC_ACCESS_TOKEN"], capabilities: ["چک‌لیست ثابت پیکربندی سئو"], fallbackMode: "چک‌لیست ثابت و شمارش داخلی؛ داده کلیک/رتبه GSC نمایش داده نمی‌شود" },
+        { id: "tts", name: "تبدیل متن به گفتار", category: "تولید صوت", configured: ttsOk, verified: false, statusLabel: ttsOk ? "کلید ثبت شده؛ این TTS در تولید رادیو مصرف نمی‌شود" : "غیرفعال — بارگذاری دستی فایل صوتی", requiredEnvVars: ["TTS_API_URL", "TTS_API_KEY"], capabilities: ["بدون مصرف‌کننده در خط تولید رادیو"], fallbackMode: "بارگذاری فایل صوتی ضبط‌شده در استودیو رادیو" },
+        { id: "media", name: "پردازش صوت و ویدیو", category: "رسانه", configured: true, verified: true, statusLabel: "قابلیت محلی مرورگر مدیر", requiredEnvVars: [], capabilities: ["تولید ویدیوی موج صوتی ۱۶:۹ و ۹:۱۶", "پخش جریانی و کارت اشتراک‌گذاری"], fallbackMode: "پردازش امن درون مرورگر بدون نیاز به سرور ویدیو" },
       ];
     };
 
@@ -6504,6 +6529,8 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         const approvals = (aprvRes.results || []).map((r) => ({
           id: String(r.id),
           taskId: r.task_id ? String(r.task_id) : null,
+          targetKind: r.target_kind ? (String(r.target_kind) as "task" | "social_draft" | "campaign") : null,
+          targetId: r.target_id ? String(r.target_id) : null,
           agentId: String(r.agent_id) as AiAgentId,
           title: String(r.title),
           summary: String(r.summary || ""),
@@ -6694,7 +6721,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
 
         if (!replyText) {
           replyText = createdTaskIds.length > 0
-            ? `دستور شما بررسی شد و ${createdTaskIds.length} وظیفه تخصصی در صف اجرا قرار گرفت.`
+            ? `دستور شما بررسی شد و ${createdTaskIds.length} وظیفه تخصصی در صف وظایف ثبت شد (اجرا از مدیریت وظایف).`
             : "این دستور هم‌اکنون در صف فعال قرار دارد و دوباره ثبت نشد.";
         }
         const mgrMsgId = `msg-${Date.now()}-m`;
@@ -6804,6 +6831,11 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
       await ensureRadioSchema(env.RADIO_DB);
       const taskId = decodeURIComponent(aiTaskCancelMatch[1]);
+      const taskRow = await env.RADIO_DB.prepare(`SELECT status FROM ai_manager_tasks WHERE id = ?`).bind(taskId).first<{ status: string }>();
+      if (!taskRow) return Response.json({ error: "وظیفه یافت نشد." }, { status: 404 });
+      if (taskRow.status === "completed" || taskRow.status === "cancelled") {
+        return Response.json({ error: `وظیفه در وضعیت «${taskRow.status}» قابل لغو نیست.` }, { status: 409 });
+      }
       await env.RADIO_DB.prepare(`UPDATE ai_manager_tasks SET status = 'cancelled', updated_at = ? WHERE id = ?`).bind(new Date().toISOString(), taskId).run();
       await writeWorkerAiLog(env.RADIO_DB, "admin", "system", "لغو وظیفه", 1, "warning", taskId);
       return Response.json({ ok: true });
@@ -6816,6 +6848,9 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       await ensureRadioSchema(env.RADIO_DB);
       const aprvId = decodeURIComponent(aiAprvDecideMatch[1]);
       const body = (await request.json().catch(() => ({}))) as { decision?: string; note?: string; confirmSpecial?: boolean };
+      if (body.decision !== "approve" && body.decision !== "reject") {
+        return Response.json({ error: "تصمیم باید approve یا reject باشد." }, { status: 400 });
+      }
       const aprv = await env.RADIO_DB.prepare(`SELECT * FROM ai_manager_approvals WHERE id = ?`).bind(aprvId).first<Record<string, unknown>>();
       if (!aprv) return Response.json({ error: "درخواست تایید یافت نشد." }, { status: 404 });
       if (String(aprv.status) !== "pending") {
@@ -6826,13 +6861,51 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         return Response.json({ error: "برای تایید عملیات سطح ۳، مجوز ویژه مدیر الزامی است." }, { status: 400 });
       }
       const now = new Date().toISOString();
-      await env.RADIO_DB.prepare(`UPDATE ai_manager_approvals SET status = ?, decision_note = ?, decided_at = ? WHERE id = ?`)
-        .bind(decision, String(body.note || "").slice(0, 400), now, aprvId).run();
+
+      // Resolve the real target record. Legacy approvals (created before
+      // target_kind/target_id existed) are matched by their known title shape.
+      let targetKind = aprv.target_kind ? String(aprv.target_kind) : aprv.task_id ? "task" : "";
+      let targetId = aprv.target_id ? String(aprv.target_id) : aprv.task_id ? String(aprv.task_id) : "";
+      if (!targetKind) {
+        const title = String(aprv.title || "");
+        if (title.startsWith("تایید سقف بودجه کمپین: ")) {
+          const cmp = await env.RADIO_DB.prepare(
+            `SELECT id FROM growth_campaigns WHERE name = ? AND status = 'awaiting_approval' ORDER BY created_at DESC LIMIT 1`
+          ).bind(title.slice("تایید سقف بودجه کمپین: ".length)).first<{ id: string }>();
+          if (cmp) { targetKind = "campaign"; targetId = String(cmp.id); }
+        } else if (title.startsWith("تایید انتشار محتوای ")) {
+          const draft = await env.RADIO_DB.prepare(
+            `SELECT id FROM growth_social_drafts WHERE channel = ? AND status = 'awaiting_approval' ORDER BY created_at DESC LIMIT 1`
+          ).bind(String(aprv.agent_id)).first<{ id: string }>();
+          if (draft) { targetKind = "social_draft"; targetId = String(draft.id); }
+        }
+      }
+
+      // Validate target existence BEFORE recording the decision, so a
+      // missing target never leaves a misleading "approved" record behind.
+      let task: Record<string, unknown> | null = null;
+      let draft: Record<string, unknown> | null = null;
+      let campaign: Record<string, unknown> | null = null;
+      if (targetKind === "task" && targetId) {
+        task = await env.RADIO_DB.prepare(`SELECT * FROM ai_manager_tasks WHERE id = ?`).bind(targetId).first<Record<string, unknown>>();
+        if (!task) return Response.json({ error: "وظیفه مرتبط با این تأیید یافت نشد؛ تصمیمی ثبت نشد." }, { status: 404 });
+      } else if (targetKind === "social_draft" && targetId) {
+        draft = await env.RADIO_DB.prepare(`SELECT * FROM growth_social_drafts WHERE id = ?`).bind(targetId).first<Record<string, unknown>>();
+        if (!draft) return Response.json({ error: "پیش‌نویس اجتماعی مرتبط با این تأیید یافت نشد؛ تصمیمی ثبت نشد." }, { status: 404 });
+      } else if (targetKind === "campaign" && targetId) {
+        campaign = await env.RADIO_DB.prepare(`SELECT * FROM growth_campaigns WHERE id = ?`).bind(targetId).first<Record<string, unknown>>();
+        if (!campaign) return Response.json({ error: "کمپین مرتبط با این تأیید یافت نشد؛ تصمیمی ثبت نشد." }, { status: 404 });
+      }
+
+      await env.RADIO_DB.prepare(`UPDATE ai_manager_approvals SET status = ?, decision_note = ?, decided_at = ?, target_kind = ?, target_id = ? WHERE id = ?`)
+        .bind(decision, String(body.note || "").slice(0, 400), now, targetKind || null, targetId || null, aprvId).run();
+
       let dispatchNotice = "";
-      if (aprv.task_id) {
-        const task = await env.RADIO_DB.prepare(`SELECT * FROM ai_manager_tasks WHERE id = ?`).bind(String(aprv.task_id)).first<Record<string, unknown>>();
+      if (task) {
         let nextStatus = decision === "approved" ? "approved" : "cancelled";
-        if (decision === "approved" && task && String(task.agent_id) === "telegram") {
+        if (decision === "rejected") {
+          dispatchNotice = "درخواست رد شد و وظیفه لغو شد؛ چیزی منتشر نشد.";
+        } else if (String(task.agent_id) === "telegram") {
           if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID) {
             try {
               const tgRes = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -6844,23 +6917,74 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
               if (tgResult.ok) {
                 nextStatus = "completed";
                 dispatchNotice = tgResult.messageId
-                  ? `پیام در کانال تلگرام نوا منتشر شد. (شناسه پیام: ${tgResult.messageId})`
-                  : "پیام در کانال تلگرام نوا منتشر شد.";
+                  ? `پیام واقعاً در کانال تلگرام نوا منتشر شد. (شناسه پیام: ${tgResult.messageId})`
+                  : "پیام واقعاً در کانال تلگرام نوا منتشر شد.";
               } else {
-                console.error("Worker telegram approval dispatch rejected:", tgRes.status, tgResult.description);
-                dispatchNotice = `تایید ثبت شد اما ارسال تلگرام ناموفق بود: ${tgResult.description || `HTTP ${tgRes.status}`}`;
+                dispatchNotice = `تأیید ثبت شد اما ارسال تلگرام ناموفق بود و چیزی منتشر نشد: ${tgResult.description || `HTTP ${tgRes.status}`}`;
               }
             } catch {
-              dispatchNotice = "تایید ثبت شد اما ارتباط با تلگرام برقرار نشد.";
+              dispatchNotice = "تأیید ثبت شد اما ارتباط با تلگرام برقرار نشد و چیزی منتشر نشد.";
             }
           } else {
-            dispatchNotice = "تایید ثبت شد؛ به دلیل نبود کلید ربات تلگرام، متن آماده انتشار دستی است.";
+            dispatchNotice = "تأیید ثبت شد ولی منتشر نشد؛ کلید ربات تلگرام روی سرور ثبت نشده و متن آماده انتشار دستی است.";
           }
+        } else {
+          dispatchNotice = "تأیید ثبت شد ولی منتشر نشد؛ خروجی وظیفه آماده است و انتشار از مسیر Muse یا دستی انجام می‌شود.";
         }
-        await env.RADIO_DB.prepare(`UPDATE ai_manager_tasks SET status = ?, updated_at = ? WHERE id = ?`).bind(nextStatus, now, String(aprv.task_id)).run();
+        await env.RADIO_DB.prepare(`UPDATE ai_manager_tasks SET status = ?, updated_at = ? WHERE id = ?`).bind(nextStatus, now, targetId).run();
+      } else if (draft) {
+        const channel = String(draft.channel || "");
+        if (decision === "rejected") {
+          await env.RADIO_DB.prepare(`UPDATE growth_social_drafts SET status = 'rejected' WHERE id = ?`).bind(targetId).run();
+          dispatchNotice = "پیش‌نویس اجتماعی رد شد و وضعیت رکورد آن به «ردشده» تغییر کرد؛ چیزی منتشر نشد.";
+        } else if (channel === "telegram" && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHANNEL_ID) {
+          let hashtags: string[] = [];
+          try { hashtags = JSON.parse(String(draft.hashtags_json || "[]")); } catch { hashtags = []; }
+          const text = `${String(draft.caption || "")}${hashtags.length ? `\n\n${hashtags.map((h) => "#" + String(h).replace(/^#/, "")).join(" ")}` : ""}`.slice(0, 3900);
+          try {
+            const tgRes = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text }),
+            });
+            const tgResult = await readTelegramResult(tgRes, env.TELEGRAM_BOT_TOKEN);
+            if (tgResult.ok) {
+              await env.RADIO_DB.prepare(`UPDATE growth_social_drafts SET status = 'published' WHERE id = ?`).bind(targetId).run();
+              dispatchNotice = tgResult.messageId
+                ? `پیش‌نویس تأیید و واقعاً در کانال تلگرام منتشر شد. (شناسه پیام: ${tgResult.messageId})`
+                : "پیش‌نویس تأیید و واقعاً در کانال تلگرام منتشر شد.";
+            } else {
+              await env.RADIO_DB.prepare(`UPDATE growth_social_drafts SET status = 'approved' WHERE id = ?`).bind(targetId).run();
+              dispatchNotice = `پیش‌نویس تأیید شد اما ارسال تلگرام ناموفق بود و چیزی منتشر نشد: ${tgResult.description || `HTTP ${tgRes.status}`}`;
+            }
+          } catch {
+            await env.RADIO_DB.prepare(`UPDATE growth_social_drafts SET status = 'approved' WHERE id = ?`).bind(targetId).run();
+            dispatchNotice = "پیش‌نویس تأیید شد اما ارتباط با تلگرام برقرار نشد و چیزی منتشر نشد.";
+          }
+        } else {
+          await env.RADIO_DB.prepare(`UPDATE growth_social_drafts SET status = 'approved' WHERE id = ?`).bind(targetId).run();
+          dispatchNotice =
+            channel === "telegram"
+              ? "پیش‌نویس تأیید شد ولی منتشر نشد؛ کلید ربات تلگرام روی سرور ثبت نشده و انتشار دستی انجام می‌شود."
+              : `پیش‌نویس ${channel === "instagram" ? "اینستاگرام" : channel === "youtube" ? "یوتیوب" : channel} تأیید شد ولی منتشر نشد؛ انتشار از مسیر Muse یا دستی انجام می‌شود.`;
+        }
+      } else if (campaign) {
+        if (decision === "approved") {
+          await env.RADIO_DB.prepare(`UPDATE growth_campaigns SET status = 'approved', updated_at = ? WHERE id = ?`).bind(now, targetId).run();
+          dispatchNotice = "سقف بودجه کمپین تأیید و روی رکورد کمپین ثبت شد؛ اما هیچ تبلیغی اجرا و هیچ هزینه‌ای پرداخت نشد. اجرای تبلیغ از مسیر دستی/Muse انجام می‌شود.";
+        } else {
+          await env.RADIO_DB.prepare(`UPDATE growth_campaigns SET status = 'draft', updated_at = ? WHERE id = ?`).bind(now, targetId).run();
+          dispatchNotice = "بودجه کمپین رد شد و کمپین به پیش‌نویس برگشت؛ تبلیغی اجرا نشد.";
+        }
+      } else {
+        dispatchNotice =
+          decision === "approved"
+            ? "فقط تأیید ثبت شد؛ رکورد مقصد مشخصی به این درخواست وصل نیست و هیچ انتشار یا اقدام بیرونی انجام نشد."
+            : "درخواست رد شد؛ اقدامی انجام نشد.";
       }
-      await writeWorkerAiLog(env.RADIO_DB, "admin", String(aprv.agent_id), decision === "approved" ? "تایید درخواست" : "رد درخواست", Number(aprv.access_level || 2), decision === "approved" ? "success" : "warning", String(aprv.title));
-      return Response.json({ ok: true, dispatchNotice });
+
+      await writeWorkerAiLog(env.RADIO_DB, "admin", String(aprv.agent_id), decision === "approved" ? "تایید درخواست" : "رد درخواست", Number(aprv.access_level || 2), decision === "approved" ? "success" : "warning", `${String(aprv.title)} | ${dispatchNotice}`);
+      return Response.json({ ok: true, dispatchNotice, targetKind: targetKind || null, targetId: targetId || null });
     }
 
     if (url.pathname === "/api/admin/ai-manager/calendar" && request.method === "POST") {
@@ -6885,13 +7009,28 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
       await ensureRadioSchema(env.RADIO_DB);
       const calId = decodeURIComponent(aiCalMatch[1]);
+      const calRow = await env.RADIO_DB.prepare(`SELECT status FROM ai_manager_calendar WHERE id = ?`).bind(calId).first<{ status: string }>();
+      if (!calRow) return Response.json({ error: "آیتم تقویم یافت نشد." }, { status: 404 });
       if (request.method === "DELETE") {
         await env.RADIO_DB.prepare(`DELETE FROM ai_manager_calendar WHERE id = ?`).bind(calId).run();
-        return Response.json({ ok: true });
+        return Response.json({ ok: true, notice: "آیتم تقویم حذف شد." });
       }
       const body = (await request.json().catch(() => ({}))) as { status?: string };
-      await env.RADIO_DB.prepare(`UPDATE ai_manager_calendar SET status = ? WHERE id = ?`).bind(String(body.status || "planned"), calId).run();
-      return Response.json({ ok: true });
+      const validCalStatuses = new Set(["planned", "draft", "awaiting_approval", "published", "cancelled"]);
+      if (!body.status || !validCalStatuses.has(body.status)) {
+        return Response.json({ error: "وضعیت تقویم معتبر نیست." }, { status: 400 });
+      }
+      if (calRow.status === "cancelled" && body.status !== "cancelled") {
+        return Response.json({ error: "آیتم لغوشده تقویم قابل بازگشت به وضعیت دیگر نیست." }, { status: 409 });
+      }
+      await env.RADIO_DB.prepare(`UPDATE ai_manager_calendar SET status = ? WHERE id = ?`).bind(body.status, calId).run();
+      return Response.json({
+        ok: true,
+        notice:
+          body.status === "published"
+            ? "وضعیت «منتشرشده» فقط به‌صورت ثبت دستی ذخیره شد؛ این تقویم چیزی منتشر نمی‌کند."
+            : "وضعیت تقویم ذخیره شد؛ این تقویم انتشار خودکار انجام نمی‌دهد.",
+      });
     }
 
     if (url.pathname === "/api/admin/ai-manager/poems" && request.method === "POST") {
@@ -7147,8 +7286,8 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
          VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`
       ).bind(id, name, String(body.channel || "چندکاناله").slice(0, 60), String(body.objective || "جذب کاربر واقعی").slice(0, 240), sanitizeUtmValue(body.utmCampaign || name, "campaign"), budget, budget > 0 ? "awaiting_approval" : "draft", budget > 0 ? 1 : 0, String(body.notes || "").slice(0, 400), now, now).run();
       if (budget > 0) {
-        await env.RADIO_DB.prepare(`INSERT INTO ai_manager_approvals (id, task_id, agent_id, title, summary, payload_preview, access_level, status, created_at) VALUES (?, NULL, 'content', ?, ?, ?, 2, 'pending', ?)`)
-          .bind(`aprv-${Date.now()}`, `تایید سقف بودجه کمپین: ${name}`, `سقف بودجه: ${budget}`, `کانال: ${String(body.channel || "چندکاناله")}`, now).run();
+        await env.RADIO_DB.prepare(`INSERT INTO ai_manager_approvals (id, task_id, target_kind, target_id, agent_id, title, summary, payload_preview, access_level, status, created_at) VALUES (?, NULL, 'campaign', ?, 'content', ?, ?, ?, 2, 'pending', ?)`)
+          .bind(`aprv-${Date.now()}`, id, `تایید سقف بودجه کمپین: ${name}`, `سقف بودجه: ${budget}`, `کانال: ${String(body.channel || "چندکاناله")}`, now).run();
       }
       return Response.json({ ok: true, id }, { status: 201 });
     }
@@ -7162,13 +7301,20 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       const body = (await request.json().catch(() => ({}))) as { status?: GrowthCampaignStatus; spentTomans?: number };
       const cur = await env.RADIO_DB.prepare(`SELECT budget_limit_tomans, spent_tomans, status FROM growth_campaigns WHERE id = ?`).bind(id).first<{ budget_limit_tomans: number; spent_tomans: number; status: string }>();
       if (!cur) return Response.json({ error: "کمپین یافت نشد." }, { status: 404 });
+      const validCampaignStatuses = new Set(["draft", "awaiting_approval", "approved", "active", "paused", "completed"]);
+      if (body.status && !validCampaignStatuses.has(body.status)) {
+        return Response.json({ error: "وضعیت کمپین معتبر نیست." }, { status: 400 });
+      }
+      if (body.status === "active" && cur.status === "awaiting_approval") {
+        return Response.json({ error: "کمپین هنوز منتظر تأیید بودجه است و فعال نمی‌شود؛ ابتدا از مرکز تأییدها تصمیم بگیرید." }, { status: 409 });
+      }
       const nextSpent = typeof body.spentTomans === "number" ? Math.max(0, Math.floor(body.spentTomans)) : Number(cur.spent_tomans);
       if (Number(cur.budget_limit_tomans) > 0 && nextSpent > Number(cur.budget_limit_tomans)) {
         return Response.json({ error: "هزینه از سقف بودجه تاییدشده بیشتر است." }, { status: 400 });
       }
       await env.RADIO_DB.prepare(`UPDATE growth_campaigns SET status = ?, spent_tomans = ?, updated_at = ? WHERE id = ?`)
         .bind(body.status || cur.status, nextSpent, new Date().toISOString(), id).run();
-      return Response.json({ ok: true });
+      return Response.json({ ok: true, notice: "وضعیت/هزینه کمپین فقط ثبت دستی شد؛ تبلیغی اجرا یا هزینه‌ای پرداخت نشد." });
     }
 
     if (url.pathname === "/api/admin/growth/opportunities" && request.method === "POST") {
@@ -7199,9 +7345,15 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       await ensureRadioSchema(env.RADIO_DB);
       const id = decodeURIComponent(gOppMatch[1]);
       const body = (await request.json().catch(() => ({}))) as { status?: GrowthOpportunityStatus; resultNote?: string };
+      const oppRow = await env.RADIO_DB.prepare(`SELECT id FROM growth_opportunities WHERE id = ?`).bind(id).first();
+      if (!oppRow) return Response.json({ error: "فرصت یافت نشد." }, { status: 404 });
+      const validOppStatuses = new Set(["discovered", "contacted", "approved", "published", "measured", "declined"]);
+      if (body.status && !validOppStatuses.has(body.status)) {
+        return Response.json({ error: "وضعیت فرصت معتبر نیست." }, { status: 400 });
+      }
       await env.RADIO_DB.prepare(`UPDATE growth_opportunities SET status = COALESCE(?, status), result_note = COALESCE(?, result_note), updated_at = ? WHERE id = ?`)
         .bind(body.status || null, typeof body.resultNote === "string" ? body.resultNote.slice(0, 500) : null, new Date().toISOString(), id).run();
-      return Response.json({ ok: true });
+      return Response.json({ ok: true, notice: "وضعیت فرصت فقط ثبت دستی شد؛ تماسی از طرف سیستم گرفته نشد." });
     }
 
     const gOppPitchMatch = url.pathname.match(/^\/api\/admin\/growth\/opportunities\/([^/]+)\/pitch$/);
@@ -7247,13 +7399,21 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       const body = (await request.json().catch(() => ({}))) as { status?: OutreachStatus; consentStatus?: OutreachConsentStatus; lastOutcome?: string };
       const curOut = await env.RADIO_DB.prepare(`SELECT consent_status FROM growth_outreach WHERE id = ?`).bind(id).first<{ consent_status: string }>();
       if (!curOut) return Response.json({ error: "مخاطب یافت نشد." }, { status: 404 });
+      const validOutStatuses = new Set(["identified", "drafted", "awaiting_approval", "contacted", "replied", "partnered", "closed"]);
+      const validConsentStatuses = new Set(["pending", "opted_in", "declined"]);
+      if (body.status && !validOutStatuses.has(body.status)) {
+        return Response.json({ error: "وضعیت مخاطب معتبر نیست." }, { status: 400 });
+      }
+      if (body.consentStatus && !validConsentStatuses.has(body.consentStatus)) {
+        return Response.json({ error: "وضعیت رضایت مخاطب معتبر نیست." }, { status: 400 });
+      }
       const effectiveConsent = body.consentStatus || curOut.consent_status;
       if (body.status === "contacted" && effectiveConsent === "declined") {
         return Response.json({ error: "به دلیل انصراف مخاطب، تماس مجدد مجاز نیست." }, { status: 400 });
       }
       await env.RADIO_DB.prepare(`UPDATE growth_outreach SET status = COALESCE(?, status), consent_status = COALESCE(?, consent_status), last_outcome = COALESCE(?, last_outcome), updated_at = ? WHERE id = ?`)
         .bind(body.status || null, body.consentStatus || null, typeof body.lastOutcome === "string" ? body.lastOutcome.slice(0, 400) : null, new Date().toISOString(), id).run();
-      return Response.json({ ok: true });
+      return Response.json({ ok: true, notice: "وضعیت مخاطب فقط ثبت دستی شد؛ پیامی از طرف سیستم ارسال نشد." });
     }
 
     const gOutPitchMatch = url.pathname.match(/^\/api\/admin\/growth\/outreach\/([^/]+)\/pitch$/);
@@ -7292,10 +7452,11 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'awaiting_approval', ?, ?)`
       ).bind(id, String(body.sourceKind || "site"), sourceTitle, channel, sourceTitle, caption, JSON.stringify(hashtags), `کاور بنفش و صورتی: ${sourceTitle}`, hash, body.scheduledDate ? String(body.scheduledDate).slice(0, 30) : null, dup ? "محتوای مشابهی قبلاً ثبت شده است." : null, now).run();
       await env.RADIO_DB.prepare(
-        `INSERT INTO ai_manager_approvals (id, task_id, agent_id, title, summary, payload_preview, access_level, status, created_at)
-         VALUES (?, NULL, ?, ?, ?, ?, 2, 'pending', ?)`
+        `INSERT INTO ai_manager_approvals (id, task_id, target_kind, target_id, agent_id, title, summary, payload_preview, access_level, status, created_at)
+         VALUES (?, NULL, 'social_draft', ?, ?, ?, ?, ?, 2, 'pending', ?)`
       ).bind(
         `aprv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        id,
         channel,
         `تایید انتشار محتوای ${channel === "instagram" ? "اینستاگرام" : channel === "youtube" ? "یوتوب" : "تلگرام"}: ${sourceTitle}`,
         caption.slice(0, 160),
@@ -7618,13 +7779,16 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       await ensureRadioSchema(env.RADIO_DB);
       const confId = decodeURIComponent(vcDecideMatch[1]);
       const body = (await request.json().catch(() => ({}))) as { decision?: string; specialAck?: boolean };
+      if (body.decision !== "confirm" && body.decision !== "cancel") {
+        return Response.json({ error: "تصمیم باید confirm یا cancel باشد." }, { status: 400 });
+      }
       const rows = await env.RADIO_DB.prepare(`SELECT * FROM voice_sessions ORDER BY updated_at DESC LIMIT 60`).all<Record<string, unknown>>();
       const sessions = (rows.results || []).map(parseVoiceRow);
       let found: VoiceSessionRecord | undefined;
       let conf: VoicePendingConfirmation | undefined;
-      for (const s of sessions) {
-        const hit = s.pendingConfirmations.find((c) => c.id === confId);
-        if (hit) { found = s; conf = hit; break; }
+      for (const sess of sessions) {
+        const hit = sess.pendingConfirmations.find((c) => c.id === confId);
+        if (hit) { found = sess; conf = hit; break; }
       }
       if (!found || !conf) return Response.json({ error: "درخواست تأیید یافت نشد." }, { status: 404 });
       if (conf.status !== "pending") return Response.json({ error: "قبلاً تعیین تکلیف شده است." }, { status: 409 });
@@ -7634,12 +7798,74 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       const now = new Date().toISOString();
       conf.status = body.decision === "confirm" ? "confirmed" : "cancelled";
       conf.decidedAt = now;
-      const replyText = body.decision === "confirm" ? "درخواست پس از تأیید صریح داخل پنل ثبت و مجاز شد." : "درخواست لغو شد و تغییری اعمال نشد.";
-      found.turns.push({ id: `vt-${Date.now()}-c`, role: "manager", text: replyText, spokenSummary: replyText, state: body.decision === "confirm" ? "completed" : "ready", domains: [], createdTaskIds: [], actionType: "sensitive_confirmation", confirmationId: confId, createdAt: now });
+
+      if (conf.approvalId) {
+        await env.RADIO_DB.prepare(
+          `UPDATE ai_manager_approvals SET status = ?, decision_note = ?, decided_at = ? WHERE id = ? AND status = 'pending'`
+        ).bind(
+          body.decision === "confirm" ? "approved" : "rejected",
+          body.decision === "confirm" ? "تأیید صریح داخل پنل فرمانده صوتی" : "لغو توسط مدیر",
+          now,
+          conf.approvalId
+        ).run();
+      }
+
+      const createdTaskIds: string[] = [];
+      let createdCampaignId: string | null = null;
+      let replyText = "درخواست لغو شد و هیچ تغییری اعمال نشد.";
+      if (body.decision === "confirm") {
+        const cmdText = String(conf.payload?.commandText || conf.title);
+        if (conf.kind === "financial_budget") {
+          const budget = Math.max(0, Math.floor(Number(conf.payload?.budgetLimitTomans) || 0));
+          createdCampaignId = `cmp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          await env.RADIO_DB.prepare(
+            `INSERT INTO growth_campaigns (id, name, channel, objective, utm_campaign, budget_limit_tomans, spent_tomans, status, approval_required, notes, created_at, updated_at)
+             VALUES (?, ?, 'چندکاناله', 'ایجادشده با تأیید صریح مدیر در فرمانده صوتی', ?, ?, 0, 'approved', 1, 'بودجه تأیید شده؛ تبلیغی اجرا نشده است.', ?, ?)`
+          ).bind(createdCampaignId, cmdText.slice(0, 80), sanitizeUtmValue(cmdText.slice(0, 32), "voice-campaign"), budget, now, now).run();
+          replyText = "کمپین با سقف بودجه تأییدشده ثبت شد؛ اما هیچ تبلیغی اجرا و هیچ هزینه‌ای پرداخت نشد. اجرای تبلیغ قدم بعدیِ دستی/Muse است.";
+        } else if (conf.kind === "permanent_delete") {
+          replyText = "فقط تأیید شما ثبت شد و هیچ داده‌ای حذف نشد؛ چون رکورد دقیق حذف در این دستور مشخص نیست. حذف را از بخش مربوط به همان رکورد انجام دهید.";
+        } else {
+          const domains = Array.isArray(conf.payload?.domains) ? (conf.payload.domains as VoiceDomainId[]) : ["content"];
+          const meta = VOICE_DOMAIN_META[domains[0]] || VOICE_DOMAIN_META.content;
+          const tid = `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          await env.RADIO_DB.prepare(
+            `INSERT INTO ai_manager_tasks (id, agent_id, title, instruction, source_command, idempotency_key, access_level, status, output_summary, approval_id, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 'تأیید صریح داخل پنل ثبت شد؛ هنوز اجرا یا منتشر نشده است.', ?, ?, ?)`
+          ).bind(tid, meta.agentId, `[تأییدشده] ${conf.title}`, cmdText, `[فرمان صوتی تأییدشده] ${cmdText}`, `vconf-${conf.id}`, conf.accessLevel, conf.approvalId || null, now, now).run();
+          createdTaskIds.push(tid);
+          replyText =
+            conf.kind === "public_publish"
+              ? "تأیید ثبت و یک وظیفه در صف مدیر هوشمند ساخته شد؛ اما هنوز چیزی منتشر نشد. قدم بعدی: وظیفه را از «مدیریت وظایف» اجرا کنید و خروجی را در مرکز تأییدها تأیید کنید تا انتشار واقعی انجام شود."
+              : "تأیید ثبت و یک وظیفه در صف مدیر هوشمند ساخته شد؛ هنوز اجرا نشده است. قدم بعدی: اجرا از «مدیریت وظایف».";
+        }
+      }
+
+      found.turns.push({
+        id: `vt-${Date.now()}-c`,
+        role: "manager",
+        text: replyText,
+        spokenSummary: replyText,
+        state: "ready",
+        domains: [],
+        createdTaskIds,
+        actionType: "sensitive_confirmation",
+        confirmationId: confId,
+        createdAt: now,
+      });
       found.updatedAt = now;
       await env.RADIO_DB.prepare(`UPDATE voice_sessions SET turns_json = ?, confirmations_json = ?, updated_at = ? WHERE id = ?`)
         .bind(JSON.stringify(found.turns.slice(-60)), JSON.stringify(found.pendingConfirmations), now, found.id).run();
-      return Response.json({ ok: true, session: found, confirmation: conf, replyText, createdTaskIds: [] });
+      await writeWorkerAiLog(
+        env.RADIO_DB,
+        "admin",
+        "system",
+        body.decision === "confirm" ? "تأیید عملیات حساس صوتی" : "لغو عملیات حساس صوتی",
+        conf.accessLevel,
+        body.decision === "confirm" ? "warning" : "info",
+        `${conf.title} | ${replyText}`
+      );
+      return Response.json({ ok: true, session: found, confirmation: conf, replyText, createdTaskIds, createdCampaignId, executed: false });
     }
 
     const seoRoute = request.method === "GET" ? seoRouteFor(url.pathname) : undefined;
