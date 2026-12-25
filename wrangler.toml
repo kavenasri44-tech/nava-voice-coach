@@ -13,3 +13,6 @@ binding = "RADIO_DB"
 database_name = "nava-radio-db"
 database_id = "6cc4a119-6a9d-4c3f-a4b3-de0d4ad7c5ca"
 
+
+[vars]
+TELEGRAM_CHANNEL_ID = "@studionavaa"
