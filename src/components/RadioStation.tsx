@@ -1456,9 +1456,12 @@ export default function RadioStation({
                           </span>
                         </div>
                         <p className="text-[11px] text-[#B9B9C0] leading-5">{cell.description}</p>
+                        <p className="text-[10px] text-[#FFD08A] leading-5">
+                          {cell.mainTargetLabel} · ریتم این خانه: {(cell.pattern || []).map((seg) => seg.label).join(' ← ')}
+                        </p>
                         {cell.contentTitle ? (
                           <p className="text-[11px] text-[#F5B544] line-clamp-1">
-                            {cell.contentKind === 'track' ? 'اجرای کاربر: ' : 'منتخب این خانه: '}{cell.contentTitle}
+                            {cell.contentKind === 'track' ? 'موسیقی و اجرای کاربر: ' : cell.contentClass === 'main' ? 'برنامه اصلی این خانه: ' : 'میان‌برنامه این خانه: '}{cell.contentTitle}
                           </p>
                         ) : (
                           <p className="text-[11px] text-[#B9B9C0]">قسمت این خانه در حال آماده‌سازی است.</p>

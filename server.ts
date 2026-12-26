@@ -118,6 +118,7 @@ import {
   canAiOverwriteScript,
   resolveJobScriptUpdate,
   buildDraftScriptPartPrompt,
+  RADIO_SHOW_DURATION_TARGETS,
   buildNextWeekDraftPlan,
   buildSrtSubtitlesFromScript,
   buildWeeklyGrid,
@@ -4660,7 +4661,8 @@ ${sectionList.join('\n')}
       } else if (role === 'researcher') {
         prompt = `تو پژوهشگر موسیقی رادیو نوا هستی. نکات علمی و تاریخی معتبر و قابل استناد را بررسی کن و اگر نکته‌ای قطعی نیست صریحا به عنوان نامطمئن علامت بزن. از جعل منبع یا لینک خودداری کن.\n${showContext}\nیادداشت سردبیر:\n${job.editorNotes}\nخروجی فقط JSON باشد:\n{"researchSummary":"...","hasUncertainFacts":false,"sources":[{"title":"...","url":"","note":"...","verified":false,"isUncertain":false}]}`;
       } else if (role === 'scriptwriter') {
-        prompt = `تو نویسنده رادیویی و پادکست فارسی رادیو نوا هستی. یک متن گویندگی گرم، روان، استاندارد و آماده اجرا به زبان فارسی بنویس (بدون پرگویی و بدون ادعای پخش زنده دروغین). ${job.presenterDualHost ? 'به صورت گفت‌وگوی طبیعی میان «آوا:» و «رادین:» بنویس.' : 'به صورت تک‌گویی صمیمی مجری بنویس.'}\n${showContext}\nخلاصه پژوهش:\n${job.researchSummary}\nیادداشت کارشناس موسیقی:\n${job.musicExpertNotes}\nخروجی فقط JSON باشد:\n{"scriptText":"...","presenterNotes":"...","durationSeconds":240,"pollQuestion":"...","pollOptions":["گزینه اول","گزینه دوم","گزینه سوم"]}`;
+        const durationTarget = RADIO_SHOW_DURATION_TARGETS[job.showId];
+        prompt = `تو نویسنده رادیویی و پادکست فارسی رادیو نوا هستی. ${durationTarget ? `استاندارد مدت این برنامه: ${durationTarget.label} (حدود ${durationTarget.minMinutes * 530} تا ${durationTarget.maxMinutes * 530} نویسه). برنامه‌های اصلی ۱۰ تا ۳۰ دقیقه، میان‌برنامه‌ها ۱ تا ۳ دقیقه و بین آن‌ها موسیقی آرشیو است. خلاصه کتاب بدون نقل متن کتاب و بدون لو دادن پایان؛ آموزش صدا با تمرین عملی گام‌به‌گام.` : ''} یک متن گویندگی گرم، روان، استاندارد و آماده اجرا به زبان فارسی بنویس (بدون پرگویی و بدون ادعای پخش زنده دروغین). ${job.presenterDualHost ? 'به صورت گفت‌وگوی طبیعی میان «آوا:» و «رادین:» بنویس.' : 'به صورت تک‌گویی صمیمی مجری بنویس.'}\n${showContext}\nخلاصه پژوهش:\n${job.researchSummary}\nیادداشت کارشناس موسیقی:\n${job.musicExpertNotes}\nخروجی فقط JSON باشد:\n{"scriptText":"...","presenterNotes":"...","durationSeconds":240,"pollQuestion":"...","pollOptions":["گزینه اول","گزینه دوم","گزینه سوم"]}`;
       } else if (role === 'music_expert') {
         prompt = `تو کارشناس موسیقی ایرانی و جهانی رادیو نوا هستی. درستی اصطلاحات سازی، دستگاه/گام، تلفظ نام هنرمندان، و پیشنهاد نکات فنی گوش‌دادن را بررسی کن.\n${showContext}\nپژوهش:\n${job.researchSummary}\nمتن:\n${job.scriptText.slice(0, 2500)}\nخروجی فقط JSON باشد:\n{"musicExpertNotes":"...","hasUncertainFacts":false}`;
       } else {

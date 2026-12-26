@@ -407,8 +407,8 @@ export const INITIAL_RADIO_SHOWS: Omit<RadioShow, 'episodesCount' | 'totalPlays'
     id: 'show-night-story',
     slug: 'ghesseh-shab',
     title: 'قصه شب',
-    subtitle: 'قصه کوتاه اصیل و حکایت کلاسیک با ذکر منبع',
-    description: 'هر شب یک قصه آرام برای پایان روز؛ قصه اصیل کوتاه یا حکایت کلاسیک با ذکر منبع، بدون بازنشر متن کتاب.',
+    subtitle: 'قصه بلند ۲۰ تا ۳۰ دقیقه‌ای؛ اصیل یا حکایت کلاسیک با ذکر منبع',
+    description: 'هر شب یک قصه بلند ۲۰ تا ۳۰ دقیقه‌ای برای پایان روز؛ قصه اصیل یا حکایت کلاسیک با ذکر منبع، بدون بازنشر متن کتاب.',
     hostName: 'راوی شب نوا',
     hostPersona: 'بسیار آرام، شمرده و قصه‌گو',
     categorySlug: 'night',
@@ -422,7 +422,7 @@ export const INITIAL_RADIO_SHOWS: Omit<RadioShow, 'episodesCount' | 'totalPlays'
     id: 'show-book-summary',
     slug: 'kholaseh-ketab',
     title: 'خلاصه کتاب',
-    subtitle: 'معرفی و خلاصه شنیدنی کتاب‌های ماندگار',
+    subtitle: 'معرفی و خلاصه شنیدنی ۲۰ تا ۳۰ دقیقه‌ای کتاب‌های ماندگار',
     description: 'خلاصه و معرفی کتاب، نه بازنشر متن آن؛ ایده اصلی، چرا خواندنی است و برای چه کسی مناسب است.',
     hostName: 'راوی شب نوا',
     hostPersona: 'آرام، دقیق و کتاب‌دوست',
@@ -805,6 +805,52 @@ export type RadioGridBlockId =
   | 'night'
   | 'dawn';
 
+/**
+ * Kave's radio rhythm standard (2026-12-26): main programmes 10–30 min,
+ * interludes 1–3 min, archival music / user performances between mains.
+ * قصه شب/خلاصه کتاب 20–30; talk/poet/instruments 15–20; voice/rhythm
+ * education 10–15 with a practical exercise. Existing short episodes are
+ * interludes, not discarded.
+ */
+export type RadioDurationClass = 'main' | 'interlude' | 'music';
+
+export const RADIO_DURATION_CLASS_LABELS: Record<RadioDurationClass, string> = {
+  main: 'برنامه اصلی',
+  interlude: 'میان‌برنامه',
+  music: 'موسیقی آرشیو',
+};
+
+export interface RadioShowDurationTarget {
+  durationClass: RadioDurationClass;
+  minMinutes: number;
+  maxMinutes: number;
+  label: string;
+}
+
+export const RADIO_SHOW_DURATION_TARGETS: Record<string, RadioShowDurationTarget> = {
+  'show-night-story': { durationClass: 'main', minMinutes: 20, maxMinutes: 30, label: 'برنامه اصلی · ۲۰ تا ۳۰ دقیقه' },
+  'show-book-summary': { durationClass: 'main', minMinutes: 20, maxMinutes: 30, label: 'برنامه اصلی · ۲۰ تا ۳۰ دقیقه' },
+  'show-poet-week': { durationClass: 'main', minMinutes: 15, maxMinutes: 20, label: 'برنامه اصلی · ۱۵ تا ۲۰ دقیقه' },
+  'show-music-talk': { durationClass: 'main', minMinutes: 15, maxMinutes: 20, label: 'برنامه اصلی · ۱۵ تا ۲۰ دقیقه' },
+  'show-instruments': { durationClass: 'main', minMinutes: 15, maxMinutes: 20, label: 'برنامه اصلی · ۱۵ تا ۲۰ دقیقه' },
+  'show-song-story': { durationClass: 'main', minMinutes: 15, maxMinutes: 20, label: 'برنامه اصلی · ۱۵ تا ۲۰ دقیقه' },
+  'show-better-voice': { durationClass: 'main', minMinutes: 10, maxMinutes: 15, label: 'برنامه اصلی · ۱۰ تا ۱۵ دقیقه با تمرین عملی' },
+  'show-morning': { durationClass: 'interlude', minMinutes: 1, maxMinutes: 3, label: 'میان‌برنامه · ۱ تا ۳ دقیقه' },
+  'show-listening-challenge': { durationClass: 'interlude', minMinutes: 1, maxMinutes: 3, label: 'میان‌برنامه · ۱ تا ۳ دقیقه' },
+  'show-night': { durationClass: 'interlude', minMinutes: 1, maxMinutes: 3, label: 'میان‌برنامه · ۱ تا ۳ دقیقه' },
+  'show-talents': { durationClass: 'music', minMinutes: 0, maxMinutes: 0, label: 'موسیقی و اجرای کاربر' },
+};
+
+/** Classify an existing episode by real duration: >=10min main, else interlude. */
+export function classifyEpisodeDuration(durationSeconds: number): RadioDurationClass {
+  return durationSeconds >= 600 ? 'main' : 'interlude';
+}
+
+export interface RadioGridSegment {
+  kind: RadioDurationClass;
+  label: string;
+}
+
 export interface RadioGridBlock {
   id: RadioGridBlockId;
   title: string;
@@ -820,6 +866,10 @@ export interface RadioGridBlock {
   spoken: boolean;
   /** User performances (approved tracks) outrank archive episodes here. */
   preferUserTracks: boolean;
+  /** Hourly rhythm inside the block: main -> interlude -> music. */
+  pattern: RadioGridSegment[];
+  /** Target length of the block's main programme, for honest display. */
+  mainTargetLabel: string;
 }
 
 export const RADIO_GRID_BLOCKS: readonly RadioGridBlock[] = [
@@ -828,42 +878,56 @@ export const RADIO_GRID_BLOCKS: readonly RadioGridBlock[] = [
     description: 'تمرین صدا، شعر صبحگاهی و شروع پرانرژی روز',
     categories: ['morning', 'vocal'], fallbackCategories: ['talk', 'stories'],
     showIds: ['show-morning', 'show-better-voice'], spoken: true, preferUserTracks: false,
+    pattern: [{ kind: 'main', label: 'برنامه اصلی صبح و آموزش صدا (۱۰ تا ۱۵ دقیقه)' }, { kind: 'interlude', label: 'میان‌برنامه شعر روز و نکته صدا (۱ تا ۳ دقیقه)' }, { kind: 'music', label: 'موسیقی آرشیو' }],
+    mainTargetLabel: 'برنامه اصلی · ۱۰ تا ۱۵ دقیقه',
   },
   {
     id: 'education', title: 'آموزش نوا', startMinute: 540, endMinute: 720,
     description: 'تکنیک آواز، ریتم و سازشناسی',
     categories: ['vocal', 'instruments'], fallbackCategories: ['morning', 'talk'],
     showIds: ['show-better-voice', 'show-instruments'], spoken: true, preferUserTracks: false,
+    pattern: [{ kind: 'main', label: 'آموزش صدا و ریتم با تمرین عملی (۱۰ تا ۱۵ دقیقه) یا سازشناسی (۱۵ تا ۲۰ دقیقه)' }, { kind: 'interlude', label: 'میان‌برنامه نکته صدا (۱ تا ۳ دقیقه)' }, { kind: 'music', label: 'موسیقی آرشیو و اجرای کاربر' }],
+    mainTargetLabel: 'برنامه اصلی · ۱۰ تا ۲۰ دقیقه',
   },
   {
     id: 'music', title: 'موسیقی و اجرا', startMinute: 720, endMinute: 900,
     description: 'قطعه‌های آرشیو و اجراهای کاربران؛ اولویت با صدای شما',
     categories: ['community'], fallbackCategories: ['morning', 'stories', 'talk', 'night'],
     showIds: ['show-talents'], spoken: false, preferUserTracks: true,
+    pattern: [{ kind: 'music', label: 'موسیقی آرشیو و اجراهای کاربران' }, { kind: 'interlude', label: 'میان‌برنامه معرفی چالش و کارت صدا (۱ تا ۳ دقیقه)' }, { kind: 'music', label: 'موسیقی آرشیو' }],
+    mainTargetLabel: 'موسیقی و اجرا',
   },
   {
     id: 'talk', title: 'گفتگو و داستان', startMinute: 900, endMinute: 1080,
     description: 'تاریخ موسیقی، قصه و گفتگو',
     categories: ['stories', 'talk'], fallbackCategories: ['instruments', 'night'],
     showIds: ['show-song-story', 'show-music-talk', 'show-poet-week'], spoken: true, preferUserTracks: false,
+    pattern: [{ kind: 'main', label: 'گفتگو، شاعر هفته و داستان موسیقی (۱۵ تا ۲۰ دقیقه)' }, { kind: 'interlude', label: 'میان‌برنامه شعر روز (۱ تا ۳ دقیقه)' }, { kind: 'music', label: 'موسیقی آرشیو' }],
+    mainTargetLabel: 'برنامه اصلی · ۱۵ تا ۲۰ دقیقه',
   },
   {
     id: 'challenge', title: 'چالش و تعامل', startMinute: 1080, endMinute: 1260,
     description: 'چالش هفته، فال حافظ و کارت صدا',
     categories: ['challenge'], fallbackCategories: ['talk', 'morning', 'community'],
     showIds: ['show-listening-challenge'], spoken: false, preferUserTracks: false,
+    pattern: [{ kind: 'interlude', label: 'میان‌برنامه چالش، فال حافظ و کارت صدا (۱ تا ۳ دقیقه)' }, { kind: 'music', label: 'موسیقی آرشیو و اجرای کاربر' }, { kind: 'interlude', label: 'میان‌برنامه اعلام برنامه بعدی (۱ تا ۳ دقیقه)' }],
+    mainTargetLabel: 'میان‌برنامه · ۱ تا ۳ دقیقه',
   },
   {
     id: 'night', title: 'شب نوا', startMinute: 1260, endMinute: 1440,
-    description: 'قصه شب، خلاصه کتاب و دکلمه آرام',
+    description: 'قصه شب و خلاصه کتاب ۲۰ تا ۳۰ دقیقه‌ای، میان‌برنامه دکلمه و موسیقی آرام',
     categories: ['night', 'stories'], fallbackCategories: ['talk', 'morning'],
     showIds: ['show-night-story', 'show-book-summary', 'show-night'], spoken: true, preferUserTracks: false,
+    pattern: [{ kind: 'main', label: 'قصه شب یا خلاصه کتاب (۲۰ تا ۳۰ دقیقه)' }, { kind: 'interlude', label: 'میان‌برنامه دکلمه و شعر آرام (۱ تا ۳ دقیقه)' }, { kind: 'music', label: 'موسیقی آرام آرشیو' }],
+    mainTargetLabel: 'برنامه اصلی · ۲۰ تا ۳۰ دقیقه',
   },
   {
     id: 'dawn', title: 'بامداد نوا', startMinute: 0, endMinute: 360,
-    description: 'بهترین‌های روز و موسیقی بی‌کلام',
+    description: 'موسیقی آرام آرشیو و تکرار قصه شب',
     categories: ['night'], fallbackCategories: ['stories', 'morning', 'talk'],
     showIds: ['show-night'], spoken: false, preferUserTracks: false,
+    pattern: [{ kind: 'music', label: 'موسیقی آرام آرشیو' }, { kind: 'interlude', label: 'میان‌برنامه آرام (۱ تا ۳ دقیقه)' }, { kind: 'main', label: 'تکرار قصه شب یا خلاصه کتاب' }],
+    mainTargetLabel: 'موسیقی آرام و تکرار قصه',
   },
 ];
 
@@ -914,6 +978,8 @@ export interface RadioGridCellProgram {
   showIds: string[];
   spoken: boolean;
   preferUserTracks: boolean;
+  pattern: RadioGridSegment[];
+  mainTargetLabel: string;
 }
 
 /**
@@ -927,6 +993,7 @@ export function gridCellProgram(dayOfWeek: number, block: RadioGridBlock, now: D
     blockId: block.id, title: block.title, description: block.description,
     categories: [...block.categories], fallbackCategories: [...block.fallbackCategories],
     showIds: [...block.showIds], spoken: block.spoken, preferUserTracks: block.preferUserTracks,
+    pattern: block.pattern, mainTargetLabel: block.mainTargetLabel,
   };
   if (block.id === 'talk' && dayOfWeek === 1) {
     return { ...base, title: 'شاعر هفته', description: `معرفی ${poetOfWeek(now)}؛ زندگی، جهان شعری و آثارش`, showIds: ['show-poet-week', ...base.showIds] };
@@ -942,9 +1009,9 @@ export function gridCellProgram(dayOfWeek: number, block: RadioGridBlock, now: D
     const persianOrder = [6, 0, 1, 2, 3, 5]; // Thursday handled above
     const pos = persianOrder.indexOf(dayOfWeek);
     if (pos % 2 === 0) {
-      return { ...base, title: 'شب نوا — قصه شب', description: 'قصه کوتاه اصیل یا حکایت کلاسیک با ذکر منبع، و دکلمه آرام', showIds: ['show-night-story', 'show-night', 'show-book-summary'] };
+      return { ...base, title: 'شب نوا — قصه شب', description: 'قصه بلند اصیل یا حکایت کلاسیک با ذکر منبع (۲۰ تا ۳۰ دقیقه)، میان‌برنامه دکلمه و موسیقی آرام', showIds: ['show-night-story', 'show-night', 'show-book-summary'] };
     }
-    return { ...base, title: 'شب نوا — خلاصه کتاب', description: 'معرفی و خلاصه یک کتاب ماندگار، و دکلمه آرام', showIds: ['show-book-summary', 'show-night', 'show-night-story'] };
+    return { ...base, title: 'شب نوا — خلاصه کتاب', description: 'معرفی و خلاصه بلند یک کتاب ماندگار (۲۰ تا ۳۰ دقیقه)، میان‌برنامه دکلمه و موسیقی آرام', showIds: ['show-book-summary', 'show-night', 'show-night-story'] };
   }
   if (block.id === 'challenge' && dayOfWeek === 6) {
     return { ...base, title: 'چالش تازه هفته', description: 'چالش شنیداری تازه هفته، فال حافظ و کارت صدا' };
@@ -994,6 +1061,12 @@ export interface RadioGridCell {
   contentId: string | null;
   contentTitle: string | null;
   contentAudioUrl: string | null;
+  contentDurationSeconds: number;
+  /** Real class of the selected content (short episodes are interludes). */
+  contentClass: RadioDurationClass | null;
+  /** Hourly rhythm: main -> interlude -> music. */
+  pattern: RadioGridSegment[];
+  mainTargetLabel: string;
   fillSource: RadioGridFillSource;
   /** True when the cell has no matching fresh content and needs production. */
   lowContent: boolean;
@@ -1052,6 +1125,7 @@ export function buildWeeklyGrid(params: {
       let contentId: string | null = null;
       let contentTitle: string | null = null;
       let contentAudioUrl: string | null = null;
+      let contentDurationSeconds = 0;
       let fillSource: RadioGridFillSource = 'empty';
 
       const storedSlot = stored.find(
@@ -1061,13 +1135,14 @@ export function buildWeeklyGrid(params: {
       if (storedSlot) {
         const ep = episodeById.get(storedSlot.episodeId as string) as RadioEpisode;
         contentKind = 'episode'; contentId = ep.id; contentTitle = ep.title;
-        contentAudioUrl = ep.audioUrl; fillSource = 'stored';
+        contentAudioUrl = ep.audioUrl; contentDurationSeconds = ep.durationSeconds || 0; fillSource = 'stored';
       } else if (program.preferUserTracks && tracks.length > 0) {
         const picked = pickFresh(tracks, 'track');
         if (picked) {
           contentKind = 'track'; contentId = picked.item.id;
           contentTitle = `${picked.item.title} — ${picked.item.performerName}`;
           contentAudioUrl = picked.item.audioUrl;
+          contentDurationSeconds = picked.item.durationSeconds || 0;
           fillSource = picked.repeated ? 'repeated' : 'user';
         }
       }
@@ -1077,10 +1152,16 @@ export function buildWeeklyGrid(params: {
           (e) => program.categories.includes(e.categorySlug) && !byShow.includes(e)
         );
         const matching = [...byShow, ...byCategory];
-        const picked = pickFresh(matching, 'episode');
+        const wantMain = program.spoken && program.pattern[0]?.kind === 'main';
+        const mains = matching.filter((e) => classifyEpisodeDuration(e.durationSeconds || 0) === 'main');
+        // A main block gets a main-length episode even if it repeats,
+        // before falling back to a fresh short interlude.
+        const picked = wantMain && mains.length > 0
+          ? pickFresh(mains, 'episode')
+          : pickFresh(matching, 'episode');
         if (picked) {
           contentKind = 'episode'; contentId = picked.item.id; contentTitle = picked.item.title;
-          contentAudioUrl = picked.item.audioUrl;
+          contentAudioUrl = picked.item.audioUrl; contentDurationSeconds = picked.item.durationSeconds || 0;
           fillSource = picked.repeated ? 'repeated' : 'category';
         }
       }
@@ -1089,7 +1170,7 @@ export function buildWeeklyGrid(params: {
         const picked = pickFresh(fallbackPool, 'episode') || pickFresh(published, 'episode');
         if (picked) {
           contentKind = 'episode'; contentId = picked.item.id; contentTitle = picked.item.title;
-          contentAudioUrl = picked.item.audioUrl;
+          contentAudioUrl = picked.item.audioUrl; contentDurationSeconds = picked.item.durationSeconds || 0;
           fillSource = picked.repeated ? 'repeated' : 'fallback';
         } else if (tracks.length > 0) {
           const picked = pickFresh(tracks, 'track');
@@ -1097,6 +1178,7 @@ export function buildWeeklyGrid(params: {
             contentKind = 'track'; contentId = picked.item.id;
             contentTitle = `${picked.item.title} — ${picked.item.performerName}`;
             contentAudioUrl = picked.item.audioUrl;
+            contentDurationSeconds = picked.item.durationSeconds || 0;
             fillSource = picked.repeated ? 'repeated' : 'fallback';
           }
         }
@@ -1113,8 +1195,17 @@ export function buildWeeklyGrid(params: {
         startMinute: block.startMinute,
         endMinute: block.endMinute,
         spoken: program.spoken,
-        contentKind, contentId, contentTitle, contentAudioUrl, fillSource,
-        lowContent: fillSource === 'empty' || fillSource === 'fallback' || fillSource === 'repeated',
+        contentKind, contentId, contentTitle, contentAudioUrl, contentDurationSeconds,
+        contentClass: !contentKind ? null : contentKind === 'track' ? 'music' : classifyEpisodeDuration(contentDurationSeconds),
+        pattern: program.pattern,
+        mainTargetLabel: program.mainTargetLabel,
+        fillSource,
+        // Honest low-content: a spoken main block filled only by a short
+        // interlude still needs a 10–30 minute main programme produced.
+        lowContent:
+          fillSource === 'empty' || fillSource === 'fallback' || fillSource === 'repeated' ||
+          (program.spoken && program.pattern[0]?.kind === 'main' &&
+            contentKind === 'episode' && classifyEpisodeDuration(contentDurationSeconds) !== 'main'),
       });
     }
   }
@@ -1139,7 +1230,7 @@ export function buildWeeklyGrid(params: {
 
 // ---- Weekly spoken-content production plan (drafts only, admin approves) ----
 
-export type RadioGridDraftKind = 'night-story' | 'book-summary' | 'poet-week' | 'education';
+export type RadioGridDraftKind = 'night-story' | 'book-summary' | 'poet-week' | 'education' | 'interlude';
 
 export interface RadioGridDraftItem {
   key: string;
@@ -1185,7 +1276,20 @@ const EDUCATION_THEMES = [
 ];
 
 const LONGFORM = { targetMinutes: { min: 20, max: 30 }, targetChars: { min: 10600, max: 15900 }, scriptParts: 4 };
-const SHORTFORM = { targetMinutes: { min: 3, max: 5 }, targetChars: { min: 1600, max: 2600 }, scriptParts: 1 };
+/** Talk/poet/instruments main programmes: 15–20 min. */
+const TALK_MAIN = { targetMinutes: { min: 15, max: 20 }, targetChars: { min: 7950, max: 10600 }, scriptParts: 3 };
+/** Voice/rhythm education main programmes: 10–15 min with practical exercise. */
+const EDUCATION_MAIN = { targetMinutes: { min: 10, max: 15 }, targetChars: { min: 5300, max: 7950 }, scriptParts: 2 };
+/** Interludes between mains: 1–3 min. */
+const INTERLUDE = { targetMinutes: { min: 1, max: 3 }, targetChars: { min: 530, max: 1590 }, scriptParts: 1 };
+const INTERLUDE_THEMES = [
+  { showId: 'show-morning', title: 'میان‌برنامه: شعر روز', theme: 'شعر روز؛ معرفی کوتاه یک شاعر و فضای شعر او، بدون جعل بیت و بدون نقل بیت نامطمئن' },
+  { showId: 'show-listening-challenge', title: 'میان‌برنامه: فال حافظ', theme: 'دعوت به فال حافظ در سایت و ربات تلگرام؛ بدون ساختن غزل یا بیت جعلی' },
+  { showId: 'show-better-voice', title: 'میان‌برنامه: نکته صدا', theme: 'یک نکته کوتاه و ایمن صدا برای امروز، با یک تمرین یک دقیقه‌ای' },
+  { showId: 'show-listening-challenge', title: 'میان‌برنامه: معرفی چالش هفته', theme: 'معرفی چالش شنیداری هفته و دعوت به شرکت در سایت و تلگرام' },
+  { showId: 'show-morning', title: 'میان‌برنامه: کارت صدا', theme: 'معرفی کارت صدا و دعوت شنونده به ساخت کارت صدای خودش در سایت' },
+  { showId: 'show-night', title: 'میان‌برنامه: اعلام برنامه بعدی', theme: 'اعلام آرام برنامه بعدی رادیو نوا و دعوت به ماندن با رادیو' },
+];
 
 /**
  * Prompt for one part of a draft script. Long-form قصه شب / خلاصه کتاب are
@@ -1209,7 +1313,7 @@ export function buildDraftScriptPartPrompt(
   const continuity = previousTail
     ? `\n\nپایان بخش قبلی (برای پیوستگی، تکرارش نکن):\n«${previousTail.slice(-600)}»`
     : '';
-  return `${item.prompt}\n\nاین بخش ${partIndex + 1} از ${item.scriptParts} متن است و باید بین ${perPartMin} تا ${perPartMax} نویسه باشد؛ مجموع متن نهایی ${item.targetChars.min} تا ${item.targetChars.max} نویسه (۲۰ تا ۳۰ دقیقه گویندگی) است. ${where} فقط متن گویندگی همین بخش را برگردان، بدون عنوان و بدون توضیح اضافه.${continuity}`;
+  return `${item.prompt}\n\nاین بخش ${partIndex + 1} از ${item.scriptParts} متن است و باید بین ${perPartMin} تا ${perPartMax} نویسه باشد؛ مجموع متن نهایی ${item.targetChars.min} تا ${item.targetChars.max} نویسه (${item.targetMinutes.min} تا ${item.targetMinutes.max} دقیقه گویندگی) است. ${where} فقط متن گویندگی همین بخش را برگردان، بدون عنوان و بدون توضیح اضافه.${continuity}`;
 }
 
 /**
@@ -1251,8 +1355,8 @@ export function buildNextWeekDraftPlan(now: Date = new Date()): { weekKey: strin
     key: `${weekKey}:poet-week:0`, kind: 'poet-week', showId: 'show-poet-week',
     title: `شاعر هفته — ${poet}`,
     topic: `[${weekKey}] معرفی ${poet}؛ زندگی، جهان شعری و آثارش`,
-    prompt: `تو مجری «شاعر هفته» رادیو نوا هستی. یک متن گویندگی فارسی آماده اجرا بنویس (حدود ۴ دقیقه) درباره ${poet}: زندگی، جهان شعری، جایگاه در ادبیات فارسی و معرفی آثارش. اطلاعات باید درست و مشهور باشد؛ اگر از نکته‌ای مطمئن نیستی آن را نیاور. هیچ بیتی جعل نکن و شعر تازه‌ای به نام او نساز؛ اگر بیت می‌آوری فقط بیت بسیار مشهور با انتساب درست باشد و اگر مطمئن نیستی اصلاً بیت نیاور. فقط متن گویندگی را برگردان.`,
-    ...SHORTFORM,
+    prompt: `تو مجری «شاعر هفته» رادیو نوا هستی. یک متن گویندگی فارسی بلند و آماده اجرا بنویس (۱۵ تا ۲۰ دقیقه) درباره ${poet}: زندگی، جهان شعری، جایگاه در ادبیات فارسی و معرفی آثارش. اطلاعات باید درست و مشهور باشد؛ اگر از نکته‌ای مطمئن نیستی آن را نیاور. هیچ بیتی جعل نکن و شعر تازه‌ای به نام او نساز؛ اگر بیت می‌آوری فقط بیت بسیار مشهور با انتساب درست باشد و اگر مطمئن نیستی اصلاً بیت نیاور. فقط متن گویندگی را برگردان.`,
+    ...TALK_MAIN,
   });
   for (let i = 0; i < 2; i += 1) {
     const theme = rotate(EDUCATION_THEMES, wk + i);
@@ -1260,8 +1364,18 @@ export function buildNextWeekDraftPlan(now: Date = new Date()): { weekKey: strin
       key: `${weekKey}:education:${i}`, kind: 'education', showId: 'show-better-voice',
       title: `آموزش نوا — قسمت ${i + 1} هفته آینده`,
       topic: `[${weekKey}] ${theme}`,
-      prompt: `تو مربی صدای «آموزش نوا» هستی. یک متن گویندگی فارسی کاربردی و آماده اجرا بنویس (حدود ۳ دقیقه) با موضوع: ${theme}. تمرین باید ایمن و گام‌به‌گام باشد و هشدار بده اگر درد یا گرفتگی صدا هست تمرین متوقف شود. ادعای پزشکی قطعی نکن. فقط متن گویندگی را برگردان.`,
-      ...SHORTFORM,
+      prompt: `تو مربی صدای «آموزش نوا» هستی. یک متن گویندگی فارسی کاربردی و بلند بنویس (۱۰ تا ۱۵ دقیقه) با موضوع: ${theme}. بخش پایانی حتماً تمرین عملی گام‌به‌گام با زمان‌بندی و تکرار همراه شنونده باشد. تمرین باید ایمن باشد و هشدار بده اگر درد یا گرفتگی صدا هست تمرین متوقف شود. ادعای پزشکی قطعی نکن. فقط متن گویندگی را برگردان.`,
+      ...EDUCATION_MAIN,
+    });
+  }
+  for (let i = 0; i < 2; i += 1) {
+    const theme = rotate(INTERLUDE_THEMES, wk + i);
+    items.push({
+      key: `${weekKey}:interlude:${i}`, kind: 'interlude', showId: theme.showId,
+      title: `${theme.title} — هفته آینده`,
+      topic: `[${weekKey}] ${theme.theme}`,
+      prompt: `تو گوینده میان‌برنامه رادیو نوا هستی. یک متن گویندگی فارسی کوتاه و گرم بنویس (۱ تا ۳ دقیقه، بین برنامه‌های اصلی پخش می‌شود) با موضوع: ${theme.theme}. کوتاه، روشن و دعوت‌کننده باشد؛ نقل‌قول یا بیت جعلی نیاور. فقط متن گویندگی را برگردان.`,
+      ...INTERLUDE,
     });
   }
   return { weekKey, poet, items };

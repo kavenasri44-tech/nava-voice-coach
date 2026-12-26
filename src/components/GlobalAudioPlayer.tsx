@@ -187,6 +187,7 @@ export default function GlobalAudioPlayer({
     const nowEpisode =
       overview?.nowPlaying?.episode?.title || overview?.grid?.current?.contentTitle || '';
     const nextTitle = overview?.grid?.next?.title || overview?.nextUp?.slot?.gridTitle || '';
+    const nowClassLabel = overview?.grid?.current?.mainTargetLabel || '';
     const startRadio = () => {
       if (queue.length > 0) {
         playTrack(queue[0], queue);
@@ -213,7 +214,7 @@ export default function GlobalAudioPlayer({
           <button type="button" onClick={onOpenRadio} className="min-w-0 flex-1 text-right cursor-pointer">
             <span className="flex items-center gap-2 text-xs font-bold text-[#F5F5F2]">
               <span className="nava-live-dot w-2 h-2 rounded-full bg-[#F5B544] shrink-0" aria-hidden="true" />
-              <span className="truncate">الان در حال پخش: {nowTitle}{nowEpisode ? ` · ${nowEpisode}` : ''}</span>
+              <span className="truncate">الان در حال پخش: {nowTitle}{nowClassLabel ? ` (${nowClassLabel})` : ''}{nowEpisode ? ` · ${nowEpisode}` : ''}</span>
             </span>
             {nextTitle && (
               <span className="block truncate text-[11px] text-[#B9B9C0] mt-0.5">برنامه بعدی: {nextTitle}</span>
