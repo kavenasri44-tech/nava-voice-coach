@@ -1079,7 +1079,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                 </button>
               </div>
               <p className="text-[11px] text-[#B9B9C0] leading-5">
-                پیش‌نویس‌های قصه شب، خلاصه کتاب، شاعر هفته و آموزش با سناریو در صف بازبینی خط تولید ثبت می‌شوند و بدون تأیید شما منتشر نمی‌شوند.
+                ساختار ریتم رادیو: برنامه اصلی ۱۰ تا ۳۰ دقیقه (قصه شب و خلاصه کتاب ۲۰ تا ۳۰، گفتگو و شاعر هفته ۱۵ تا ۲۰، آموزش صدا ۱۰ تا ۱۵ با تمرین عملی)، میان‌برنامه ۱ تا ۳ دقیقه و موسیقی آرشیو بین برنامه‌ها. پیش‌نویس‌های هفته بعد (قصه، کتاب، شاعر، آموزش و میان‌برنامه) با سناریو در صف بازبینی ثبت می‌شوند و بدون تأیید شما منتشر نمی‌شوند. قسمت‌های کوتاه موجود میان‌برنامه‌اند و خانه‌ای که فقط میان‌برنامه دارد «کم‌محتوا» علامت می‌خورد تا برنامه اصلی‌اش تولید شود.
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {data.grid.cells.filter((c) => c.lowContent).slice(0, 14).map((cell) => (
@@ -1092,7 +1092,8 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                     </p>
                     <p className="text-[11px] text-[#B9B9C0]">
                       {formatScheduleTime(cell.startMinute)} تا {formatScheduleTime(cell.endMinute % 1440)}
-                      {cell.contentTitle ? ` · ${cell.contentTitle}` : ' · بدون قسمت'}
+                      {cell.mainTargetLabel ? ` · ${cell.mainTargetLabel}` : ''}
+                      {cell.contentTitle ? ` · ${cell.contentClass === 'main' ? 'برنامه اصلی' : cell.contentClass === 'music' ? 'موسیقی' : 'میان‌برنامه'}: ${cell.contentTitle}` : ' · بدون قسمت'}
                     </p>
                   </div>
                 ))}

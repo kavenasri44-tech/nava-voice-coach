@@ -1,11 +1,12 @@
 import type { PlayableTrack } from '../context/AudioPlayerContext';
-import type { Radio2OverviewResponse } from '../../shared/radio2';
+import { classifyEpisodeDuration, RADIO_DURATION_CLASS_LABELS, type Radio2OverviewResponse, type RadioDurationClass } from '../../shared/radio2';
 import type { RadioBroadcastTrack } from '../types';
 
 /**
- * Continuous 24/7 radio queue: published episodes interleaved with archive
- * tracks, starting from the episode currently on air. Same construction the
- * radio page uses, so home and the fixed player play the real radio.
+ * Continuous 24/7 radio queue with Kave's rhythm:
+ * main programme (10–30 min) -> interlude (1–3 min) -> archival music ->
+ * next main. Existing short episodes are the interludes. Starts from the
+ * episode currently on air, then follows the pattern from its class.
  */
 export function buildRadioQueue(
   overview: Radio2OverviewResponse | null,
@@ -15,31 +16,54 @@ export function buildRadioQueue(
   const nowId = overview?.nowPlaying?.episode?.id;
   const startIdx = Math.max(0, playableEpisodes.findIndex((e) => e.id === nowId));
   const rotated = [...playableEpisodes.slice(startIdx), ...playableEpisodes.slice(0, startIdx)];
-  const episodeTracks: PlayableTrack[] = rotated.map((e) => ({
-    id: `radio2_${e.id}`,
-    title: e.title,
-    artist: e.showTitle || e.hostName,
-    audioUrl: e.audioUrl as string,
-    categoryLabel: e.categoryLabel,
-    durationHint: e.durationSeconds,
-    source: 'radio',
-  }));
-  const archive: PlayableTrack[] = archiveTracks
-    .filter((t) => Boolean(t.audioUrl))
-    .map((t) => ({
+
+  const pools: Record<RadioDurationClass, PlayableTrack[]> = { main: [], interlude: [], music: [] };
+  for (const e of rotated) {
+    const cls = classifyEpisodeDuration(e.durationSeconds || 0);
+    pools[cls].push({
+      id: `radio2_${e.id}`,
+      title: e.title,
+      artist: e.showTitle || e.hostName,
+      audioUrl: e.audioUrl as string,
+      categoryLabel: `${RADIO_DURATION_CLASS_LABELS[cls]} · ${e.categoryLabel}`,
+      durationHint: e.durationSeconds,
+      source: 'radio',
+    });
+  }
+  for (const t of archiveTracks.filter((t) => Boolean(t.audioUrl))) {
+    pools.music.push({
       id: `archive_${t.id}`,
       title: t.title,
       artist: t.performerName,
       audioUrl: t.audioUrl,
-      categoryLabel: t.farsiCategory,
+      categoryLabel: `${RADIO_DURATION_CLASS_LABELS.music} · ${t.farsiCategory}`,
       durationHint: t.durationSeconds,
       source: 'radio',
-    }));
+    });
+  }
+
+  const nowEpisode = rotated[0];
+  const startClass: RadioDurationClass = nowEpisode
+    ? classifyEpisodeDuration(nowEpisode.durationSeconds || 0)
+    : 'main';
+  const pattern: RadioDurationClass[] = ['main', 'interlude', 'music'];
+  const startAt = pattern.indexOf(startClass);
+  const order = [...pattern.slice(startAt), ...pattern.slice(0, startAt)];
+
   const queue: PlayableTrack[] = [];
-  const maxLen = Math.max(episodeTracks.length, archive.length);
-  for (let i = 0; i < maxLen; i += 1) {
-    if (episodeTracks[i]) queue.push(episodeTracks[i]);
-    if (archive[i]) queue.push(archive[i]);
+  const total = pools.main.length + pools.interlude.length + pools.music.length;
+  let guard = 0;
+  while (queue.length < total && guard < total * 3 + 3) {
+    guard += 1;
+    let progressed = false;
+    for (const cls of order) {
+      const next = pools[cls].shift();
+      if (next) {
+        queue.push(next);
+        progressed = true;
+      }
+    }
+    if (!progressed) break;
   }
   return queue;
 }

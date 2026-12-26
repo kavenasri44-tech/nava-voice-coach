@@ -140,6 +140,7 @@ import {
   canAiOverwriteScript,
   resolveJobScriptUpdate,
   buildDraftScriptPartPrompt,
+  RADIO_SHOW_DURATION_TARGETS,
   buildNextWeekDraftPlan,
   buildWeeklyGrid,
   buildSrtSubtitlesFromScript,
@@ -7133,9 +7134,9 @@ ${sectionList.join("\n")}
 برنامه: ${String(show?.title || "")} | موضوع: ${String(job.topic || job.title)}`;
         } else if (role === "scriptwriter") {
           const dual = Number(job.presenter_dual_host || 0) === 1;
-          const longFormShow = ["show-night-story", "show-book-summary"].includes(String(job.show_id));
+          const durationTarget = RADIO_SHOW_DURATION_TARGETS[String(job.show_id)];
           prompt = `تو نویسنده حرفه‌ای رادیو نوا (AI Scriptwriter) هستی. یک متن رادیویی روان، طبیعی و شنیدنی فارسی بنویس شامل: شروع جذاب، معرفی موضوع، بدنه اصلی، روایت/مثال، پرسش از مخاطب، جمع‌بندی و دعوت به تعامل با سایت نوا (studionava.ir).
-${longFormShow ? "این برنامه «قصه شب/خلاصه کتاب» است و استاندارد آن ۲۰ تا ۳۰ دقیقه گویندگی است: متن نهایی باید ۱۰۶۰۰ تا ۱۵۹۰۰ نویسه باشد، با صحنه و روایت عمیق؛ خلاصه کتاب فقط معرفی و خلاصه با زبان خودت است، بدون نقل متن کتاب، بدون نقل‌قول جعلی و بدون لو دادن پایان؛ قصه اصیل یا حکایت کلاسیک با ذکر منبع." : ""}
+${durationTarget ? `استاندارد مدت این برنامه: ${durationTarget.label} (حدود ${durationTarget.minMinutes * 530} تا ${durationTarget.maxMinutes * 530} نویسه). برنامه‌های اصلی رادیو ۱۰ تا ۳۰ دقیقه و میان‌برنامه‌ها ۱ تا ۳ دقیقه‌اند و بین آن‌ها موسیقی آرشیو پخش می‌شود. خلاصه کتاب فقط معرفی و خلاصه با زبان خودت است، بدون نقل متن کتاب، بدون نقل‌قول جعلی و بدون لو دادن پایان؛ قصه اصیل یا حکایت کلاسیک با ذکر منبع؛ آموزش صدا حتماً تمرین عملی گام‌به‌گام داشته باشد.` : ""}
 ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه‌های متفاوت و دوستانه باشد." : `لحن مجری: ${String(show?.host_persona || "صمیمی و دقیق")}`}
 فقط متن آماده اجرا را بنویس (بدون JSON).
 برنامه: ${String(show?.title || "")}

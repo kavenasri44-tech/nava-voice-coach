@@ -396,7 +396,7 @@ export default function RedesignedHome({
                       )}
                     </span>
                     <span className="block truncate text-[11px] text-[#B9B9C0] mt-0.5">
-                      {cell.contentTitle || cell.description}
+                      {cell.mainTargetLabel ? `${cell.mainTargetLabel} · ` : ''}{cell.contentTitle || cell.description}
                     </span>
                   </span>
                   <Play className="w-4 h-4 text-[#F5B544] shrink-0" />
