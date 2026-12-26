@@ -21,6 +21,7 @@ import {
   normalizeRssAudioMime,
 } from "./shared/podcastRss.ts";
 import { buildRobotsTxt, buildSitemapXml, injectEpisodeSeo, injectRouteSeo, runLiveSeoAudit, seoRouteFor } from "./shared/seo.ts";
+import { isPublicCacheable, publicCacheControl } from "./shared/perfCache.ts";
 import {
   accessLevelForCalendarChannel,
   agentForCalendarChannel,
@@ -303,7 +304,33 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+// Bump when the DDL below changes so existing databases re-run setup once.
+const RADIO_SCHEMA_VERSION = "2026-12-26-telegram-bot-phase1";
+let radioSchemaReady: Promise<void> | null = null;
+
 async function ensureRadioSchema(db: D1Database) {
+  // Memoized per isolate: schema setup is ~60 sequential D1 statements and
+  // must not run on every request (it made public endpoints take ~10s).
+  if (!radioSchemaReady) {
+    radioSchemaReady = (async () => {
+      try {
+        const marker = await db
+          .prepare(`SELECT value FROM admin_settings WHERE key = 'radio_schema_version'`)
+          .first<{ value: string }>();
+        if (marker?.value === RADIO_SCHEMA_VERSION) return;
+      } catch {
+        // admin_settings does not exist yet on a fresh database.
+      }
+      await runRadioSchemaSetup(db);
+    })().catch((err) => {
+      radioSchemaReady = null;
+      throw err;
+    });
+  }
+  return radioSchemaReady;
+}
+
+async function runRadioSchemaSetup(db: D1Database) {
   await db
     .prepare(
       `CREATE TABLE IF NOT EXISTS radio_tracks (
@@ -824,6 +851,8 @@ async function ensureRadioSchema(db: D1Database) {
     `CREATE INDEX IF NOT EXISTS idx_content_jobs_stage ON content_jobs (stage, updated_at)`,
     `CREATE INDEX IF NOT EXISTS idx_content_sources_job ON content_sources (job_id)`,
     `CREATE INDEX IF NOT EXISTS idx_youtube_pub_status ON youtube_publications (status, updated_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_radio_tracks_status_created ON radio_tracks (status, created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_radio_episodes_status_published ON radio_episodes (status, published_at DESC)`,
   ];
   for (const sql of indexes) {
     await db.prepare(sql).run().catch(() => {});
@@ -1053,6 +1082,14 @@ async function ensureRadioSchema(db: D1Database) {
       updated_at TEXT NOT NULL
     )`
   ).run();
+
+  await db
+    .prepare(
+      `INSERT INTO admin_settings (key, value, updated_at) VALUES ('radio_schema_version', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    )
+    .bind(RADIO_SCHEMA_VERSION, new Date().toISOString())
+    .run();
 }
 
 async function readWorkerUserStreak(db: D1Database | undefined, userId: string): Promise<UserStreakState> {
@@ -2251,7 +2288,31 @@ async function telegramBotStatus(env: Env): Promise<Record<string, unknown>> {
 
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx?: { waitUntil: (promise: Promise<unknown>) => void }
+  ): Promise<Response> {
+    const url = new URL(request.url);
+    if (isPublicCacheable(request.method, url.pathname)) {
+      const cache = (globalThis as any).caches?.default as Cache | undefined;
+      if (cache) {
+        const hit = await cache.match(request).catch(() => undefined);
+        if (hit) return hit;
+        const response = await this.handleFetch(request, env);
+        if (response.ok) {
+          const toStore = response.clone();
+          const put = cache.put(request, toStore).catch(() => {});
+          if (ctx?.waitUntil) ctx.waitUntil(put);
+          else await put;
+        }
+        return response;
+      }
+    }
+    return this.handleFetch(request, env);
+  },
+
+  async handleFetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/telegram/webhook" && request.method === "POST") {
@@ -2568,22 +2629,24 @@ export default {
         }
 
         await ensureRadioSchema(env.RADIO_DB);
-        const { results = [] } = await env.RADIO_DB.prepare(
-          `SELECT id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback, duration_seconds, likes, status, created_at
-           FROM radio_tracks
-           WHERE status = 'approved'
-           ORDER BY created_at DESC
-           LIMIT 30`
-        ).all<D1RadioTrackRow>();
-
-        const epRes = await env.RADIO_DB.prepare(
-          `SELECT id, title, summary, description, host_name, category_label,
-                  duration_seconds, mime_type, byte_size, published_at
-           FROM radio_episodes
-           WHERE status = 'published' AND storage_type != 'none' AND byte_size > 0
-           ORDER BY published_at DESC
-           LIMIT 50`
-        ).all<Record<string, unknown>>();
+        const [trackRes, epRes] = await Promise.all([
+          env.RADIO_DB.prepare(
+            `SELECT id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback, duration_seconds, likes, status, created_at
+             FROM radio_tracks
+             WHERE status = 'approved'
+             ORDER BY created_at DESC
+             LIMIT 30`
+          ).all<D1RadioTrackRow>(),
+          env.RADIO_DB.prepare(
+            `SELECT id, title, summary, description, host_name, category_label,
+                    duration_seconds, mime_type, byte_size, published_at
+             FROM radio_episodes
+             WHERE status = 'published' AND storage_type != 'none' AND byte_size > 0
+             ORDER BY published_at DESC
+             LIMIT 50`
+          ).all<Record<string, unknown>>(),
+        ]);
+        const results = trackRes.results || [];
         const episodeRows = epRes.results || [];
 
         return Response.json({
@@ -2614,7 +2677,7 @@ export default {
             byteSize: Number(row.byte_size || 0),
             publishedAt: String(row.published_at || ""),
           })),
-        });
+        }, { headers: { "Cache-Control": publicCacheControl("/api/radio/tracks")! } });
       } catch (err) {
         console.error("Radio tracks query failed:", err);
         return Response.json({ error: "خطا در دریافت فهرست پخش رادیو نوا." }, { status: 500 });
@@ -2772,23 +2835,25 @@ export default {
         let episodeRows: Array<Record<string, unknown>> = [];
         if (env.RADIO_DB) {
           await ensureRadioSchema(env.RADIO_DB);
-          const { results = [] } = await env.RADIO_DB.prepare(
-            `SELECT id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback,
-                    duration_seconds, mime_type, byte_size, created_at
-             FROM radio_tracks
-             WHERE status = 'approved'
-             ORDER BY created_at DESC
-             LIMIT 50`
-          ).all<D1RadioTrackRow>();
-          rows = results;
-          const epRes = await env.RADIO_DB.prepare(
-            `SELECT id, title, summary, description, host_name, category_label,
-                    duration_seconds, mime_type, byte_size, published_at
-             FROM radio_episodes
-             WHERE status = 'published' AND storage_type != 'none' AND byte_size > 0
-             ORDER BY published_at DESC
-             LIMIT 50`
-          ).all<Record<string, unknown>>();
+          const [trackRes, epRes] = await Promise.all([
+            env.RADIO_DB.prepare(
+              `SELECT id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback,
+                      duration_seconds, mime_type, byte_size, created_at
+               FROM radio_tracks
+               WHERE status = 'approved'
+               ORDER BY created_at DESC
+               LIMIT 50`
+            ).all<D1RadioTrackRow>(),
+            env.RADIO_DB.prepare(
+              `SELECT id, title, summary, description, host_name, category_label,
+                      duration_seconds, mime_type, byte_size, published_at
+               FROM radio_episodes
+               WHERE status = 'published' AND storage_type != 'none' AND byte_size > 0
+               ORDER BY published_at DESC
+               LIMIT 50`
+            ).all<Record<string, unknown>>(),
+          ]);
+          rows = trackRes.results || [];
           episodeRows = epRes.results || [];
         }
 
@@ -2825,7 +2890,7 @@ export default {
         return new Response(xml, {
           headers: {
             "Content-Type": "application/rss+xml; charset=utf-8",
-            "Cache-Control": "public, max-age=300",
+            "Cache-Control": publicCacheControl("/api/radio/rss.xml")!,
           },
         });
       } catch (err) {
@@ -2869,7 +2934,7 @@ export default {
         return new Response(xml, {
           headers: {
             "Content-Type": "application/xml; charset=utf-8",
-            "Cache-Control": "public, max-age=300",
+            "Cache-Control": publicCacheControl("/sitemap.xml")!,
           },
         });
       } catch (err) {

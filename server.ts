@@ -29,6 +29,7 @@ import {
   normalizeRssAudioMime,
 } from './shared/podcastRss.ts';
 import { buildRobotsTxt, buildSitemapXml, injectEpisodeSeo, injectRouteSeo, runLiveSeoAudit, seoRouteFor } from './shared/seo.ts';
+import { publicCacheControl } from './shared/perfCache.ts';
 import {
   accessLevelForCalendarChannel,
   agentForCalendarChannel,
@@ -1671,6 +1672,7 @@ async function startServer() {
   app.get('/api/radio/tracks', async (_req, res) => {
     try {
       const tracks = await readLocalTracks();
+      res.setHeader('Cache-Control', publicCacheControl('/api/radio/tracks')!);
       res.json({
         configured: true,
         tracks: tracks
@@ -1828,8 +1830,7 @@ async function startServer() {
       const host = req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`;
       const rawProto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
       const origin = `${rawProto}://${host}`;
-      const radio2Store = await readRadio2Store();
-      const episodes = radio2Store.episodes
+      const episodes = radio2.episodes
         .filter((e) => e.status === 'published' && e.audioUrl && (e.byteSize || 0) > 0)
         .slice()
         .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
@@ -1853,7 +1854,7 @@ async function startServer() {
       });
 
       res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
-      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Cache-Control', publicCacheControl('/api/radio/rss.xml')!);
       res.send(xml);
     } catch (err) {
       console.error('Failed to build podcast RSS feed:', err);
@@ -1883,7 +1884,7 @@ async function startServer() {
       const rawProto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
       const origin = `${rawProto}://${host}`;
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Cache-Control', publicCacheControl('/sitemap.xml')!);
       const episodes = radio2.episodes
         .filter((e) => e.status === 'published')
         .slice()
