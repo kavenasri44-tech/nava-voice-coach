@@ -114,6 +114,19 @@ import {
   topicForDateKey,
 } from "./shared/telegramDaily.ts";
 import {
+  BOT_COMMANDS,
+  BOT_TOPICS,
+  BotTopicId,
+  channelPostButtons,
+  ChatRateLimiter,
+  dailyTopicMessage,
+  handleTelegramUpdate,
+  InlineKeyboard,
+  SubscriberRecord,
+  topicBroadcastKey,
+} from "./shared/telegramBot.ts";
+import { HAFEZ_FALS } from "./src/data/hafezData.ts";
+import {
   buildContinuousRadioSchedule,
   buildSrtSubtitlesFromScript,
   buildYouTubeMetadataPackage,
@@ -716,6 +729,19 @@ async function ensureRadioSchema(db: D1Database) {
         published_episode_id TEXT,
         ai_disclosure_required INTEGER NOT NULL DEFAULT 1,
         last_error TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS telegram_subscribers (
+        chat_id TEXT PRIMARY KEY,
+        topics_json TEXT NOT NULL DEFAULT '[]',
+        referrer_id TEXT,
+        active INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )`
@@ -1432,7 +1458,7 @@ async function runDailyTelegramPost(
     const tgRes = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text }),
+      body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text, reply_markup: { inline_keyboard: channelPostButtons(topic.path) } }),
       signal: AbortSignal.timeout(10000),
     });
     const tgResult = await readTelegramResult(tgRes, env.TELEGRAM_BOT_TOKEN);
@@ -2011,9 +2037,236 @@ async function runTaskCalendarRunner(env: Env, source: string): Promise<RunnerRu
   return summary;
 }
 
+// ---------------------------------------------------------------------------
+// Telegram audience bot (phase 1): webhook, subscribers, topic broadcasts.
+// The bot token lives only in the TELEGRAM_BOT_TOKEN secret; the webhook
+// secret is derived from MUSE_AGENT_TOKEN so no extra secret is needed.
+// ---------------------------------------------------------------------------
+
+const botRateLimiter = new ChatRateLimiter(20, 60_000);
+
+async function telegramWebhookSecret(env: Env): Promise<string> {
+  const seed = (env.MUSE_AGENT_TOKEN || env.TELEGRAM_BOT_TOKEN || "nava").trim();
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`nava-telegram-webhook:${seed}`));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48);
+}
+
+async function telegramApi(env: Env, method: string, body: Record<string, unknown>): Promise<{ ok: boolean; result?: any; description?: string }> {
+  if (!env.TELEGRAM_BOT_TOKEN) return { ok: false, description: "no token" };
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    });
+    const data = (await res.json().catch(() => ({}))) as any;
+    return { ok: Boolean(data.ok), result: data.result, description: data.description };
+  } catch {
+    return { ok: false, description: "network error" };
+  }
+}
+
+async function botSendMessage(env: Env, chatId: string, text: string, keyboard?: InlineKeyboard): Promise<boolean> {
+  const r = await telegramApi(env, "sendMessage", {
+    chat_id: chatId,
+    text: text.slice(0, 4000),
+    ...(keyboard ? { reply_markup: { inline_keyboard: keyboard } } : {}),
+  });
+  return r.ok;
+}
+
+async function getBotSubscriber(env: Env, chatId: string): Promise<SubscriberRecord | null> {
+  if (!env.RADIO_DB) return null;
+  await ensureRadioSchema(env.RADIO_DB);
+  const row = await env.RADIO_DB.prepare(`SELECT * FROM telegram_subscribers WHERE chat_id = ?`)
+    .bind(chatId)
+    .first<Record<string, unknown>>();
+  if (!row) return null;
+  let topics: BotTopicId[] = [];
+  try { topics = JSON.parse(String(row.topics_json || "[]")); } catch { topics = []; }
+  return { chatId, topics, referrerId: row.referrer_id ? String(row.referrer_id) : null, active: Number(row.active) === 1 };
+}
+
+async function upsertBotSubscriber(env: Env, rec: SubscriberRecord): Promise<void> {
+  if (!env.RADIO_DB) return;
+  await ensureRadioSchema(env.RADIO_DB);
+  const now = new Date().toISOString();
+  await env.RADIO_DB.prepare(
+    `INSERT INTO telegram_subscribers (chat_id, topics_json, referrer_id, active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(chat_id) DO UPDATE SET topics_json = excluded.topics_json,
+       referrer_id = COALESCE(telegram_subscribers.referrer_id, excluded.referrer_id),
+       active = excluded.active, updated_at = excluded.updated_at`
+  ).bind(rec.chatId, JSON.stringify(rec.topics), rec.referrerId, rec.active ? 1 : 0, now, now).run();
+}
+
+/** Idempotent webhook + command registration; called from the hourly cron. */
+async function ensureTelegramWebhook(env: Env): Promise<{ ok: boolean; detail: string }> {
+  if (!env.TELEGRAM_BOT_TOKEN) return { ok: false, detail: "TELEGRAM_BOT_TOKEN ثبت نشده است." };
+  const secret = await telegramWebhookSecret(env);
+  const hook = await telegramApi(env, "setWebhook", {
+    url: "https://studionava.ir/api/telegram/webhook",
+    secret_token: secret,
+    allowed_updates: ["message", "callback_query"],
+    drop_pending_updates: false,
+  });
+  if (!hook.ok) return { ok: false, detail: `ثبت وب‌هوک ناموفق: ${hook.description || "خطای نامشخص"}` };
+  await telegramApi(env, "setMyCommands", { commands: BOT_COMMANDS });
+  if (env.RADIO_DB) {
+    await ensureRadioSchema(env.RADIO_DB);
+    await env.RADIO_DB.prepare(`INSERT OR REPLACE INTO admin_settings (key, value, updated_at) VALUES ('telegram_webhook', ?, ?)`)
+      .bind(JSON.stringify({ registeredAt: new Date().toISOString(), url: "https://studionava.ir/api/telegram/webhook" }), new Date().toISOString())
+      .run().catch(() => undefined);
+  }
+  return { ok: true, detail: "وب‌هوک و دستورهای ربات ثبت شدند." };
+}
+
+async function analyzeVoiceForBot(env: Env, base64: string, mimeType: string, durationSeconds: number): Promise<string | null> {
+  if (!env.GEMINI_API_KEY) return null;
+  const result = await callGeminiRest(env.GEMINI_API_KEY, {
+    contents: [{
+      role: "user",
+      parts: [
+        { inlineData: { mimeType: mimeType || "audio/ogg", data: base64 } },
+        { text: `به این پیام صوتی ${durationSeconds} ثانیه‌ای گوش بده. اگر صدای انسان و گفتار/آواز واضح شنیدی، به فارسی و در حداکثر ۶ خط بگو: سن تقریبی صدا (بازه)، رنگ و شخصیت صدا (مثلاً گرم، روشن، مخملی)، یک نکته قوت و یک تمرین کوتاه. صادق باش و حدس را «تقریبی» بنام. اگر صدای واضحی نیست، دقیقاً بنویس: NO_CLEAR_VOICE` },
+      ],
+    }],
+    generationConfig: { temperature: 0.6, maxOutputTokens: 500 },
+  }, 30000);
+  if (!result.ok) return null;
+  const text = result.text.trim();
+  if (!text || text.includes("NO_CLEAR_VOICE")) return null;
+  return text.slice(0, 1500);
+}
+
+function botDeps(env: Env) {
+  return {
+    sendMessage: (chatId: string, text: string, keyboard?: InlineKeyboard) => botSendMessage(env, chatId, text, keyboard),
+    answerCallback: async (id: string) => { await telegramApi(env, "answerCallbackQuery", { callback_query_id: id }); },
+    getSubscriber: (chatId: string) => getBotSubscriber(env, chatId),
+    upsertSubscriber: (rec: SubscriberRecord) => upsertBotSubscriber(env, rec),
+    downloadVoice: async (fileId: string) => {
+      const info = await telegramApi(env, "getFile", { file_id: fileId });
+      const path = info.result?.file_path;
+      if (!info.ok || !path || !env.TELEGRAM_BOT_TOKEN) return null;
+      const res = await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${path}`, { signal: AbortSignal.timeout(20000) });
+      if (!res.ok) return null;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (bytes.length > 5 * 1024 * 1024) return null;
+      return { base64: uint8ArrayToBase64(bytes), mimeType: path.endsWith(".mp3") ? "audio/mpeg" : "audio/ogg" };
+    },
+    analyzeVoice: (base64: string, mimeType: string, duration: number) => analyzeVoiceForBot(env, base64, mimeType, duration),
+    fals: HAFEZ_FALS,
+  };
+}
+
+/** Daily topic broadcasts (practice/poem/challenge) with per-day dedupe. */
+async function runTopicBroadcasts(env: Env): Promise<{ sent: number; detail: string }> {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.RADIO_DB) return { sent: 0, detail: "ربات یا پایگاه‌داده متصل نیست." };
+  await ensureRadioSchema(env.RADIO_DB);
+  const dateKey = tehranDateKey();
+  const isSaturday = new Date(`${dateKey}T12:00:00Z`).getUTCDay() === 6;
+  let sent = 0;
+  for (const topic of BOT_TOPICS) {
+    if (topic.id === "episode") continue; // sent on publish, not daily
+    if (topic.id === "challenge" && !isSaturday) continue;
+    const claimKey = topicBroadcastKey(topic.id, dateKey);
+    const inserted = await env.RADIO_DB.prepare(`INSERT OR IGNORE INTO admin_settings (key, value, updated_at) VALUES (?, ?, ?)`)
+      .bind(claimKey, JSON.stringify({ status: "pending", dateKey }), new Date().toISOString()).run();
+    if (!inserted.meta?.changes) continue; // already sent today
+    const poem = HAFEZ_FALS[Math.abs(Math.floor(new Date(`${dateKey}T12:00:00Z`).getTime() / 86400000)) % HAFEZ_FALS.length];
+    const text = dailyTopicMessage(topic.id, dateKey, poem ? `${poem.verses.split("\n").slice(0, 2).join("\n")}\n— حافظ، ${poem.ghazalNumber}` : undefined);
+    if (!text) continue;
+    const { results = [] } = await env.RADIO_DB.prepare(
+      `SELECT chat_id FROM telegram_subscribers WHERE active = 1 AND topics_json LIKE ? LIMIT 500`
+    ).bind(`%"${topic.id}"%`).all<{ chat_id: string }>();
+    let topicSent = 0;
+    for (const row of results) {
+      if (await botSendMessage(env, String(row.chat_id), text)) topicSent += 1;
+    }
+    sent += topicSent;
+    await env.RADIO_DB.prepare(`UPDATE admin_settings SET value = ?, updated_at = ? WHERE key = ?`)
+      .bind(JSON.stringify({ status: "sent", dateKey, recipients: topicSent }), new Date().toISOString(), claimKey).run().catch(() => undefined);
+  }
+  return { sent, detail: `ارسال موضوعی ${dateKey}: ${sent} پیام.` };
+}
+
+/** Notify episode subscribers when a radio episode is published. */
+async function notifyEpisodeSubscribers(env: Env, episodeId: string, title: string): Promise<void> {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.RADIO_DB) return;
+  try {
+    await ensureRadioSchema(env.RADIO_DB);
+    const claimKey = `telegram_episode_notify_${episodeId}`;
+    const inserted = await env.RADIO_DB.prepare(`INSERT OR IGNORE INTO admin_settings (key, value, updated_at) VALUES (?, ?, ?)`)
+      .bind(claimKey, JSON.stringify({ status: "pending" }), new Date().toISOString()).run();
+    if (!inserted.meta?.changes) return;
+    const { results = [] } = await env.RADIO_DB.prepare(
+      `SELECT chat_id FROM telegram_subscribers WHERE active = 1 AND topics_json LIKE '%"episode"%' LIMIT 500`
+    ).all<{ chat_id: string }>();
+    const text = `🎧 قسمت تازه رادیو نوا منتشر شد: «${title}»\nهمین حالا گوش بده: https://studionava.ir/radio/episode/${episodeId}`;
+    let sent = 0;
+    for (const row of results) if (await botSendMessage(env, String(row.chat_id), text)) sent += 1;
+    await env.RADIO_DB.prepare(`UPDATE admin_settings SET value = ?, updated_at = ? WHERE key = ?`)
+      .bind(JSON.stringify({ status: "sent", recipients: sent }), new Date().toISOString(), claimKey).run().catch(() => undefined);
+  } catch (err) {
+    console.error("Episode subscriber notify failed:", err instanceof Error ? err.message : "unknown");
+  }
+}
+
+async function telegramBotStatus(env: Env): Promise<Record<string, unknown>> {
+  const status: Record<string, unknown> = {
+    configured: Boolean(env.TELEGRAM_BOT_TOKEN),
+    webhookRegistered: false,
+    webhookRegisteredAt: null,
+    subscribers: 0,
+    activeSubscribers: 0,
+    byTopic: Object.fromEntries(BOT_TOPICS.map((t) => [t.id, 0])),
+    referrals: 0,
+  };
+  if (!env.RADIO_DB) return status;
+  try {
+    await ensureRadioSchema(env.RADIO_DB);
+    const hook = await env.RADIO_DB.prepare(`SELECT value FROM admin_settings WHERE key = 'telegram_webhook'`).first<{ value: string }>();
+    if (hook?.value) {
+      status.webhookRegistered = true;
+      try { status.webhookRegisteredAt = JSON.parse(hook.value).registeredAt || null; } catch { /* ignore */ }
+    }
+    const { results = [] } = await env.RADIO_DB.prepare(`SELECT topics_json, referrer_id, active FROM telegram_subscribers`).all<Record<string, unknown>>();
+    status.subscribers = results.length;
+    const byTopic = status.byTopic as Record<string, number>;
+    for (const row of results) {
+      if (row.referrer_id) status.referrals = Number(status.referrals) + 1;
+      if (Number(row.active) !== 1) continue;
+      status.activeSubscribers = Number(status.activeSubscribers) + 1;
+      let topics: string[] = [];
+      try { topics = JSON.parse(String(row.topics_json || "[]")); } catch { topics = []; }
+      for (const t of topics) if (t in byTopic) byTopic[t] += 1;
+    }
+  } catch (err) {
+    console.error("Telegram bot status failed:", err instanceof Error ? err.message : "unknown");
+  }
+  return status;
+}
+
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === "/api/telegram/webhook" && request.method === "POST") {
+      const expected = await telegramWebhookSecret(env);
+      const provided = request.headers.get("x-telegram-bot-api-secret-token") || "";
+      if (!env.TELEGRAM_BOT_TOKEN || provided !== expected) {
+        return Response.json({ ok: false }, { status: 401 });
+      }
+      const update = (await request.json().catch(() => null)) as any;
+      const chatId = String(update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id ?? "");
+      if (update && chatId && botRateLimiter.allow(chatId)) {
+        await handleTelegramUpdate(update, botDeps(env));
+      }
+      return Response.json({ ok: true });
+    }
 
     // 1. Audio Analysis Endpoint
     if (url.pathname === "/api/analyze-audio" && request.method === "POST") {
@@ -4107,6 +4360,21 @@ ${sectionList.join("\n")}
       }
     }
 
+    if (url.pathname === "/api/admin/agent/telegram-bot/status" && request.method === "GET") {
+      if (!(await isRequestAdminOrMuseAgent(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      return Response.json({ ok: true, bot: await telegramBotStatus(env) });
+    }
+
+    if (url.pathname === "/api/admin/agent/telegram-bot/register" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      const result = await ensureTelegramWebhook(env);
+      return Response.json({ ...result, bot: await telegramBotStatus(env) }, { status: result.ok ? 200 : 502 });
+    }
+
     if (url.pathname === "/api/admin/agent/telegram-daily/run" && request.method === "POST") {
       if (!(await isRequestAdmin(request, env))) {
         return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
@@ -4203,7 +4471,7 @@ ${sectionList.join("\n")}
               {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text: finalCaption }),
+                body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text: finalCaption, reply_markup: { inline_keyboard: channelPostButtons("/radio") } }),
                 signal: AbortSignal.timeout(8000),
               }
             );
@@ -4235,7 +4503,7 @@ ${sectionList.join("\n")}
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text: caption }),
+            body: JSON.stringify({ chat_id: env.TELEGRAM_CHANNEL_ID, text: caption, reply_markup: { inline_keyboard: channelPostButtons("/radio") } }),
             signal: AbortSignal.timeout(8000),
           }
         );
@@ -6906,6 +7174,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
           env.RADIO_DB.prepare(`INSERT INTO content_approvals (id, job_id, action, note, created_at) VALUES (?, ?, 'published', ?, ?)`).bind(`app-${Date.now()}`, jobId, `انتشار قسمت ${epId}`, now).run(),
         ]);
 
+        await notifyEpisodeSubscribers(env, epId, epTitle);
         return Response.json({ ok: true, episodeId: epId });
       } catch (err) {
         console.error("Worker admin radio2 publish failed:", err);
@@ -8619,8 +8888,10 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
           }
         })
       );
+      ctx.waitUntil(runTopicBroadcasts(env).catch((err) => console.error("Topic broadcasts failed:", err)));
       return;
     }
+    ctx.waitUntil(ensureTelegramWebhook(env).catch((err) => console.error("Webhook ensure failed:", err)));
     ctx.waitUntil(
       runTaskCalendarRunner(env, `cron:${controller.cron}`).then((summary) => {
         if (!summary.ok) {
