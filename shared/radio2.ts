@@ -141,6 +141,10 @@ export interface RadioContentJob {
   editorNotes: string;
   researchSummary: string;
   scriptText: string;
+  /** True when the admin pasted/approved the script manually; AI writer must not overwrite it without explicit confirmation. */
+  scriptManual: boolean;
+  /** Narrator/host name chosen by the admin for this episode (empty = show host). */
+  presenterName: string;
   musicExpertNotes: string;
   presenterNotes: string;
   presenterDualHost: boolean;
@@ -1925,3 +1929,35 @@ export function buildSmartRadioSchedule(params: {
   return output;
 }
 
+
+
+/**
+ * Resolve a job script update exactly as the admin sent it.
+ * Manual text is stored verbatim (no trimming/rewriting) so TTS reads
+ * precisely the approved wording. Providing scriptText marks it manual
+ * unless scriptManual is explicitly false.
+ */
+export function resolveJobScriptUpdate(
+  existing: { scriptText: string; scriptManual: boolean },
+  body: { scriptText?: unknown; scriptManual?: unknown }
+): { scriptText: string; scriptManual: boolean } {
+  if (typeof body.scriptText !== 'string') {
+    return {
+      scriptText: existing.scriptText,
+      scriptManual: typeof body.scriptManual === 'boolean' ? body.scriptManual : existing.scriptManual,
+    };
+  }
+  return {
+    scriptText: body.scriptText.slice(0, 18000),
+    scriptManual: typeof body.scriptManual === 'boolean' ? body.scriptManual : body.scriptText.trim().length > 0,
+  };
+}
+
+/** AI scriptwriter may only replace a manual script after explicit admin confirmation. */
+export function canAiOverwriteScript(
+  job: { scriptText: string; scriptManual: boolean },
+  confirmOverwrite: unknown
+): boolean {
+  if (!job.scriptManual || !job.scriptText.trim()) return true;
+  return confirmOverwrite === true;
+}

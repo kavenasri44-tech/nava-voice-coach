@@ -82,6 +82,10 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
   const [newJobTopic, setNewJobTopic] = useState('');
   const [newJobShowId, setNewJobShowId] = useState('');
   const [newJobDualHost, setNewJobDualHost] = useState(false);
+  const [newJobPresenter, setNewJobPresenter] = useState('');
+  const [newJobScript, setNewJobScript] = useState('');
+  const [editScript, setEditScript] = useState('');
+  const [editPresenter, setEditPresenter] = useState('');
 
   // Schedule form
   const [schedShowId, setSchedShowId] = useState('');
@@ -139,6 +143,13 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
   }, [loadDashboard]);
 
   const selectedJob = data?.jobs.find((j) => j.id === selectedJobId) || null;
+
+  useEffect(() => {
+    setEditScript(selectedJob?.scriptText || '');
+    setEditPresenter(selectedJob?.presenterName || '');
+    // Only resync when switching پرونده, not on every dashboard reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedJobId]);
   const filteredJobs = (data?.jobs || []).filter((j) => stageFilter === 'all' || j.stage === stageFilter);
 
   const authHeaders = {
@@ -160,6 +171,9 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
           topic: newJobTopic.trim(),
           showId: newJobShowId,
           presenterDualHost: newJobDualHost,
+          presenterName: newJobPresenter.trim(),
+          scriptText: newJobScript,
+          scriptManual: newJobScript.trim().length > 0,
         }),
       });
       const json = await res.json();
@@ -167,6 +181,8 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
       setNewJobTitle('');
       setNewJobTopic('');
       setNewJobDualHost(false);
+      setNewJobPresenter('');
+      setNewJobScript('');
       await loadDashboard();
       setSelectedJobId(json.job.id);
       setNotice('پرونده تولید جدید در مرحله پیش‌نویس ثبت شد.');
@@ -178,6 +194,14 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
   };
 
   const handleRunAgent = async (jobId: string, role: RadioAiAgentRole) => {
+    if (
+      role === 'scriptwriter' &&
+      selectedJob?.scriptManual &&
+      selectedJob.scriptText.trim() &&
+      !window.confirm('متن گویندگی دستی/تأییدشده ثبت شده است. نویسنده هوشمند آن را بازنویسی کند؟')
+    ) {
+      return;
+    }
     setBusyId(`agent-${role}`);
     setError(null);
     setNotice(null);
@@ -185,7 +209,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
       const res = await fetch(`/api/admin/radio2/jobs/${encodeURIComponent(jobId)}/run-stage`, {
         method: 'POST',
         headers: authHeaders,
-        body: JSON.stringify({ role }),
+        body: JSON.stringify({ role, confirmOverwrite: role === 'scriptwriter' ? true : undefined }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'اجرای مرحله هوشمند با خطا مواجه شد.');
@@ -311,6 +335,33 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
       setNotice('قسمت با موفقیت روی رادیو و آرشیو پادکست نوا منتشر شد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در انتشار.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleEpisodeAction = async (job: RadioContentJob, action: 'unpublish' | 'delete') => {
+    if (!job.publishedEpisodeId) return;
+    const question =
+      action === 'delete'
+        ? 'این قسمت منتشرشده برای همیشه حذف شود؟'
+        : 'این قسمت از انتشار خارج شود؟ (فایل و پرونده باقی می‌مانند)';
+    if (!window.confirm(question)) return;
+    setBusyId(`ep-${action}-${job.id}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/admin/radio2/episodes/${encodeURIComponent(job.publishedEpisodeId)}`, {
+        method: action === 'delete' ? 'DELETE' : 'PATCH',
+        headers: authHeaders,
+        body: action === 'delete' ? undefined : JSON.stringify({ status: 'draft' }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'انجام عملیات روی قسمت ناموفق بود.');
+      await loadDashboard();
+      setNotice(action === 'delete' ? 'قسمت حذف شد.' : 'قسمت از انتشار خارج شد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در عملیات قسمت.');
     } finally {
       setBusyId(null);
     }
@@ -689,6 +740,20 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
               />
               <span>حالت گفت‌وگوی دو مجری (مناسب گپ موسیقایی)</span>
             </label>
+            <input
+              type="text"
+              value={newJobPresenter}
+              onChange={(e) => setNewJobPresenter(e.target.value)}
+              placeholder="نام گوینده (اختیاری؛ خالی یعنی گوینده برنامه)"
+              className="md:col-span-4 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2] placeholder:text-[#B9B9C0]/60"
+            />
+            <textarea
+              value={newJobScript}
+              onChange={(e) => setNewJobScript(e.target.value)}
+              placeholder="متن گویندگی آماده را اینجا بچسبانید؛ همان متن عیناً برای تولید صدا استفاده می‌شود و نویسنده هوشمند بدون تأیید شما بازنویسی‌اش نمی‌کند. (اختیاری)"
+              rows={5}
+              className="md:col-span-8 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs leading-6 text-[#F5F5F2] placeholder:text-[#B9B9C0]/60"
+            />
           </form>
 
           <div className="flex flex-wrap gap-1.5">
@@ -813,14 +878,47 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                         <p className="text-[#F5F5F2]/90 leading-6 whitespace-pre-line">{selectedJob.musicExpertNotes}</p>
                       </div>
                     )}
-                    {selectedJob.scriptText && (
-                      <div className="p-3 rounded-xl bg-[#0A0A0C] border border-[#2A2A30]">
-                        <p className="font-bold text-[#FFD08A] mb-1">متن آماده گویندگی</p>
-                        <p className="text-[#F5F5F2]/90 leading-7 whitespace-pre-line max-h-60 overflow-y-auto">
-                          {selectedJob.scriptText}
+                    <div className="p-3 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-bold text-[#FFD08A]">
+                          متن گویندگی
+                          {selectedJob.scriptManual && selectedJob.scriptText.trim() ? (
+                            <span className="text-[10px] text-emerald-300 font-semibold"> (دستی/تأییدشده؛ نویسنده هوشمند بدون تأیید بازنویسی نمی‌کند)</span>
+                          ) : null}
                         </p>
+                        <span className="text-[10px] text-[#B9B9C0]">{editScript.length} نویسه</span>
                       </div>
-                    )}
+                      <textarea
+                        value={editScript}
+                        onChange={(e) => setEditScript(e.target.value)}
+                        placeholder="متن آماده گویندگی را اینجا بچسبانید؛ همان متن عیناً برای تولید صدا (TTS) استفاده می‌شود."
+                        rows={8}
+                        className="w-full rounded-xl bg-[#16161A] border border-[#2A2A30] px-3 py-2 text-xs leading-7 text-[#F5F5F2] placeholder:text-[#B9B9C0]/60"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={editPresenter}
+                          onChange={(e) => setEditPresenter(e.target.value)}
+                          placeholder="نام گوینده (خالی یعنی گوینده برنامه)"
+                          className="flex-1 min-w-40 rounded-lg bg-[#16161A] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2] placeholder:text-[#B9B9C0]/60"
+                        />
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={() =>
+                            handleUpdateJob(
+                              selectedJob.id,
+                              { scriptText: editScript, scriptManual: editScript.trim().length > 0, presenterName: editPresenter.trim() },
+                              'متن گویندگی و گوینده عیناً ذخیره شد؛ تولید صدا از همین متن انجام می‌شود.'
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-xs font-bold text-[#0A0A0C] cursor-pointer"
+                        >
+                          <span>ذخیره متن و گوینده</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Audio Upload & License */}
@@ -855,13 +953,13 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
 
                       <button
                         type="button"
-                        disabled={busyId !== null || !selectedJob.scriptText}
-                        title={selectedJob.scriptText ? 'تولید صدای گویندگی فارسی از متن سناریو با TTS جمینای' : 'ابتدا متن سناریو را تولید کنید'}
+                        disabled={busyId !== null || !selectedJob.scriptText.trim()}
+                        title={selectedJob.scriptText.trim() ? 'تولید صدا از متن گویندگی ذخیره‌شده با TTS جمینای' : 'ابتدا متن گویندگی را بچسبانید و ذخیره کنید'}
                         onClick={() => handleGenerateTts(selectedJob)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-[#0A0A0C] cursor-pointer transition"
                       >
                         <FileAudio className="w-3.5 h-3.5" />
-                        <span>{busyId === `tts-${selectedJob.id}` ? 'در حال تولید صدا...' : 'تولید صدا با TTS'}</span>
+                        <span>{busyId === `tts-${selectedJob.id}` ? 'در حال تولید صدا...' : selectedJob.audioUrl ? 'تولید دوباره صدا با TTS' : 'تولید صدا با TTS'}</span>
                       </button>
                       <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1F1F24] hover:bg-[#2A2A30] border border-[#2A2A30] text-xs font-semibold text-[#F5F5F2] cursor-pointer">
                         <Upload className="w-3.5 h-3.5" />
@@ -906,9 +1004,30 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                     >
                       <Send className="w-4 h-4" />
                       <span>
-                        {selectedJob.stage === 'published' ? 'به‌روزرسانی انتشار' : 'انتشار در رادیو و پادکست'}
+                        {selectedJob.stage === 'published' ? 'به‌روزرسانی انتشار (جایگزینی صدا و متن)' : 'انتشار در رادیو و پادکست'}
                       </span>
                     </button>
+                    {selectedJob.publishedEpisodeId && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={() => handleEpisodeAction(selectedJob, 'unpublish')}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1F1F24] hover:bg-[#2A2A30] border border-[#2A2A30] text-[#F5F5F2] text-xs font-bold transition cursor-pointer"
+                        >
+                          <span>عدم انتشار قسمت</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={() => handleEpisodeAction(selectedJob, 'delete')}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 text-xs font-bold transition cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                          <span>حذف قسمت</span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               )}
