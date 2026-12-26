@@ -55,9 +55,9 @@ function generateTelegramLogoPng(withTitle: boolean): string {
   const offsetY = withTitle ? 110 : 178;
   const bars = [
     { x: 104, y: 164, w: 46, h: 148, color: '#A238FF' },
-    { x: 168, y: 114, w: 46, h: 248, color: '#C884FF' },
+    { x: 168, y: 114, w: 46, h: 248, color: '#FFC766' },
     { x: 233, y: 156, w: 46, h: 242, color: '#FFFFFF' },
-    { x: 298, y: 114, w: 46, h: 248, color: '#C884FF' },
+    { x: 298, y: 114, w: 46, h: 248, color: '#FFC766' },
     { x: 362, y: 164, w: 46, h: 148, color: '#A238FF' },
   ];
 
@@ -78,7 +78,7 @@ function generateTelegramLogoPng(withTitle: boolean): string {
     ctx.textBaseline = 'middle';
     ctx.fillText('نوا', size / 2, size / 2 + 235);
 
-    ctx.fillStyle = '#C884FF';
+    ctx.fillStyle = '#FFC766';
     ctx.font = '600 36px Vazirmatn, Tahoma, sans-serif';
     ctx.fillText('رادیو و استودیوی صدا', size / 2, size / 2 + 328);
   }
@@ -136,7 +136,7 @@ export default function LogoKitModal({ isOpen, onClose }: LogoKitModalProps) {
           <div className="bg-[#0F0D13] border border-[#A238FF]/35 rounded-xl p-4 flex items-center justify-between gap-3">
             <div className="space-y-0.5">
               <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5 text-[#C884FF]" />
+                <ImageIcon className="w-3.5 h-3.5 text-[#FFC766]" />
                 <span>پروفایل تلگرام با نام «نوا» (۱۰۲۴×۱۰۲۴ PNG)</span>
               </div>
               <p className="text-[11px] text-slate-400">

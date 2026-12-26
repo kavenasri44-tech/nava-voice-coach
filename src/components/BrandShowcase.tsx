@@ -74,8 +74,8 @@ const QUICK_CARDS: QuickCardDef[] = [
     kicker: 'دیوان و بیان',
     image: poetryDivanImg,
     alt: 'دیوان شعر فارسی کنار شمع روشن و گلبرگ‌های رز',
-    icon: <Feather className="w-4 h-4 text-[#E9BE82]" />,
-    fallbackGradient: 'from-[#3A1F33] via-[#241528] to-[#160F1C]',
+    icon: <Feather className="w-4 h-4 text-[#F5B544]" />,
+    fallbackGradient: 'from-[#3A1F33] via-[#241528] to-[#101013]',
   },
   {
     id: 'karaoke',
@@ -84,8 +84,8 @@ const QUICK_CARDS: QuickCardDef[] = [
     kicker: 'صحنه‌ی صمیمی',
     image: karaokeLightsImg,
     alt: 'میکروفون ایستاده در صحنه‌ای دنج با نورپردازی طلایی و شمع',
-    icon: <Music2 className="w-4 h-4 text-[#F0B6C2]" />,
-    fallbackGradient: 'from-[#422334] via-[#261729] to-[#160F1C]',
+    icon: <Music2 className="w-4 h-4 text-[#FFD9A0]" />,
+    fallbackGradient: 'from-[#422334] via-[#261729] to-[#101013]',
   },
   {
     id: 'instrument',
@@ -94,8 +94,8 @@ const QUICK_CARDS: QuickCardDef[] = [
     kicker: 'تار، سه‌تار و گیتار',
     image: instrumentSunsetImg,
     alt: 'سه‌تار و گیتار چوبی زیر نور گرم غروب',
-    icon: <SlidersHorizontal className="w-4 h-4 text-[#E9BE82]" />,
-    fallbackGradient: 'from-[#3D2520] via-[#271828] to-[#160F1C]',
+    icon: <SlidersHorizontal className="w-4 h-4 text-[#F5B544]" />,
+    fallbackGradient: 'from-[#3D2520] via-[#271828] to-[#101013]',
   },
   {
     id: 'radio',
@@ -104,8 +104,8 @@ const QUICK_CARDS: QuickCardDef[] = [
     kicker: 'آثار برگزیده +۹۰',
     image: radioMoonlightImg,
     alt: 'رادیو قدیمی روشن و میکروفون روی ایوان مشرف به باغ ایرانی در شب مهتابی',
-    icon: <Radio className="w-4 h-4 text-[#F0B6C2]" />,
-    fallbackGradient: 'from-[#28213E] via-[#20162B] to-[#160F1C]',
+    icon: <Radio className="w-4 h-4 text-[#FFD9A0]" />,
+    fallbackGradient: 'from-[#28213E] via-[#20162B] to-[#101013]',
   },
 ];
 
@@ -128,7 +128,7 @@ export default function BrandShowcase({
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-        className="relative overflow-hidden rounded-[2rem] border border-[#F3E6DA]/14 bg-[#221729] min-h-[420px] flex items-center"
+        className="relative overflow-hidden rounded-[2rem] border border-[#E8E8EA]/14 bg-[#17171B] min-h-[420px] flex items-center"
       >
         {/* Full-bleed atmospheric photograph */}
         {!heroImgFailed && (
@@ -150,29 +150,29 @@ export default function BrandShowcase({
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#160F1C]/88 via-transparent to-[#160F1C]/35"
+          className="absolute inset-0 bg-gradient-to-t from-[#101013]/88 via-transparent to-[#101013]/35"
         />
 
         {/* Soft glowing amber top hairline */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-px bg-gradient-to-l from-transparent via-[#E9BE82]/60 to-transparent"
+          className="absolute inset-x-0 top-0 h-px bg-gradient-to-l from-transparent via-[#F5B544]/60 to-transparent"
         />
 
         <div className="relative z-10 w-full px-6 py-10 sm:px-10 md:px-12 md:py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           {/* Right: Poetic Headline & Friendly Invitation */}
           <div className="lg:col-span-7 space-y-5 text-right">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#E9BE82]">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#F5B544]">
               <span>خانه گرمِ شعر، آواز و موسیقی</span>
-              <span aria-hidden="true" className="text-[#F3E6DA]/40">·</span>
-              <span className="text-[#F0B6C2]">همراهی صمیمی با صدایت</span>
+              <span aria-hidden="true" className="text-[#E8E8EA]/40">·</span>
+              <span className="text-[#FFD9A0]">همراهی صمیمی با صدایت</span>
             </div>
 
-            <h1 className="font-poem text-4xl sm:text-5xl md:text-[3.5rem] font-bold text-[#FAF3EA] leading-[1.28] text-balance max-w-xl drop-shadow-sm">
+            <h1 className="font-poem text-4xl sm:text-5xl md:text-[3.5rem] font-bold text-[#F5F5F2] leading-[1.28] text-balance max-w-xl drop-shadow-sm">
               تنها نواست که می‌ماند.
             </h1>
 
-            <p className="text-sm sm:text-base text-[#ECE1E8]/90 leading-[1.9] max-w-xl">
+            <p className="text-sm sm:text-base text-[#E8E8EA]/90 leading-[1.9] max-w-xl">
               اینجا جایی‌ست برای شنیده شدنِ احساس تو؛ با خیال راحت بخوان، دکلمه کن یا بنواز و با بازخورد مهربانانه و دقیقِ مربیان هوشمند، رنگ و لطافت صدایت را کشف کن.
             </p>
 
@@ -183,7 +183,7 @@ export default function BrandShowcase({
                 whileTap={{ scale: 0.97 }}
                 transition={{ duration: 0.16 }}
                 onClick={onStartPractice}
-                className="bg-gradient-to-l from-[#B84A69] to-[#C25474] hover:from-[#E2859B] hover:to-[#B84A69] text-[#FAF3EA] font-bold text-sm px-7 py-3 rounded-full transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-lg shadow-[#B84A69]/25"
+                className="bg-gradient-to-l from-[#F5B544] to-[#E8A33D] hover:from-[#FFD08A] hover:to-[#F5B544] text-[#F5F5F2] font-bold text-sm px-7 py-3 rounded-full transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-lg shadow-[#F5B544]/25"
               >
                 <Mic className="w-4 h-4" />
                 <span>شروع دلنشینِ ضبط</span>
@@ -196,22 +196,22 @@ export default function BrandShowcase({
                 whileTap={{ scale: 0.98 }}
                 transition={{ duration: 0.16 }}
                 onClick={() => onNavigateTab('karaoke')}
-                className="bg-[#160F1C]/65 hover:bg-[#2A1C32]/85 backdrop-blur-sm border border-[#F3E6DA]/25 hover:border-[#E9BE82]/60 text-[#FAF3EA] text-sm font-semibold px-6 py-3 rounded-full transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                className="bg-[#101013]/65 hover:bg-[#2A1C32]/85 backdrop-blur-sm border border-[#E8E8EA]/25 hover:border-[#F5B544]/60 text-[#F5F5F2] text-sm font-semibold px-6 py-3 rounded-full transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Music2 className="w-4 h-4 text-[#E9BE82]" />
+                <Music2 className="w-4 h-4 text-[#F5B544]" />
                 <span>هم‌خوانی با آهنگ دلخواه</span>
               </motion.button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 text-xs text-[#D8CAD6]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 text-xs text-[#D9D9DE]">
               <span className="inline-flex items-center gap-1.5">
-                <Radio className="w-3.5 h-3.5 text-[#E9BE82] shrink-0" />
-                <span>اجراهای بالای ۹۰، پس از تأیید با نام خودت روی آنتن <strong className="text-[#FAF3EA]">رادیو نوا</strong> پخش می‌شوند</span>
+                <Radio className="w-3.5 h-3.5 text-[#F5B544] shrink-0" />
+                <span>اجراهای بالای ۹۰، پس از تأیید با نام خودت روی آنتن <strong className="text-[#F5F5F2]">رادیو نوا</strong> پخش می‌شوند</span>
               </span>
               <button
                 type="button"
                 onClick={() => onNavigateTab('radio')}
-                className="font-bold text-[#F0B6C2] hover:text-[#E9BE82] underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="font-bold text-[#FFD9A0] hover:text-[#F5B544] underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 شنیدن رادیو ←
               </button>
@@ -220,24 +220,24 @@ export default function BrandShowcase({
 
           {/* Left: Intimate Candlelit Living Soundwave Card */}
           <div className="lg:col-span-5 flex items-center justify-center lg:justify-end">
-            <div className="nava-float w-full max-w-sm bg-[#160F1C]/82 backdrop-blur-md border border-[#F3E6DA]/18 rounded-3xl p-6 space-y-5 shadow-2xl shadow-black/40">
+            <div className="nava-float w-full max-w-sm bg-[#101013]/82 backdrop-blur-md border border-[#E8E8EA]/18 rounded-3xl p-6 space-y-5 shadow-2xl shadow-black/40">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <NavaLogo size="md" />
                   <div className="text-right">
-                    <div className="font-poem text-lg font-bold text-[#FAF3EA] leading-tight">
+                    <div className="font-poem text-lg font-bold text-[#F5F5F2] leading-tight">
                       خلوتِ نوا
                     </div>
-                    <div className="text-xs text-[#B9A7B8]">{activePreset.subtitle}</div>
+                    <div className="text-xs text-[#C2C2C9]">{activePreset.subtitle}</div>
                   </div>
                 </div>
-                <span className="text-xs font-mono text-[#E9BE82] tabular-nums">
+                <span className="text-xs font-mono text-[#F5B544] tabular-nums">
                   {activePreset.freq}
                 </span>
               </div>
 
               {/* Mood / Voice Preset Switcher */}
-              <div className="grid grid-cols-3 gap-1 bg-[#221729]/90 p-1 rounded-full border border-[#F3E6DA]/12">
+              <div className="grid grid-cols-3 gap-1 bg-[#17171B]/90 p-1 rounded-full border border-[#E8E8EA]/12">
                 {(Object.keys(STUDIO_PRESETS) as StudioPresetKey[]).map((key) => {
                   const isActive = preset === key;
                   return (
@@ -246,14 +246,14 @@ export default function BrandShowcase({
                       type="button"
                       onClick={() => setPreset(key)}
                       className={`relative py-1.5 px-2 rounded-full text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                        isActive ? 'text-[#FAF3EA]' : 'text-[#B9A7B8] hover:text-[#FAF3EA]'
+                        isActive ? 'text-[#F5F5F2]' : 'text-[#C2C2C9] hover:text-[#F5F5F2]'
                       }`}
                     >
                       {isActive && (
                         <motion.span
                           layoutId="heroPresetPill"
                           transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-                          className="absolute inset-0 rounded-full bg-gradient-to-l from-[#B84A69] to-[#B65678]"
+                          className="absolute inset-0 rounded-full bg-gradient-to-l from-[#F5B544] to-[#E8A33D]"
                         />
                       )}
                       <span className="relative z-10">{STUDIO_PRESETS[key].label}</span>
@@ -299,10 +299,10 @@ export default function BrandShowcase({
                       style={{
                         background:
                           idx % 3 === 0
-                            ? 'linear-gradient(to top, #E9BE82, #FAF3EA)'
+                            ? 'linear-gradient(to top, #F5B544, #F5F5F2)'
                             : idx % 2 === 0
-                              ? 'linear-gradient(to top, #9B4C6B, #E2859B)'
-                              : 'linear-gradient(to top, #5B3868, #C9A4EB)',
+                              ? 'linear-gradient(to top, #9B4C6B, #FFD08A)'
+                              : 'linear-gradient(to top, #5B3868, #FFD08A)',
                       }}
                     />
                   );
@@ -310,39 +310,39 @@ export default function BrandShowcase({
               </div>
 
               {stats && stats.count > 0 ? (
-                <div className="grid grid-cols-3 gap-3 border-t border-[#F3E6DA]/12 pt-4 text-right">
+                <div className="grid grid-cols-3 gap-3 border-t border-[#E8E8EA]/12 pt-4 text-right">
                   <div>
-                    <div className="text-sm font-bold text-[#E9BE82] tabular-nums">
+                    <div className="text-sm font-bold text-[#F5B544] tabular-nums">
                       {stats.bestScore}%
                     </div>
-                    <div className="text-[11px] text-[#B9A7B8]">بهترین امتیاز</div>
+                    <div className="text-[11px] text-[#C2C2C9]">بهترین امتیاز</div>
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-[#FAF3EA] tabular-nums">
+                    <div className="text-sm font-bold text-[#F5F5F2] tabular-nums">
                       {stats.lastScore}%
                     </div>
-                    <div className="text-[11px] text-[#B9A7B8]">آخرین نوا</div>
+                    <div className="text-[11px] text-[#C2C2C9]">آخرین نوا</div>
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-[#F0B6C2] tabular-nums">
+                    <div className="text-sm font-bold text-[#FFD9A0] tabular-nums">
                       {stats.count}
                     </div>
-                    <div className="text-[11px] text-[#B9A7B8]">یادگار ثبت‌شده</div>
+                    <div className="text-[11px] text-[#C2C2C9]">یادگار ثبت‌شده</div>
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-3 border-t border-[#F3E6DA]/12 pt-4 text-right">
+                <div className="grid grid-cols-3 gap-3 border-t border-[#E8E8EA]/12 pt-4 text-right">
                   <div>
-                    <div className="text-sm font-bold text-[#E9BE82] tabular-nums">۴ محور</div>
-                    <div className="text-[11px] text-[#B9A7B8]">تحلیل لطیف</div>
+                    <div className="text-sm font-bold text-[#F5B544] tabular-nums">۴ محور</div>
+                    <div className="text-[11px] text-[#C2C2C9]">تحلیل لطیف</div>
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-[#FAF3EA] tabular-nums">۴ مربی</div>
-                    <div className="text-[11px] text-[#B9A7B8]">آواز، شعر و ساز</div>
+                    <div className="text-sm font-bold text-[#F5F5F2] tabular-nums">۴ مربی</div>
+                    <div className="text-[11px] text-[#C2C2C9]">آواز، شعر و ساز</div>
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-[#F0B6C2]">همیشه رایگان</div>
-                    <div className="text-[11px] text-[#B9A7B8]">با عشق به صدا</div>
+                    <div className="text-sm font-bold text-[#FFD9A0]">همیشه رایگان</div>
+                    <div className="text-[11px] text-[#C2C2C9]">با عشق به صدا</div>
                   </div>
                 </div>
               )}
@@ -363,7 +363,7 @@ export default function BrandShowcase({
             whileHover={{ y: -4 }}
             whileTap={{ scale: 0.99 }}
             onClick={() => onNavigateTab(card.id)}
-            className="group relative h-52 rounded-3xl overflow-hidden text-right border border-[#F3E6DA]/14 hover:border-[#E9BE82]/55 transition-colors cursor-pointer bg-[#221729]"
+            className="group relative h-52 rounded-3xl overflow-hidden text-right border border-[#E8E8EA]/14 hover:border-[#F5B544]/55 transition-colors cursor-pointer bg-[#17171B]"
           >
             {!failedCards[card.id] ? (
               <img
@@ -384,24 +384,24 @@ export default function BrandShowcase({
             {/* Measured contrast scrim */}
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-[#130C18]/94 via-[#181020]/58 to-[#160F1C]/20 group-hover:via-[#181020]/45 transition-colors duration-300"
+              className="absolute inset-0 bg-gradient-to-t from-[#130C18]/94 via-[#181020]/58 to-[#101013]/20 group-hover:via-[#181020]/45 transition-colors duration-300"
             />
 
             <div className="relative z-10 h-full p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-[#E9BE82] tracking-wide">
+                <span className="text-[11px] font-medium text-[#F5B544] tracking-wide">
                   {card.kicker}
                 </span>
-                <span className="w-8 h-8 rounded-full bg-[#160F1C]/65 backdrop-blur-sm border border-[#F3E6DA]/20 flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-full bg-[#101013]/65 backdrop-blur-sm border border-[#E8E8EA]/20 flex items-center justify-center shrink-0">
                   {card.icon}
                 </span>
               </div>
 
               <div className="space-y-1.5">
-                <h2 className="font-poem text-xl font-bold text-[#FAF3EA] leading-tight">
+                <h2 className="font-poem text-xl font-bold text-[#F5F5F2] leading-tight">
                   {card.title}
                 </h2>
-                <p className="text-xs text-[#ECE1E8]/85 leading-relaxed line-clamp-2">
+                <p className="text-xs text-[#E8E8EA]/85 leading-relaxed line-clamp-2">
                   {card.subtitle}
                 </p>
               </div>

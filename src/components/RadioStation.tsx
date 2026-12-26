@@ -1124,7 +1124,7 @@ export default function RadioStation({
       />
 
       {/* Radio 2.0 Mode Switcher */}
-      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
+      <div className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1 sm:pb-0 [-webkit-overflow-scrolling:touch]">
           {(
             [
@@ -1140,8 +1140,8 @@ export default function RadioStation({
               onClick={() => setRadio2Mode(m.id)}
               className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 radio2Mode === m.id
-                  ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
-                  : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
+                  ? 'bg-[#F5B544]/20 border-[#F5B544] text-[#F5F5F2]'
+                  : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2]'
               }`}
             >
               {m.icon}
@@ -1156,8 +1156,8 @@ export default function RadioStation({
               broadcastMode === 'live'
                 ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
                 : broadcastMode === 'recorded'
-                  ? 'bg-[#9B6BE0]/15 border-[#9B6BE0]/40 text-[#F0A7C8]'
-                  : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                  ? 'bg-[#F5B544]/15 border-[#F5B544]/40 text-[#FFD08A]'
+                  : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0]'
             }`}
           >
             <span
@@ -1165,8 +1165,8 @@ export default function RadioStation({
                 broadcastMode === 'live'
                   ? 'bg-rose-400 animate-pulse'
                   : broadcastMode === 'recorded'
-                    ? 'bg-[#9B6BE0]'
-                    : 'bg-[#AAA0B4]/60'
+                    ? 'bg-[#F5B544]'
+                    : 'bg-[#B9B9C0]/60'
               }`}
             />
             <span>
@@ -1181,16 +1181,16 @@ export default function RadioStation({
       </div>
 
       {(radio2Loading || isLoadingTracks) && !radio2 && broadcastTracks.length === 0 && (
-        <div role="status" aria-live="polite" className="bg-[#211B29] border border-[#382D42] rounded-2xl p-6 space-y-4">
-          <div className="flex items-center gap-2 text-xs text-[#AAA0B4]">
-            <Loader2 className="w-4 h-4 animate-spin text-[#9B6BE0]" />
+        <div role="status" aria-live="polite" className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-6 space-y-4">
+          <div className="flex items-center gap-2 text-xs text-[#B9B9C0]">
+            <Loader2 className="w-4 h-4 animate-spin text-[#F5B544]" />
             <span>در حال بارگذاری رادیو نوا...</span>
           </div>
           <div className="animate-pulse space-y-3" aria-hidden="true">
-            <div className="h-5 w-2/3 rounded-lg bg-[#382D42]/70" />
-            <div className="h-4 w-1/2 rounded-lg bg-[#382D42]/50" />
-            <div className="h-24 rounded-2xl bg-[#15121B]/80 border border-[#382D42]/60" />
-            <div className="h-10 w-40 rounded-xl bg-[#382D42]/60" />
+            <div className="h-5 w-2/3 rounded-lg bg-[#2A2A30]/70" />
+            <div className="h-4 w-1/2 rounded-lg bg-[#2A2A30]/50" />
+            <div className="h-24 rounded-2xl bg-[#0A0A0C]/80 border border-[#2A2A30]/60" />
+            <div className="h-10 w-40 rounded-xl bg-[#2A2A30]/60" />
           </div>
         </div>
       )}
@@ -1218,14 +1218,14 @@ export default function RadioStation({
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Now Playing */}
-            <div className="lg:col-span-7 rounded-2xl border border-[#382D42] bg-gradient-to-l from-[#9B6BE0]/20 via-[#211B29] to-[#D66BA6]/15 p-6 space-y-5 text-right">
+            <div className="lg:col-span-7 rounded-2xl border border-[#2A2A30] bg-gradient-to-l from-[#F5B544]/20 via-[#16161A] to-[#F5B544]/15 p-6 space-y-5 text-right">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-[#F0A7C8] flex items-center gap-1.5">
+                <span className="font-bold text-[#FFD08A] flex items-center gap-1.5">
                   <RadioTower className="w-4 h-4" />
                   <span>{nowEp ? 'برنامه آماده پخش' : 'وضعیت آنتن رادیو نوا'}</span>
                 </span>
                 {nowSlot && (
-                  <span className="text-[11px] text-[#AAA0B4] flex items-center gap-1">
+                  <span className="text-[11px] text-[#B9B9C0] flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5" />
                     <span>
                       {PERSIAN_WEEKDAYS[nowSlot.dayOfWeek]} · {formatScheduleTime(nowSlot.startMinute)}
@@ -1235,29 +1235,29 @@ export default function RadioStation({
               </div>
 
               {radio2Loading && !radio2 ? (
-                <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#AAA0B4]">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#9B6BE0]" />
+                <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#B9B9C0]">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#F5B544]" />
                   <span>در حال دریافت جدول پخش رادیو نوا...</span>
                 </div>
               ) : nowEp ? (
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <p className="text-xs font-semibold text-[#9B6BE0]">
+                    <p className="text-xs font-semibold text-[#F5B544]">
                       الان در حال پخش: {radio2?.grid?.current?.title || nowSlot?.gridTitle || nowEp.showTitle || 'رادیو نوا'}
                       {radio2?.grid?.current?.description ? ` · ${radio2.grid.current.description}` : ''}
                     </p>
-                    <h3 className="text-xl font-extrabold text-[#F7F3FA] leading-snug">{nowEp.title}</h3>
-                    <p className="text-xs text-[#AAA0B4] leading-6">{nowEp.summary}</p>
-                    <p className="text-[11px] text-[#AAA0B4]">
-                      مجری: <span className="text-[#F7F3FA] font-medium">{nowEp.hostName}</span> · مدت:{' '}
-                      <span className="tabular-nums text-[#F7F3FA]">{formatRadioDuration(nowEp.durationSeconds)}</span>
+                    <h3 className="text-xl font-extrabold text-[#F5F5F2] leading-snug">{nowEp.title}</h3>
+                    <p className="text-xs text-[#B9B9C0] leading-6">{nowEp.summary}</p>
+                    <p className="text-[11px] text-[#B9B9C0]">
+                      مجری: <span className="text-[#F5F5F2] font-medium">{nowEp.hostName}</span> · مدت:{' '}
+                      <span className="tabular-nums text-[#F5F5F2]">{formatRadioDuration(nowEp.durationSeconds)}</span>
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       onClick={handlePlayOnlineRadio}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold transition cursor-pointer"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold transition cursor-pointer"
                     >
                       {isGlobalPlaying && globalTrack?.source === 'radio' ? (
                         <Pause className="w-4 h-4" />
@@ -1273,7 +1273,7 @@ export default function RadioStation({
                     <button
                       type="button"
                       onClick={() => setSelectedEpisodeId(nowEp.id)}
-                      className="px-4 py-2.5 rounded-xl bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] transition cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl bg-[#1F1F24] hover:bg-[#2A2A30] border border-[#2A2A30] text-xs font-semibold text-[#F5F5F2] transition cursor-pointer"
                     >
                       مشاهده متن و جزئیات
                     </button>
@@ -1282,14 +1282,14 @@ export default function RadioStation({
                 </div>
               ) : (
                 <div className="py-6 space-y-3">
-                  <h3 className="text-lg font-extrabold text-[#F7F3FA]">آنتن رادیو نوا آماده برنامه‌های جدید است</h3>
-                  <p className="text-xs text-[#AAA0B4] leading-7">
+                  <h3 className="text-lg font-extrabold text-[#F5F5F2]">آنتن رادیو نوا آماده برنامه‌های جدید است</h3>
+                  <p className="text-xs text-[#B9B9C0] leading-7">
                     هنوز قسمت ضبط‌شده‌ای از استودیو هوش مصنوعی تایید و منتشر نشده است. برای جلوگیری از نمایش اطلاعات نادرست، وضعیت پخش به‌صورت «در انتظار برنامه» نمایش داده می‌شود. تا انتشار نخستین قسمت می‌توانید به آثار برگزیده کاربران در بخش اجراهای +۹۰ گوش دهید یا موضوع دلخواه خود را پیشنهاد دهید.
                   </p>
                   <button
                     type="button"
                     onClick={() => setRadio2Mode('broadcasts')}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-bold text-[#F0A7C8] transition cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1F1F24] hover:bg-[#2A2A30] border border-[#2A2A30] text-xs font-bold text-[#FFD08A] transition cursor-pointer"
                   >
                     <Award className="w-4 h-4" />
                     <span>شنیدن اجراهای +۹۰ کاربران</span>
@@ -1298,10 +1298,10 @@ export default function RadioStation({
               )}
 
               {nextSlot && (
-                <div className="pt-4 border-t border-[#382D42]/80 flex items-center justify-between gap-2 text-xs text-[#AAA0B4]">
+                <div className="pt-4 border-t border-[#2A2A30]/80 flex items-center justify-between gap-2 text-xs text-[#B9B9C0]">
                   <span>
                     برنامه بعدی:{' '}
-                    <span className="text-[#F7F3FA] font-bold">
+                    <span className="text-[#F5F5F2] font-bold">
                       {radio2?.grid?.next?.title || nextSlot.gridTitle || nextSlot.showTitle}
                       {nextEp?.title ? ` — ${nextEp.title}` : ''}
                     </span>
@@ -1316,14 +1316,14 @@ export default function RadioStation({
             {/* Listener Participation Card */}
             <form
               onSubmit={handleSubmitSuggestion}
-              className="lg:col-span-5 rounded-2xl border border-[#382D42] bg-[#211B29] p-5 space-y-3.5 text-right"
+              className="lg:col-span-5 rounded-2xl border border-[#2A2A30] bg-[#16161A] p-5 space-y-3.5 text-right"
             >
               <div className="space-y-1">
-                <h4 className="text-sm font-extrabold text-[#F7F3FA] flex items-center gap-1.5">
-                  <MessageSquare className="w-4 h-4 text-[#D66BA6]" />
+                <h4 className="text-sm font-extrabold text-[#F5F5F2] flex items-center gap-1.5">
+                  <MessageSquare className="w-4 h-4 text-[#F5B544]" />
                   <span>موضوع را خودت انتخاب کن؛ در رادیو توضیحش می‌دهیم و پخش می‌کنیم</span>
                 </h4>
-                <p className="text-[11px] text-[#AAA0B4]">
+                <p className="text-[11px] text-[#B9B9C0]">
                   پیام‌های شما مستقیم به استودیو تحریریه رادیو نوا می‌رسد و می‌تواند موضوع قسمت بعدی باشد.
                 </p>
               </div>
@@ -1333,8 +1333,8 @@ export default function RadioStation({
                   onClick={() => setSugKind('topic')}
                   className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                     sugKind === 'topic'
-                      ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
-                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                      ? 'bg-[#F5B544]/20 border-[#F5B544] text-[#F5F5F2]'
+                      : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0]'
                   }`}
                 >
                   پیشنهاد موضوع
@@ -1344,8 +1344,8 @@ export default function RadioStation({
                   onClick={() => setSugKind('question')}
                   className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                     sugKind === 'question'
-                      ? 'bg-[#D66BA6]/20 border-[#D66BA6] text-[#F0A7C8]'
-                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                      ? 'bg-[#F5B544]/20 border-[#F5B544] text-[#FFD08A]'
+                      : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0]'
                   }`}
                 >
                   پرسش از مجری
@@ -1355,7 +1355,7 @@ export default function RadioStation({
                 <select
                   value={sugShowId}
                   onChange={(e) => setSugShowId(e.target.value)}
-                  className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+                  className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
                 >
                   {(radio2?.shows || []).map((s) => (
                     <option key={s.id} value={s.id}>
@@ -1368,7 +1368,7 @@ export default function RadioStation({
                   value={sugName}
                   onChange={(e) => setSugName(e.target.value)}
                   placeholder="نام شما (اختیاری)"
-                  className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60"
+                  className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2] placeholder:text-[#B9B9C0]/60"
                 />
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -1377,7 +1377,7 @@ export default function RadioStation({
                     key={t}
                     type="button"
                     onClick={() => { setSugKind('topic'); setSugMessage(`موضوع انتخابی من: ${t} — لطفاً در رادیو نوا درباره‌اش توضیح دهید و پخش کنید.`); }}
-                    className="rounded-full border border-[#382D42] bg-[#15121B] px-2.5 py-1 text-[11px] font-bold text-[#F0A7C8] cursor-pointer"
+                    className="rounded-full border border-[#2A2A30] bg-[#0A0A0C] px-2.5 py-1 text-[11px] font-bold text-[#FFD08A] cursor-pointer"
                   >
                     {t}
                   </button>
@@ -1389,13 +1389,13 @@ export default function RadioStation({
                 onChange={(e) => setSugMessage(e.target.value)}
                 maxLength={600}
                 placeholder="دوست دارید در قسمت بعدی درباره کدام آهنگ، ساز یا تکنیک صحبت کنیم؟"
-                className="w-full rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60"
+                className="w-full rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2] placeholder:text-[#B9B9C0]/60"
               />
-              {sugNotice && <p className="text-[11px] text-[#F0A7C8]">{sugNotice}</p>}
+              {sugNotice && <p className="text-[11px] text-[#FFD08A]">{sugNotice}</p>}
               <button
                 type="submit"
                 disabled={sugBusy}
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-[#0A0A0C] text-xs font-bold transition cursor-pointer"
               >
                 {sugBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 <span>ارسال به استودیو رادیو</span>
@@ -1404,14 +1404,14 @@ export default function RadioStation({
           </div>
 
           {/* Weekly Grid (کنداکتور هفتگی) */}
-          <div className="rounded-2xl border border-[#382D42] bg-[#211B29] p-5 space-y-4 text-right">
+          <div className="rounded-2xl border border-[#2A2A30] bg-[#16161A] p-5 space-y-4 text-right">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-sm font-extrabold text-[#F7F3FA] flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-[#9B6BE0]" />
+              <h4 className="text-sm font-extrabold text-[#F5F5F2] flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#F5B544]" />
                 <span>کنداکتور هفتگی رادیو نوا (۲۴ساعته)</span>
               </h4>
               {radio2?.grid?.poetOfWeek && (
-                <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#9B6BE0]/15 border border-[#9B6BE0]/40 text-[#F0A7C8]">
+                <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#F5B544]/15 border border-[#F5B544]/40 text-[#FFD08A]">
                   شاعر هفته: {radio2.grid.poetOfWeek} · دوشنبه‌ها و تکرار جمعه
                 </span>
               )}
@@ -1424,8 +1424,8 @@ export default function RadioStation({
                   onClick={() => setGridDay(day)}
                   className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
                     (gridDay ?? tehranToday) === day
-                      ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
-                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
+                      ? 'bg-[#F5B544]/20 border-[#F5B544] text-[#F5F5F2]'
+                      : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2]'
                   }`}
                 >
                   {PERSIAN_WEEKDAYS[day]}{day === tehranToday ? ' · امروز' : ''}
@@ -1443,25 +1443,25 @@ export default function RadioStation({
                     return (
                       <div
                         key={`${cell.dayOfWeek}-${cell.blockId}`}
-                        className={`p-3.5 rounded-xl bg-[#15121B] border space-y-1.5 text-xs ${
-                          isCurrent ? 'border-[#9B6BE0] ring-1 ring-[#9B6BE0]/60' : 'border-[#382D42]'
+                        className={`p-3.5 rounded-xl bg-[#0A0A0C] border space-y-1.5 text-xs ${
+                          isCurrent ? 'border-[#F5B544] ring-1 ring-[#F5B544]/60' : 'border-[#2A2A30]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-[#F7F3FA]">
+                          <span className="font-bold text-[#F5F5F2]">
                             {cell.title}{isCurrent ? ' · در حال پخش' : ''}
                           </span>
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#292131] text-[#F0A7C8] tabular-nums">
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#1F1F24] text-[#FFD08A] tabular-nums">
                             {formatScheduleTime(cell.startMinute)} تا {formatScheduleTime(cell.endMinute % 1440)}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#AAA0B4] leading-5">{cell.description}</p>
+                        <p className="text-[11px] text-[#B9B9C0] leading-5">{cell.description}</p>
                         {cell.contentTitle ? (
-                          <p className="text-[11px] text-[#9B6BE0] line-clamp-1">
+                          <p className="text-[11px] text-[#F5B544] line-clamp-1">
                             {cell.contentKind === 'track' ? 'اجرای کاربر: ' : 'منتخب این خانه: '}{cell.contentTitle}
                           </p>
                         ) : (
-                          <p className="text-[11px] text-[#AAA0B4]">قسمت این خانه در حال آماده‌سازی است.</p>
+                          <p className="text-[11px] text-[#B9B9C0]">قسمت این خانه در حال آماده‌سازی است.</p>
                         )}
                       </div>
                     );
@@ -1470,17 +1470,17 @@ export default function RadioStation({
             ) : todaySlots.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 {todaySlots.map((slot) => (
-                  <div key={slot.id} className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] space-y-1.5 text-xs">
-                    <p className="font-bold text-[#F7F3FA]">{slot.gridTitle || slot.showTitle}</p>
-                    <p className="text-[11px] text-[#AAA0B4]">
+                  <div key={slot.id} className="p-3.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] space-y-1.5 text-xs">
+                    <p className="font-bold text-[#F5F5F2]">{slot.gridTitle || slot.showTitle}</p>
+                    <p className="text-[11px] text-[#B9B9C0]">
                       {PERSIAN_WEEKDAYS[slot.dayOfWeek]} · ساعت {formatScheduleTime(slot.startMinute)} ({slot.durationMinutes} دقیقه)
                     </p>
-                    {slot.episodeTitle && <p className="text-[11px] text-[#9B6BE0] line-clamp-1">{slot.episodeTitle}</p>}
+                    {slot.episodeTitle && <p className="text-[11px] text-[#F5B544] line-clamp-1">{slot.episodeTitle}</p>}
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-[11px] text-[#AAA0B4]">جدول پخش در حال بارگذاری است.</p>
+              <p className="text-[11px] text-[#B9B9C0]">جدول پخش در حال بارگذاری است.</p>
             )}
           </div>
         </div>
@@ -1498,22 +1498,22 @@ export default function RadioStation({
                 setPodcastCategory('all');
                 setRadio2Mode('podcasts');
               }}
-              className={`rounded-2xl border border-[#382D42] bg-gradient-to-b ${show.coverTone} p-5 text-right flex flex-col justify-between gap-4 hover:border-[#9B6BE0] transition cursor-pointer`}
+              className={`rounded-2xl border border-[#2A2A30] bg-gradient-to-b ${show.coverTone} p-5 text-right flex flex-col justify-between gap-4 hover:border-[#F5B544] transition cursor-pointer`}
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
-                  <span className="px-2 py-0.5 rounded-full bg-[#15121B]/70 text-[#F0A7C8]">
+                  <span className="px-2 py-0.5 rounded-full bg-[#0A0A0C]/70 text-[#FFD08A]">
                     {show.categoryLabel}
                   </span>
                   {show.isFutureSlot && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#D66BA6]/20 text-[#F7F3FA]">به‌زودی</span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#F5B544]/20 text-[#F5F5F2]">به‌زودی</span>
                   )}
                 </div>
-                <h3 className="text-base font-extrabold text-[#F7F3FA]">{show.title}</h3>
-                <p className="text-xs text-[#AAA0B4] leading-6">{show.description}</p>
+                <h3 className="text-base font-extrabold text-[#F5F5F2]">{show.title}</h3>
+                <p className="text-xs text-[#B9B9C0] leading-6">{show.description}</p>
               </div>
-              <div className="pt-3 border-t border-white/10 space-y-1 text-[11px] text-[#AAA0B4]">
-                <p className="text-[#F7F3FA] font-medium">{show.scheduleLabel}</p>
+              <div className="pt-3 border-t border-white/10 space-y-1 text-[11px] text-[#B9B9C0]">
+                <p className="text-[#F5F5F2] font-medium">{show.scheduleLabel}</p>
                 <p>
                   {show.episodesCount} قسمت · {show.totalPlays} پخش
                 </p>
@@ -1526,22 +1526,22 @@ export default function RadioStation({
       {/* RADIO 2.0: PODCASTS ARCHIVE */}
       {radio2Mode === 'podcasts' && (
         <div className="space-y-4 text-right">
-          <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+          <div className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3">
             <div className="flex flex-wrap items-center gap-3">
               <div className="relative flex-1 min-w-[200px]">
-                <Search className="w-4 h-4 text-[#AAA0B4] absolute right-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#B9B9C0] absolute right-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={podcastQuery}
                   onChange={(e) => setPodcastQuery(e.target.value)}
                   placeholder="جست‌وجو در آرشیو پادکست‌ها..."
-                  className="w-full rounded-xl bg-[#15121B] border border-[#382D42] pr-9 pl-3 py-2 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60"
+                  className="w-full rounded-xl bg-[#0A0A0C] border border-[#2A2A30] pr-9 pl-3 py-2 text-xs text-[#F5F5F2] placeholder:text-[#B9B9C0]/60"
                 />
               </div>
               <select
                 value={podcastSort}
                 onChange={(e) => setPodcastSort(e.target.value === 'popular' ? 'popular' : 'newest')}
-                className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+                className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
               >
                 <option value="newest">جدیدترین</option>
                 <option value="popular">پربازدیدترین</option>
@@ -1550,7 +1550,7 @@ export default function RadioStation({
                 <button
                   type="button"
                   onClick={() => setPodcastShowFilter(null)}
-                  className="px-3 py-2 rounded-xl bg-[#292131] border border-[#9B6BE0]/50 text-xs text-[#F0A7C8] cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-[#1F1F24] border border-[#F5B544]/50 text-xs text-[#FFD08A] cursor-pointer"
                 >
                   حذف فیلتر برنامه
                 </button>
@@ -1567,8 +1567,8 @@ export default function RadioStation({
                   }}
                   className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
                     podcastCategory === cat.slug && !podcastShowFilter
-                      ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
-                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                      ? 'bg-[#F5B544]/20 border-[#F5B544] text-[#F5F5F2]'
+                      : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0]'
                   }`}
                 >
                   {cat.label}
@@ -1578,10 +1578,10 @@ export default function RadioStation({
           </div>
 
           {filteredPodcasts.length === 0 ? (
-            <div className="p-10 rounded-2xl bg-[#211B29] border border-[#382D42] text-center space-y-2">
-              <Headphones className="w-7 h-7 text-[#9B6BE0] mx-auto opacity-75" />
-              <p className="text-sm font-bold text-[#F7F3FA]">هنوز قسمتی در این آرشیو منتشر نشده است</p>
-              <p className="text-xs text-[#AAA0B4]">
+            <div className="p-10 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center space-y-2">
+              <Headphones className="w-7 h-7 text-[#F5B544] mx-auto opacity-75" />
+              <p className="text-sm font-bold text-[#F5F5F2]">هنوز قسمتی در این آرشیو منتشر نشده است</p>
+              <p className="text-xs text-[#B9B9C0]">
                 قسمت‌های جدید پس از تولید و تایید مدیر در استودیو رادیو هوشمند اینجا قرار می‌گیرند.
               </p>
             </div>
@@ -1592,30 +1592,30 @@ export default function RadioStation({
                 return (
                   <div
                     key={ep.id}
-                    className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] hover:border-[#9B6BE0]/60 transition flex flex-col justify-between gap-4"
+                    className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] hover:border-[#F5B544]/60 transition flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="text-[#F0A7C8] font-semibold">{ep.showTitle}</span>
-                        <span className="text-[#AAA0B4] tabular-nums">{formatRadioDuration(ep.durationSeconds)}</span>
+                        <span className="text-[#FFD08A] font-semibold">{ep.showTitle}</span>
+                        <span className="text-[#B9B9C0] tabular-nums">{formatRadioDuration(ep.durationSeconds)}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setSelectedEpisodeId(ep.id)}
                         className="text-right w-full cursor-pointer"
                       >
-                        <h4 className="text-sm font-extrabold text-[#F7F3FA] hover:text-[#F0A7C8] transition">
+                        <h4 className="text-sm font-extrabold text-[#F5F5F2] hover:text-[#FFD08A] transition">
                           {ep.title}
                         </h4>
                       </button>
-                      <p className="text-xs text-[#AAA0B4] line-clamp-2 leading-6">{ep.summary}</p>
+                      <p className="text-xs text-[#B9B9C0] line-clamp-2 leading-6">{ep.summary}</p>
                     </div>
-                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#382D42]">
+                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#2A2A30]">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => handlePlayRadio2Episode(ep)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold cursor-pointer"
                         >
                           {isEpPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                           <span>{isEpPlaying ? 'توقف' : 'پخش'}</span>
@@ -1623,19 +1623,19 @@ export default function RadioStation({
                         <button
                           type="button"
                           onClick={() => setSelectedEpisodeId(ep.id)}
-                          className="px-2.5 py-1.5 rounded-xl bg-[#292131] border border-[#382D42] text-[11px] text-[#F7F3FA] cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-xl bg-[#1F1F24] border border-[#2A2A30] text-[11px] text-[#F5F5F2] cursor-pointer"
                         >
                           متن و جزئیات
                         </button>
                       </div>
-                      <div className="flex items-center gap-1.5 text-[11px] text-[#AAA0B4]">
+                      <div className="flex items-center gap-1.5 text-[11px] text-[#B9B9C0]">
                         <button
                           type="button"
                           onClick={() => handleToggleEpisodeLike(ep)}
                           className={`p-1.5 rounded-lg border cursor-pointer ${
                             ep.likedByMe
-                              ? 'border-[#D66BA6] text-[#F0A7C8]'
-                              : 'border-[#382D42] hover:text-[#F7F3FA]'
+                              ? 'border-[#F5B544] text-[#FFD08A]'
+                              : 'border-[#2A2A30] hover:text-[#F5F5F2]'
                           }`}
                           aria-label="پسندیدن"
                         >
@@ -1646,8 +1646,8 @@ export default function RadioStation({
                           onClick={() => handleToggleEpisodeBookmark(ep)}
                           className={`p-1.5 rounded-lg border cursor-pointer ${
                             ep.bookmarkedByMe
-                              ? 'border-[#9B6BE0] text-[#9B6BE0]'
-                              : 'border-[#382D42] hover:text-[#F7F3FA]'
+                              ? 'border-[#F5B544] text-[#F5B544]'
+                              : 'border-[#2A2A30] hover:text-[#F5F5F2]'
                           }`}
                           aria-label="ذخیره"
                         >
@@ -1668,12 +1668,12 @@ export default function RadioStation({
       <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* LEFT: Curated Audio Console */}
-        <div className="lg:col-span-6 bg-[#221729] border border-white/10 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
+        <div className="lg:col-span-6 bg-[#17171B] border border-white/10 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
           <SectionWatermark variant="radio" />
 
           <div className="relative z-10 space-y-4 text-right">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-semibold text-[#F0B6C2] flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-[#FFD9A0] flex items-center gap-1.5">
                 <RadioTower className="w-4 h-4" />
                 <span>
                   {track.kind === 'broadcast'
@@ -1714,7 +1714,7 @@ export default function RadioStation({
                   href={INSTAGRAM_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#D66BA6]/15 hover:bg-[#D66BA6]/25 border border-[#D66BA6]/40 text-[#F0A7C8] text-[11px] font-bold transition"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F5B544]/15 hover:bg-[#F5B544]/25 border border-[#F5B544]/40 text-[#FFD08A] text-[11px] font-bold transition"
                 >
                   <span>اینستاگرام نوا</span>
                 </a>
@@ -1722,17 +1722,17 @@ export default function RadioStation({
                   href={TELEGRAM_SUPPORT_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#160F1C] hover:bg-white/5 border border-white/10 text-slate-300 hover:text-white text-[11px] font-semibold transition"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#101013] hover:bg-white/5 border border-white/10 text-slate-300 hover:text-white text-[11px] font-semibold transition"
                 >
                   <span>ارتباط با مدیریت:</span>
-                  <span dir="ltr" className="font-mono text-[#F0B6C2]">{TELEGRAM_SUPPORT_HANDLE}</span>
+                  <span dir="ltr" className="font-mono text-[#FFD9A0]">{TELEGRAM_SUPPORT_HANDLE}</span>
                 </a>
               </div>
             </div>
           </div>
 
           {/* Tuner Display Card */}
-          <div className="relative z-10 my-7 bg-[#160F1C] border border-white/10 rounded-xl p-5 text-center space-y-4 overflow-hidden">
+          <div className="relative z-10 my-7 bg-[#101013] border border-white/10 rounded-xl p-5 text-center space-y-4 overflow-hidden">
             <div className="absolute inset-x-0 bottom-0 h-12 opacity-25 flex items-end justify-center gap-1.5 px-6 pointer-events-none">
               {EQ_BAR_PATTERN.map((barHeight, i) => (
                 <motion.div
@@ -1759,7 +1759,7 @@ export default function RadioStation({
                         }
                       : { duration: 0.25 }
                   }
-                  className="w-1 h-full bg-[#B84A69] rounded-t origin-bottom"
+                  className="w-1 h-full bg-[#F5B544] rounded-t origin-bottom"
                 />
               ))}
             </div>
@@ -1783,7 +1783,7 @@ export default function RadioStation({
                       TUNING...
                     </span>
                   ) : (
-                    <span className="text-3xl sm:text-4xl font-black text-[#F0B6C2] font-mono tracking-wide block">
+                    <span className="text-3xl sm:text-4xl font-black text-[#FFD9A0] font-mono tracking-wide block">
                       {track.frequency}
                     </span>
                   )}
@@ -1799,7 +1799,7 @@ export default function RadioStation({
               <div className="h-1.5 bg-white/10 rounded-full relative overflow-hidden">
                 {track.kind === 'broadcast' ? (
                   <div
-                    className="h-full bg-[#B84A69] transition-all duration-150"
+                    className="h-full bg-[#F5B544] transition-all duration-150"
                     style={{ width: `${audioProgress}%` }}
                   />
                 ) : (
@@ -1810,7 +1810,7 @@ export default function RadioStation({
                         : `${((safeIdx + 1) / Math.max(allStations.length, 1)) * 85}%`,
                     }}
                     transition={{ type: 'spring', damping: 18 }}
-                    className="absolute top-0 w-2 h-full bg-[#B84A69] rounded-full"
+                    className="absolute top-0 w-2 h-full bg-[#F5B544] rounded-full"
                   />
                 )}
               </div>
@@ -1824,10 +1824,10 @@ export default function RadioStation({
                 type="button"
                 onClick={handleRandomTune}
                 disabled={isTuning}
-                className="px-3.5 py-2.5 bg-[#160F1C] hover:bg-white/5 border border-white/10 rounded-full transition text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3.5 py-2.5 bg-[#101013] hover:bg-white/5 border border-white/10 rounded-full transition text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 title="انتخاب موج تصادفی"
               >
-                <Shuffle className={`w-4 h-4 ${isTuning ? 'animate-spin text-[#F0B6C2]' : ''}`} />
+                <Shuffle className={`w-4 h-4 ${isTuning ? 'animate-spin text-[#FFD9A0]' : ''}`} />
                 <span className="text-xs font-semibold">ایستگاه تصادفی</span>
               </button>
 
@@ -1837,8 +1837,8 @@ export default function RadioStation({
                 disabled={isTuning}
                 className={`p-4 rounded-full transition flex items-center justify-center cursor-pointer ${
                   isPlaying
-                    ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                    : 'bg-[#B84A69] hover:bg-[#A03A58] text-white'
+                    ? 'bg-rose-600 hover:bg-rose-500 text-[#0A0A0C]'
+                    : 'bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C]'
                 }`}
                 title={isPlaying ? 'توقف پخش' : 'پخش اثر'}
               >
@@ -1853,7 +1853,7 @@ export default function RadioStation({
                 type="button"
                 onClick={handleNextTrack}
                 disabled={isTuning}
-                className="p-3 bg-[#160F1C] hover:bg-white/5 border border-white/10 rounded-full transition text-slate-200 cursor-pointer"
+                className="p-3 bg-[#101013] hover:bg-white/5 border border-white/10 rounded-full transition text-slate-200 cursor-pointer"
                 title="اثر بعدی"
               >
                 <SkipForward className="w-4 h-4" />
@@ -1869,37 +1869,37 @@ export default function RadioStation({
         </div>
 
         {/* RIGHT: Track Details & Coach Feedback */}
-        <div className="lg:col-span-6 bg-[#221729] border border-white/10 rounded-2xl p-6 flex flex-col justify-between">
+        <div className="lg:col-span-6 bg-[#17171B] border border-white/10 rounded-2xl p-6 flex flex-col justify-between">
           <div className="space-y-5 text-right">
             <div className="border-b border-white/10 pb-4 flex items-start justify-between gap-3">
               <div>
                 <span className="text-xs text-slate-400">مشخصات اجرایی اثر</span>
                 <h4 className="text-sm font-bold text-white mt-1 flex items-center gap-2 justify-start">
-                  <Disc className={`w-4 h-4 text-[#F0B6C2] ${isPlaying ? 'animate-spin' : ''}`} />
+                  <Disc className={`w-4 h-4 text-[#FFD9A0] ${isPlaying ? 'animate-spin' : ''}`} />
                   <span>{track.title}</span>
                 </h4>
               </div>
               {track.scoreOverall && (
-                <span className="text-xs font-bold text-[#F0B6C2] tabular-nums shrink-0">
+                <span className="text-xs font-bold text-[#FFD9A0] tabular-nums shrink-0">
                   امتیاز {track.scoreOverall}%
                 </span>
               )}
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="bg-[#160F1C] p-3.5 rounded-xl border border-white/10">
+              <div className="bg-[#101013] p-3.5 rounded-xl border border-white/10">
                 <span className="text-[11px] text-slate-400 block">اجراکننده / هنرمند:</span>
                 <span className="font-bold text-white mt-1 block">{track.vocalist}</span>
               </div>
-              <div className="bg-[#160F1C] p-3.5 rounded-xl border border-white/10">
+              <div className="bg-[#101013] p-3.5 rounded-xl border border-white/10">
                 <span className="text-[11px] text-slate-400 block">ژانر طنین:</span>
-                <span className="font-bold text-[#F0B6C2] mt-1 block">{track.farsiCategory}</span>
+                <span className="font-bold text-[#FFD9A0] mt-1 block">{track.farsiCategory}</span>
               </div>
-              <div className="bg-[#160F1C] p-3.5 rounded-xl border border-white/10">
+              <div className="bg-[#101013] p-3.5 rounded-xl border border-white/10">
                 <span className="text-[11px] text-slate-400 block">اثر مرجع:</span>
                 <span className="font-bold text-white mt-1 block">{track.poemAuthor}</span>
               </div>
-              <div className="bg-[#160F1C] p-3.5 rounded-xl border border-white/10">
+              <div className="bg-[#101013] p-3.5 rounded-xl border border-white/10">
                 <span className="text-[11px] text-slate-400 block">نوع پخش:</span>
                 <span className="font-bold text-white mt-1 block">
                   {track.kind === 'broadcast' ? 'صدای واقعی کاربر' : 'فرکانس مرجع'}
@@ -1907,10 +1907,10 @@ export default function RadioStation({
               </div>
             </div>
 
-            <div className="bg-[#B84A69]/10 border border-[#B84A69]/25 p-4 rounded-xl space-y-2">
+            <div className="bg-[#F5B544]/10 border border-[#F5B544]/25 p-4 rounded-xl space-y-2">
               <div className="flex items-center gap-2 justify-start">
-                <Award className="w-4 h-4 text-[#F0B6C2]" />
-                <span className="text-xs font-bold text-[#F0B6C2]">تحلیل فنی مربی هوشمند</span>
+                <Award className="w-4 h-4 text-[#FFD9A0]" />
+                <span className="text-xs font-bold text-[#FFD9A0]">تحلیل فنی مربی هوشمند</span>
               </div>
               <p className="text-xs text-slate-200 leading-loose text-right line-clamp-4">
                 {track.coachReview}
@@ -1925,7 +1925,7 @@ export default function RadioStation({
                   className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full transition border cursor-pointer ${
                     activeHasLiked
                       ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
-                      : 'bg-[#160F1C] border-white/10 text-slate-300 hover:border-white/25'
+                      : 'bg-[#101013] border-white/10 text-slate-300 hover:border-white/25'
                   }`}
                 >
                   <Heart className={`w-3.5 h-3.5 ${activeHasLiked ? 'fill-rose-500 stroke-none' : ''}`} />
@@ -1935,7 +1935,7 @@ export default function RadioStation({
                 <button
                   type="button"
                   onClick={() => openGraphicCardForTrack(track)}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#B84A69]/15 border border-[#B84A69]/40 text-[#F0B6C2] hover:text-white transition cursor-pointer"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F5B544]/15 border border-[#F5B544]/40 text-[#FFD9A0] hover:text-white transition cursor-pointer"
                 >
                   <ImageIcon className="w-3.5 h-3.5" />
                   <span>کارت گرافیکی</span>
@@ -1954,7 +1954,7 @@ export default function RadioStation({
                 <button
                   type="button"
                   onClick={() => handleShare(track.id)}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#160F1C] border border-white/10 text-slate-300 hover:border-white/25 transition cursor-pointer"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#101013] border border-white/10 text-slate-300 hover:border-white/25 transition cursor-pointer"
                 >
                   {copiedId === track.id ? (
                     <>
@@ -1977,11 +1977,11 @@ export default function RadioStation({
       </div>
 
       {/* PUBLIC SOCIAL AUDIO FEED (REAL USER RECORDINGS +90) */}
-      <div className="bg-[#221729] border border-white/10 rounded-2xl p-6 space-y-5">
+      <div className="bg-[#17171B] border border-white/10 rounded-2xl p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div className="text-right">
             <h4 className="text-base font-bold text-white flex items-center gap-2">
-              <Mic className="w-4 h-4 text-[#F0B6C2]" />
+              <Mic className="w-4 h-4 text-[#FFD9A0]" />
               <span>تالار اجتماعی رادیو نوا (آثار +۹۰ کاربران)</span>
             </h4>
             <p className="text-xs text-slate-400 mt-1">
@@ -1990,12 +1990,12 @@ export default function RadioStation({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap bg-[#160F1C] p-1 rounded-full border border-white/10 text-[11px] font-semibold gap-1">
+            <div className="flex flex-wrap bg-[#101013] p-1 rounded-full border border-white/10 text-[11px] font-semibold gap-1">
               <button
                 type="button"
                 onClick={() => setFeedFilter('all')}
                 className={`px-3 py-1 rounded-full cursor-pointer transition ${
-                  feedFilter === 'all' ? 'bg-[#B84A69] text-white' : 'text-slate-400 hover:text-white'
+                  feedFilter === 'all' ? 'bg-[#F5B544] text-[#0A0A0C]' : 'text-slate-400 hover:text-[#0A0A0C]'
                 }`}
               >
                 همه
@@ -2004,7 +2004,7 @@ export default function RadioStation({
                 type="button"
                 onClick={() => setFeedFilter('poetry')}
                 className={`px-3 py-1 rounded-full cursor-pointer transition ${
-                  feedFilter === 'poetry' ? 'bg-[#B84A69] text-white' : 'text-slate-400 hover:text-white'
+                  feedFilter === 'poetry' ? 'bg-[#F5B544] text-[#0A0A0C]' : 'text-slate-400 hover:text-[#0A0A0C]'
                 }`}
               >
                 شعر و دکلمه
@@ -2013,7 +2013,7 @@ export default function RadioStation({
                 type="button"
                 onClick={() => setFeedFilter('singing')}
                 className={`px-3 py-1 rounded-full cursor-pointer transition ${
-                  feedFilter === 'singing' ? 'bg-[#B84A69] text-white' : 'text-slate-400 hover:text-white'
+                  feedFilter === 'singing' ? 'bg-[#F5B544] text-[#0A0A0C]' : 'text-slate-400 hover:text-[#0A0A0C]'
                 }`}
               >
                 آواز و تصنیف
@@ -2022,14 +2022,14 @@ export default function RadioStation({
                 type="button"
                 onClick={() => setFeedFilter('instrument')}
                 className={`px-3 py-1 rounded-full cursor-pointer transition ${
-                  feedFilter === 'instrument' ? 'bg-[#B84A69] text-white' : 'text-slate-400 hover:text-white'
+                  feedFilter === 'instrument' ? 'bg-[#F5B544] text-[#0A0A0C]' : 'text-slate-400 hover:text-[#0A0A0C]'
                 }`}
               >
                 نوازندگی ساز
               </button>
             </div>
 
-            <div className="flex bg-[#160F1C] p-1 rounded-full border border-white/10 text-[11px] font-semibold gap-1">
+            <div className="flex bg-[#101013] p-1 rounded-full border border-white/10 text-[11px] font-semibold gap-1">
               <button
                 type="button"
                 onClick={() => setFeedSort('newest')}
@@ -2054,9 +2054,9 @@ export default function RadioStation({
               type="button"
               onClick={fetchBroadcastQueue}
               disabled={isLoadingTracks}
-              className="px-3.5 py-2 rounded-full bg-[#160F1C] hover:bg-white/5 border border-white/10 text-xs font-semibold text-slate-300 flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-full bg-[#101013] hover:bg-white/5 border border-white/10 text-xs font-semibold text-slate-300 flex items-center gap-1.5 cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingTracks ? 'animate-spin text-[#F0B6C2]' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingTracks ? 'animate-spin text-[#FFD9A0]' : ''}`} />
               <span>بروزرسانی</span>
             </button>
 
@@ -2065,8 +2065,8 @@ export default function RadioStation({
               onClick={handleToggleAdminPanel}
               className={`px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                 isAdminPanelOpen
-                  ? 'bg-[#B84A69] border-[#B84A69] text-white'
-                  : 'bg-[#160F1C] border-white/15 text-[#F0B6C2] hover:text-white'
+                  ? 'bg-[#F5B544] border-[#F5B544] text-[#0A0A0C]'
+                  : 'bg-[#101013] border-white/15 text-[#FFD9A0] hover:text-[#0A0A0C]'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -2077,11 +2077,11 @@ export default function RadioStation({
 
         {/* ADMIN MODERATION CONSOLE */}
         {isAdminPanelOpen && (
-          <div className="bg-[#160F1C] border border-[#B84A69]/45 rounded-2xl p-5 space-y-4 text-right">
+          <div className="bg-[#101013] border border-[#F5B544]/45 rounded-2xl p-5 space-y-4 text-right">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
               <div>
                 <h5 className="text-sm font-bold text-white flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#F0B6C2]" />
+                  <ShieldCheck className="w-4 h-4 text-[#FFD9A0]" />
                   <span>پنل تایید و نظارت مدیر رادیو نوا</span>
                 </h5>
                 <p className="text-[11px] text-slate-400 mt-0.5">
@@ -2094,7 +2094,7 @@ export default function RadioStation({
                     type="button"
                     onClick={() => fetchAdminTracks(adminToken)}
                     disabled={adminLoading}
-                    className="px-3 py-1.5 rounded-full bg-[#221729] border border-white/10 text-[11px] font-semibold text-slate-300 hover:text-white flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 rounded-full bg-[#17171B] border border-white/10 text-[11px] font-semibold text-slate-300 hover:text-white flex items-center gap-1 cursor-pointer"
                   >
                     <RefreshCw className={`w-3 h-3 ${adminLoading ? 'animate-spin' : ''}`} />
                     <span>بروزرسانی صف</span>
@@ -2129,20 +2129,20 @@ export default function RadioStation({
                       value={adminPassword}
                       onChange={(e) => setAdminPassword(e.target.value)}
                       placeholder="رمز عبور ادمین (۸+ کاراکتر)"
-                      className="bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2 text-xs text-white outline-none"
+                      className="bg-[#17171B] border border-white/15 focus:border-[#F5B544] rounded-xl px-3.5 py-2 text-xs text-white outline-none"
                     />
                     <input
                       type="password"
                       value={adminConfirmPassword}
                       onChange={(e) => setAdminConfirmPassword(e.target.value)}
                       placeholder="تکرار رمز عبور ادمین"
-                      className="bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2 text-xs text-white outline-none"
+                      className="bg-[#17171B] border border-white/15 focus:border-[#F5B544] rounded-xl px-3.5 py-2 text-xs text-white outline-none"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={adminLoading}
-                    className="px-5 py-2 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="px-5 py-2 rounded-full bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     {adminLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
                     <span>ثبت رمز و ورود به پنل ادمین</span>
@@ -2155,12 +2155,12 @@ export default function RadioStation({
                     value={adminPassword}
                     onChange={(e) => setAdminPassword(e.target.value)}
                     placeholder="رمز عبور ادمین رادیو..."
-                    className="flex-1 bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-full px-4 py-2 text-xs text-white outline-none"
+                    className="flex-1 bg-[#17171B] border border-white/15 focus:border-[#F5B544] rounded-full px-4 py-2 text-xs text-white outline-none"
                   />
                   <button
                     type="submit"
                     disabled={adminLoading}
-                    className="px-5 py-2 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="px-5 py-2 rounded-full bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {adminLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
                     <span>ورود مدیر</span>
@@ -2169,7 +2169,7 @@ export default function RadioStation({
               )
             ) : (
               <div className="space-y-4">
-                <div className="bg-[#221729] border border-white/10 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="bg-[#17171B] border border-white/10 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0 space-y-1 text-right">
                     <div className="text-xs font-bold text-white flex items-center gap-1.5">
                       <Rss className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -2178,7 +2178,7 @@ export default function RadioStation({
                     <p className="text-[11px] text-slate-400">
                       این لینک را یک‌بار در بخش YouTube Studio &gt; New podcast &gt; Submit RSS feed ثبت کنید:
                     </p>
-                    <div dir="ltr" className="text-[11px] font-mono text-[#F0B6C2] truncate">
+                    <div dir="ltr" className="text-[11px] font-mono text-[#FFD9A0] truncate">
                       {typeof window !== 'undefined' ? `${window.location.origin}${PODCAST_RSS_PATH}` : PODCAST_RSS_PATH}
                     </div>
                   </div>
@@ -2194,7 +2194,7 @@ export default function RadioStation({
                         setRssCopied(true);
                         setTimeout(() => setRssCopied(false), 2500);
                       }}
-                      className="px-3.5 py-2 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      className="px-3.5 py-2 rounded-full bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
                       {rssCopied ? <Check className="w-3.5 h-3.5" /> : <Rss className="w-3.5 h-3.5" />}
                       <span>{rssCopied ? 'لینک RSS کپی شد' : 'کپی لینک RSS'}</span>
@@ -2203,7 +2203,7 @@ export default function RadioStation({
                       href={PODCAST_RSS_PATH}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-3 py-2 rounded-full bg-[#160F1C] border border-white/15 text-[11px] font-semibold text-slate-300 hover:text-white whitespace-nowrap"
+                      className="px-3 py-2 rounded-full bg-[#101013] border border-white/15 text-[11px] font-semibold text-slate-300 hover:text-white whitespace-nowrap"
                     >
                       مشاهده XML
                     </a>
@@ -2212,10 +2212,10 @@ export default function RadioStation({
 
                 {/* Waveform Video Generator Status & Output */}
                 {generatingVideo && (
-                  <div className="bg-[#221729] border border-[#B84A69]/45 rounded-xl p-4 space-y-2.5">
+                  <div className="bg-[#17171B] border border-[#F5B544]/45 rounded-xl p-4 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <Loader2 className="w-4 h-4 text-[#F0B6C2] animate-spin shrink-0" />
+                        <Loader2 className="w-4 h-4 text-[#FFD9A0] animate-spin shrink-0" />
                         <span className="text-xs font-bold text-white truncate">
                           در حال رندر{' '}
                           {generatingVideo.format === 'shorts'
@@ -2225,7 +2225,7 @@ export default function RadioStation({
                         </span>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-xs font-bold text-[#F0B6C2] tabular-nums">
+                        <span className="text-xs font-bold text-[#FFD9A0] tabular-nums">
                           {generatingVideo.progress}٪
                         </span>
                         <button
@@ -2240,7 +2240,7 @@ export default function RadioStation({
                     </div>
                     <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-l from-[#B84A69] to-sky-400 transition-all duration-200"
+                        className="h-full bg-gradient-to-l from-[#F5B544] to-sky-400 transition-all duration-200"
                         style={{ width: `${Math.max(3, generatingVideo.progress)}%` }}
                       />
                     </div>
@@ -2251,7 +2251,7 @@ export default function RadioStation({
                 )}
 
                 {generatedVideo && !generatingVideo && (
-                  <div className="bg-[#221729] border border-emerald-500/40 rounded-xl p-4 space-y-3">
+                  <div className="bg-[#17171B] border border-emerald-500/40 rounded-xl p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0 space-y-0.5">
                         <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
@@ -2282,7 +2282,7 @@ export default function RadioStation({
                         <button
                           type="button"
                           onClick={clearGeneratedVideo}
-                          className="p-1.5 rounded-full bg-[#160F1C] border border-white/15 text-slate-400 hover:text-white cursor-pointer"
+                          className="p-1.5 rounded-full bg-[#101013] border border-white/15 text-slate-400 hover:text-white cursor-pointer"
                           title="بستن پیش‌نمایش"
                         >
                           <X className="w-3.5 h-3.5" />
@@ -2314,7 +2314,7 @@ export default function RadioStation({
                           <span>صف در انتظار تایید ({pendingList.length})</span>
                         </div>
                         {pendingList.length === 0 ? (
-                          <div className="bg-[#221729] border border-white/10 rounded-xl p-3 text-xs text-slate-400">
+                          <div className="bg-[#17171B] border border-white/10 rounded-xl p-3 text-xs text-slate-400">
                             در حال حاضر اثر جدیدی در صف انتظار نیست.
                           </div>
                         ) : (
@@ -2322,7 +2322,7 @@ export default function RadioStation({
                             {pendingList.map((item) => (
                               <div
                                 key={item.id}
-                                className="bg-[#221729] border border-amber-500/35 rounded-xl p-3.5 space-y-2.5"
+                                className="bg-[#17171B] border border-amber-500/35 rounded-xl p-3.5 space-y-2.5"
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="min-w-0">
@@ -2338,19 +2338,19 @@ export default function RadioStation({
                                       type="button"
                                       onClick={() => handleAdminPreviewTrack(item)}
                                       disabled={adminBusyTrackId === item.id}
-                                      className="px-3 py-1.5 rounded-full bg-[#160F1C] border border-white/15 text-[11px] font-semibold text-slate-200 hover:text-white flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                                      className="px-3 py-1.5 rounded-full bg-[#101013] border border-white/15 text-[11px] font-semibold text-slate-200 hover:text-white flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                                     >
-                                      <Volume2 className="w-3.5 h-3.5 text-[#F0B6C2]" />
+                                      <Volume2 className="w-3.5 h-3.5 text-[#FFD9A0]" />
                                       <span>{adminPreview?.id === item.id ? 'بستن پخش' : 'شنیدن اثر'}</span>
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => handleGenerateTrackVideo(item, 'shorts')}
                                       disabled={Boolean(generatingVideo) || adminBusyTrackId === item.id}
-                                      className="px-3 py-1.5 rounded-full bg-[#B84A69]/15 hover:bg-[#B84A69]/30 disabled:opacity-45 border border-[#B84A69]/40 text-[11px] font-bold text-[#E9D5FF] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                                      className="px-3 py-1.5 rounded-full bg-[#F5B544]/15 hover:bg-[#F5B544]/30 disabled:opacity-45 border border-[#F5B544]/40 text-[11px] font-bold text-[#FFE3B3] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                                       title="ساخت خودکار ویدیوی عمودی ۹:۱۶ برای YouTube Shorts و اینستاگرام"
                                     >
-                                      <Smartphone className="w-3.5 h-3.5 text-[#F0B6C2]" />
+                                      <Smartphone className="w-3.5 h-3.5 text-[#FFD9A0]" />
                                       <span>شورتس ۹:۱۶</span>
                                     </button>
                                     <button
@@ -2401,7 +2401,7 @@ export default function RadioStation({
                             {liveList.map((item) => (
                               <div
                                 key={item.id}
-                                className="bg-[#221729] border border-white/10 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                                className="bg-[#17171B] border border-white/10 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
                               >
                                 <div className="min-w-0 flex-1">
                                   <div className="font-bold text-white truncate">{item.performerName}</div>
@@ -2414,10 +2414,10 @@ export default function RadioStation({
                                     type="button"
                                     onClick={() => handleGenerateTrackVideo(item, 'shorts')}
                                     disabled={Boolean(generatingVideo) || adminBusyTrackId === item.id}
-                                    className="px-2.5 py-1 rounded-full bg-[#B84A69]/15 hover:bg-[#B84A69]/30 disabled:opacity-45 border border-[#B84A69]/35 text-[11px] font-semibold text-[#E9D5FF] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                                    className="px-2.5 py-1 rounded-full bg-[#F5B544]/15 hover:bg-[#F5B544]/30 disabled:opacity-45 border border-[#F5B544]/35 text-[11px] font-semibold text-[#FFE3B3] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                                     title="تولید ویدیوی شورتس ۹:۱۶"
                                   >
-                                    <Smartphone className="w-3 h-3 text-[#F0B6C2]" />
+                                    <Smartphone className="w-3 h-3 text-[#FFD9A0]" />
                                     <span>شورتس</span>
                                   </button>
                                   <button
@@ -2455,11 +2455,11 @@ export default function RadioStation({
         )}
 
         {!dbConfigured ? (
-          <div className="bg-[#160F1C] border border-amber-500/30 rounded-xl p-4 text-xs text-amber-200 leading-relaxed text-right">
+          <div className="bg-[#101013] border border-amber-500/30 rounded-xl p-4 text-xs text-amber-200 leading-relaxed text-right">
             صف پخش همگانی آماده است و پس از اتصال دیتابیس کلادفلر فعال می‌شود.
           </div>
         ) : filteredBroadcasts.length === 0 && !isLoadingTracks ? (
-          <div className="bg-[#160F1C] border border-white/10 rounded-xl p-5 text-center space-y-1">
+          <div className="bg-[#101013] border border-white/10 rounded-xl p-5 text-center space-y-1">
             <p className="text-xs font-bold text-white">هنوز اثری در این دسته‌بندی ثبت نشده است.</p>
             <p className="text-xs text-slate-400">
               اولین نفر باشید! در بخش «ضبط و سنجش»، یکی از اشعار یا آوازها را با امتیاز بالای ۹۰ بخوانید تا صدایتان با نام خودتان اینجا پخش شود.
@@ -2477,8 +2477,8 @@ export default function RadioStation({
                   key={item.id}
                   className={`p-4 rounded-xl border transition flex items-center justify-between gap-3 ${
                     isCurrent
-                      ? 'bg-[#B84A69]/15 border-[#B84A69]'
-                      : 'bg-[#160F1C] border-white/10 hover:border-white/25'
+                      ? 'bg-[#F5B544]/15 border-[#F5B544]'
+                      : 'bg-[#101013] border-white/10 hover:border-white/25'
                   }`}
                 >
                   <button
@@ -2490,13 +2490,13 @@ export default function RadioStation({
                       className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
                         isCurrent && isPlaying
                           ? 'bg-rose-600 text-white'
-                          : 'bg-[#B84A69]/20 text-[#F0B6C2]'
+                          : 'bg-[#F5B544]/20 text-[#FFD9A0]'
                       }`}
                     >
                       {isCurrent && isPlaying ? (
                         <Pause className="w-4 h-4 fill-white stroke-none" />
                       ) : (
-                        <Play className="w-4 h-4 fill-[#F0B6C2] stroke-none" />
+                        <Play className="w-4 h-4 fill-[#FFD9A0] stroke-none" />
                       )}
                     </div>
                     <div className="min-w-0">
@@ -2506,8 +2506,8 @@ export default function RadioStation({
                   </button>
 
                   <div className="flex items-center gap-2 shrink-0 text-xs">
-                    <span className="font-bold text-[#F0B6C2] flex items-center gap-1 tabular-nums">
-                      <Star className="w-3.5 h-3.5 fill-[#F0B6C2] stroke-none" />
+                    <span className="font-bold text-[#FFD9A0] flex items-center gap-1 tabular-nums">
+                      <Star className="w-3.5 h-3.5 fill-[#FFD9A0] stroke-none" />
                       {item.scoreOverall}%
                     </span>
 
@@ -2532,7 +2532,7 @@ export default function RadioStation({
                       className={`px-2.5 py-1.5 rounded-full border flex items-center gap-1 transition cursor-pointer ${
                         liked
                           ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
-                          : 'border-white/10 bg-[#221729] text-slate-300 hover:border-white/25'
+                          : 'border-white/10 bg-[#17171B] text-slate-300 hover:border-white/25'
                       }`}
                       title="پسندیدن"
                     >
@@ -2552,7 +2552,7 @@ export default function RadioStation({
                           scoreOverall: item.scoreOverall,
                         })
                       }
-                      className="p-1.5 rounded-full border border-white/10 bg-[#221729] text-[#F0B6C2] hover:border-[#B84A69]/50 transition cursor-pointer"
+                      className="p-1.5 rounded-full border border-white/10 bg-[#17171B] text-[#FFD9A0] hover:border-[#F5B544]/50 transition cursor-pointer"
                       title="ساخت کارت گرافیکی و اشتراک در تلگرام"
                     >
                       <ImageIcon className="w-3.5 h-3.5" />

@@ -35,17 +35,17 @@ export default function FunAndPoetryHub({
 
   return (
     <section aria-label="فال حافظ، تابلوی صدا و سرگرمی" className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#F3E6DA]/12 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8E8EA]/12 pb-4">
         <div className="text-right space-y-1">
-          <h2 className="font-poem text-2xl sm:text-3xl font-bold text-[#FAF3EA]">
+          <h2 className="font-poem text-2xl sm:text-3xl font-bold text-[#F5F5F2]">
             گوشه‌ی دل، فال و هنر صدا
           </h2>
-          <p className="text-xs text-[#B9A7B8]">
+          <p className="text-xs text-[#C2C2C9]">
             لحظه‌ای برای سرگرمی شاعرانه، ساخت پوستر از صدایت و اشتراک‌گذاری با دوستان.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-[#221729] border border-[#F3E6DA]/12 rounded-full w-fit text-xs font-semibold">
+        <div className="flex items-center gap-1 p-1 bg-[#17171B] border border-[#E8E8EA]/12 rounded-full w-fit text-xs font-semibold">
           {modes.map((m) => {
             const active = mode === m.id;
             return (
@@ -54,14 +54,14 @@ export default function FunAndPoetryHub({
                 type="button"
                 onClick={() => setMode(m.id)}
                 className={`relative px-4 py-2 rounded-full transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-                  active ? 'text-[#FAF3EA]' : 'text-[#B9A7B8] hover:text-[#FAF3EA]'
+                  active ? 'text-[#F5F5F2]' : 'text-[#C2C2C9] hover:text-[#F5F5F2]'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="funHubActiveTab"
                     transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                    className="absolute inset-0 rounded-full bg-gradient-to-l from-[#B84A69] to-[#9E3B59]"
+                    className="absolute inset-0 rounded-full bg-gradient-to-l from-[#F5B544] to-[#C9852A]"
                   />
                 )}
                 <span className="relative z-10 inline-flex items-center gap-1.5">

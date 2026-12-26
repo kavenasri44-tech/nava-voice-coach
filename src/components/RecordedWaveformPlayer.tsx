@@ -98,7 +98,7 @@ export default function RecordedWaveformPlayer({
   const progress = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
 
   return (
-    <div className="w-full max-w-xl bg-[#160F1C]/85 border border-[#F3E6DA]/14 rounded-2xl p-3.5 space-y-2.5">
+    <div className="w-full max-w-xl bg-[#101013]/85 border border-[#E8E8EA]/14 rounded-2xl p-3.5 space-y-2.5">
       <audio
         ref={audioRef}
         src={audioUrl}
@@ -121,12 +121,12 @@ export default function RecordedWaveformPlayer({
           type="button"
           onClick={togglePlay}
           aria-label={isPlaying ? 'توقف پخش' : 'پخش صدای ضبط‌شده'}
-          className="w-10 h-10 rounded-full bg-gradient-to-br from-[#B84A69] to-[#B65678] hover:from-[#E2859B] hover:to-[#B84A69] text-[#FAF3EA] flex items-center justify-center shrink-0 transition cursor-pointer shadow-md shadow-[#B84A69]/25"
+          className="w-10 h-10 rounded-full bg-gradient-to-br from-[#F5B544] to-[#E8A33D] hover:from-[#FFD08A] hover:to-[#F5B544] text-[#F5F5F2] flex items-center justify-center shrink-0 transition cursor-pointer shadow-md shadow-[#F5B544]/25"
         >
           {isPlaying ? (
-            <Pause className="w-4 h-4 fill-[#FAF3EA] stroke-none" />
+            <Pause className="w-4 h-4 fill-[#F5F5F2] stroke-none" />
           ) : (
-            <Play className="w-4 h-4 fill-[#FAF3EA] stroke-none ml-0.5" />
+            <Play className="w-4 h-4 fill-[#F5F5F2] stroke-none ml-0.5" />
           )}
         </button>
 
@@ -156,7 +156,7 @@ export default function RecordedWaveformPlayer({
               >
                 <div
                   className={`w-full rounded-full transition-colors duration-100 ${
-                    active ? 'bg-gradient-to-t from-[#B84A69] to-[#E9BE82]' : 'bg-[#F3E6DA]/20 hover:bg-[#F3E6DA]/35'
+                    active ? 'bg-gradient-to-t from-[#F5B544] to-[#F5B544]' : 'bg-[#E8E8EA]/20 hover:bg-[#E8E8EA]/35'
                   }`}
                   style={{ height: `${Math.max(12, Math.round(amp * 92))}%` }}
                 />
@@ -165,7 +165,7 @@ export default function RecordedWaveformPlayer({
           })}
         </div>
 
-        <span className="text-[11px] font-mono tabular-nums text-[#D8CAD6] shrink-0 w-[68px] text-right">
+        <span className="text-[11px] font-mono tabular-nums text-[#D9D9DE] shrink-0 w-[68px] text-right">
           {formatSec(currentTime)} / {formatSec(duration)}
         </span>
       </div>

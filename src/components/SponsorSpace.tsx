@@ -58,21 +58,21 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
       {siteConfig.adBannerEnabled && (
         <div
           id="nava-ad-slot-banner"
-          className="lg:col-span-8 bg-[#221729]/88 backdrop-blur-sm border border-[#F3E6DA]/12 rounded-3xl p-6 flex flex-col justify-between gap-4"
+          className="lg:col-span-8 bg-[#17171B]/88 backdrop-blur-sm border border-[#E8E8EA]/12 rounded-3xl p-6 flex flex-col justify-between gap-4"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5 text-right">
-              <div className="w-11 h-11 rounded-2xl bg-[#B84A69]/18 border border-[#E2859B]/30 text-[#F0B6C2] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-[#F5B544]/18 border border-[#FFD08A]/30 text-[#FFD9A0] flex items-center justify-center shrink-0">
                 <Megaphone className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <div className="flex items-center gap-2 text-[11px] text-[#B9A7B8]">
-                  <span className="font-semibold text-[#E9BE82]">جایگاه همراهان و اسپانسر نوا</span>
+                <div className="flex items-center gap-2 text-[11px] text-[#C2C2C9]">
+                  <span className="font-semibold text-[#F5B544]">جایگاه همراهان و اسپانسر نوا</span>
                   <span aria-hidden="true">·</span>
                   <span>حمایت از هنر</span>
                 </div>
-                <h3 className="text-sm font-bold text-[#FAF3EA] leading-relaxed">{sponsorTitle}</h3>
-                <p className="text-xs text-[#B9A7B8] leading-relaxed">
+                <h3 className="text-sm font-bold text-[#F5F5F2] leading-relaxed">{sponsorTitle}</h3>
+                <p className="text-xs text-[#C2C2C9] leading-relaxed">
                   تمام امکانات استودیوی نوا رایگان است و با مهرِ حامیان حوزه موسیقی و ادبیات سرپا می‌ماند.
                 </p>
               </div>
@@ -83,7 +83,7 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
                 href={contactUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-5 py-2.5 rounded-full bg-gradient-to-l from-[#B84A69] to-[#B65678] hover:from-[#E2859B] hover:to-[#B84A69] text-[#FAF3EA] text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap"
+                className="px-5 py-2.5 rounded-full bg-gradient-to-l from-[#F5B544] to-[#E8A33D] hover:from-[#FFD08A] hover:to-[#F5B544] text-[#F5F5F2] text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>رزرو تبلیغ — پشتیبانی تلگرام <span dir="ltr" className="font-mono">{contactHandle}</span></span>
@@ -91,7 +91,7 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
               <button
                 type="button"
                 onClick={() => setShowSponsorInfo((prev) => !prev)}
-                className="px-4 py-1.5 rounded-full border border-[#F3E6DA]/15 hover:border-[#E9BE82]/55 bg-[#160F1C]/80 text-[11px] font-semibold text-[#D8CAD6] transition whitespace-nowrap cursor-pointer"
+                className="px-4 py-1.5 rounded-full border border-[#E8E8EA]/15 hover:border-[#F5B544]/55 bg-[#101013]/80 text-[11px] font-semibold text-[#D9D9DE] transition whitespace-nowrap cursor-pointer"
               >
                 {showSponsorInfo ? 'بستن مشخصات فنی' : 'مشخصات جایگاه بنر'}
               </button>
@@ -99,20 +99,20 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
           </div>
 
           {showSponsorInfo && (
-            <div className="bg-[#160F1C]/85 border border-[#E9BE82]/25 rounded-2xl p-4 text-xs text-[#D8CAD6] leading-relaxed space-y-2 text-right">
-              <div className="flex items-center gap-1.5 text-[#E9BE82] font-bold">
+            <div className="bg-[#101013]/85 border border-[#F5B544]/25 rounded-2xl p-4 text-xs text-[#D9D9DE] leading-relaxed space-y-2 text-right">
+              <div className="flex items-center gap-1.5 text-[#F5B544] font-bold">
                 <Mic2 className="w-4 h-4" />
                 <span>آماده اتصال به شبکه تبلیغات یا بنر اسپانسر مستقیم:</span>
               </div>
-              <p className="text-[#B9A7B8]">
-                جایگاه‌های <span className="font-mono text-[#FAF3EA]">nava-ad-slot-leaderboard</span> و{' '}
-                <span className="font-mono text-[#FAF3EA]">nava-ad-slot-banner</span> برای درج اسکریپت تبلیغاتی یا بنر مستقیم از پنل مدیریت آماده هستند. برای هماهنگی با پشتیبانی تلگرام به{' '}
+              <p className="text-[#C2C2C9]">
+                جایگاه‌های <span className="font-mono text-[#F5F5F2]">nava-ad-slot-leaderboard</span> و{' '}
+                <span className="font-mono text-[#F5F5F2]">nava-ad-slot-banner</span> برای درج اسکریپت تبلیغاتی یا بنر مستقیم از پنل مدیریت آماده هستند. برای هماهنگی با پشتیبانی تلگرام به{' '}
                 <a
                   href={contactUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   dir="ltr"
-                  className="font-mono text-[#E9BE82] hover:underline"
+                  className="font-mono text-[#F5B544] hover:underline"
                 >
                   {contactHandle}
                 </a>{' '}
@@ -127,15 +127,15 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
       <div
         className={`${
           siteConfig.adBannerEnabled ? 'lg:col-span-4' : 'lg:col-span-12'
-        } bg-gradient-to-br from-[#281A30]/92 to-[#311C2E]/92 border border-[#E9BE82]/25 rounded-3xl p-6 flex flex-col justify-between gap-4 text-right`}
+        } bg-gradient-to-br from-[#281A30]/92 to-[#311C2E]/92 border border-[#F5B544]/25 rounded-3xl p-6 flex flex-col justify-between gap-4 text-right`}
       >
         <div className="space-y-2">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#E9BE82]">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F5B544]">
             <Sparkles className="w-4 h-4" />
             <span>همه‌چیز رایگان برای همه</span>
           </div>
-          <h3 className="font-poem text-xl font-bold text-[#FAF3EA]">محفل نوا در شبکه‌های اجتماعی</h3>
-          <p className="text-xs text-[#D8CAD6] leading-relaxed">
+          <h3 className="font-poem text-xl font-bold text-[#F5F5F2]">محفل نوا در شبکه‌های اجتماعی</h3>
+          <p className="text-xs text-[#D9D9DE] leading-relaxed">
             آثار برتر (+۹۰) در رادیو، تلگرام، اینستاگرام و یوتیوب نوا منتشر می‌شوند. به جمع صمیمی «نوا» بپیوند.
           </p>
         </div>
@@ -156,7 +156,7 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
               href={INSTAGRAM_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="py-2.5 px-3 rounded-full bg-gradient-to-l from-[#B84A69] to-[#D66BA6] hover:opacity-90 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap"
+              className="py-2.5 px-3 rounded-full bg-gradient-to-l from-[#F5B544] to-[#F5B544] hover:opacity-90 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
               <Instagram className="w-4 h-4" />
               <span>اینستاگرام نوا</span>
@@ -177,7 +177,7 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
             <button
               type="button"
               onClick={handleInviteFriends}
-              className="py-2 px-3 rounded-full bg-gradient-to-l from-[#B84A69] to-[#B65678] hover:from-[#E2859B] hover:to-[#B84A69] text-[#FAF3EA] text-[11px] font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="py-2 px-3 rounded-full bg-gradient-to-l from-[#F5B544] to-[#E8A33D] hover:from-[#FFD08A] hover:to-[#F5B544] text-[#F5F5F2] text-[11px] font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               {linkCopied ? (
                 <>
@@ -196,9 +196,9 @@ export default function SponsorSpace({ siteConfig = DEFAULT_SITE_CONFIG, onOpenS
               href={contactUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="py-2 px-3 rounded-full bg-[#160F1C]/80 hover:bg-[#33243B] border border-[#F3E6DA]/15 text-[#ECE1E8] text-[11px] font-semibold transition flex items-center justify-center gap-1 whitespace-nowrap"
+              className="py-2 px-3 rounded-full bg-[#101013]/80 hover:bg-[#26262C] border border-[#E8E8EA]/15 text-[#E8E8EA] text-[11px] font-semibold transition flex items-center justify-center gap-1 whitespace-nowrap"
             >
-              <span dir="ltr" className="font-mono text-[#E9BE82]">
+              <span dir="ltr" className="font-mono text-[#F5B544]">
                 {contactHandle}
               </span>
             </a>

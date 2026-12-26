@@ -283,14 +283,14 @@ export default function VoiceRecorder({
   };
 
   return (
-    <div id="voice-recorder-container" className="bg-[#221729]/90 backdrop-blur-sm border border-[#F3E6DA]/12 rounded-3xl p-6 relative overflow-hidden">
+    <div id="voice-recorder-container" className="bg-[#17171B]/90 backdrop-blur-sm border border-[#E8E8EA]/12 rounded-3xl p-6 relative overflow-hidden">
       <SectionWatermark variant="mic" />
       <div className="relative z-10 flex flex-col items-center justify-center space-y-5 text-center">
         <div className="space-y-2 w-full flex flex-col items-center">
-          <span className="text-xs font-medium text-[#E9BE82]">
+          <span className="text-xs font-medium text-[#F5B544]">
             استودیوی ضبط صدا · بخش فعال: {sectionLabel}
           </span>
-          <h3 className="font-poem text-2xl font-bold text-[#FAF3EA]">
+          <h3 className="font-poem text-2xl font-bold text-[#F5F5F2]">
             {selectedText ? `در حال خوانش: ${selectedText.title}` : 'تمرین گفتار یا آواز آزاد'}
           </h3>
 
@@ -300,7 +300,7 @@ export default function VoiceRecorder({
               <button
                 type="button"
                 onClick={() => onStepText('prev')}
-                className="px-3 py-1 rounded-full bg-[#160F1C]/80 hover:bg-[#33243B] border border-[#F3E6DA]/12 text-[11px] font-semibold text-[#ECE1E8] flex items-center gap-1 transition cursor-pointer"
+                className="px-3 py-1 rounded-full bg-[#101013]/80 hover:bg-[#26262C] border border-[#E8E8EA]/12 text-[11px] font-semibold text-[#E8E8EA] flex items-center gap-1 transition cursor-pointer"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
                 <span>اثر قبلی</span>
@@ -309,7 +309,7 @@ export default function VoiceRecorder({
               <button
                 type="button"
                 onClick={() => onStepText('next')}
-                className="px-3.5 py-1 rounded-full bg-[#B84A69]/25 hover:bg-[#B84A69]/35 border border-[#E2859B]/45 text-[11px] font-bold text-[#FAF3EA] flex items-center gap-1 transition cursor-pointer"
+                className="px-3.5 py-1 rounded-full bg-[#F5B544]/25 hover:bg-[#F5B544]/35 border border-[#FFD08A]/45 text-[11px] font-bold text-[#F5F5F2] flex items-center gap-1 transition cursor-pointer"
               >
                 <span>شعر / متن بعدی</span>
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -318,7 +318,7 @@ export default function VoiceRecorder({
               <button
                 type="button"
                 onClick={() => onStepText('random')}
-                className="px-2.5 py-1 rounded-full bg-[#160F1C]/80 hover:bg-[#33243B] border border-[#F3E6DA]/12 text-[11px] font-medium text-[#E9BE82] flex items-center gap-1 transition cursor-pointer"
+                className="px-2.5 py-1 rounded-full bg-[#101013]/80 hover:bg-[#26262C] border border-[#E8E8EA]/12 text-[11px] font-medium text-[#F5B544] flex items-center gap-1 transition cursor-pointer"
                 title="انتخاب تصادفی شعر یا متن دیگر"
               >
                 <Shuffle className="w-3 h-3" />
@@ -329,7 +329,7 @@ export default function VoiceRecorder({
                 <button
                   type="button"
                   onClick={onClearText}
-                  className="px-2.5 py-1 rounded-full bg-[#160F1C]/80 hover:bg-[#33243B] border border-[#F3E6DA]/12 text-[11px] font-medium text-[#B9A7B8] hover:text-[#FAF3EA] flex items-center gap-1 transition cursor-pointer"
+                  className="px-2.5 py-1 rounded-full bg-[#101013]/80 hover:bg-[#26262C] border border-[#E8E8EA]/12 text-[11px] font-medium text-[#C2C2C9] hover:text-[#F5F5F2] flex items-center gap-1 transition cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                   <span>آزاد</span>
@@ -339,11 +339,11 @@ export default function VoiceRecorder({
           )}
 
           {selectedText ? (
-            <div className="w-full max-w-lg bg-[#160F1C]/85 border border-[#E9BE82]/22 rounded-2xl px-6 py-4 font-poem text-lg sm:text-xl leading-[1.95] text-[#FAF3EA] whitespace-pre-line text-center mt-2">
+            <div className="w-full max-w-lg bg-[#101013]/85 border border-[#F5B544]/22 rounded-2xl px-6 py-4 font-poem text-lg sm:text-xl leading-[1.95] text-[#F5F5F2] whitespace-pre-line text-center mt-2">
               {selectedText.text}
             </div>
           ) : (
-            <p className="text-xs text-[#B9A7B8] mt-1 max-w-sm leading-relaxed">
+            <p className="text-xs text-[#C2C2C9] mt-1 max-w-sm leading-relaxed">
               دکمه ضبط زیر را بزن تا صدایت شنیده شود، یا با «شعر / متن بعدی» یک قطعه شاعرانه انتخاب کن.
             </p>
           )}
@@ -352,7 +352,7 @@ export default function VoiceRecorder({
         {/* Studio Waveform Stage & Mode Switcher */}
         <div className="w-full max-w-xl space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <div className="flex items-center gap-1 p-0.5 bg-[#160F1C]/90 rounded-lg border border-[#F3E6DA]/12">
+            <div className="flex items-center gap-1 p-0.5 bg-[#101013]/90 rounded-lg border border-[#E8E8EA]/12">
               {(
                 [
                   { id: 'hybrid', label: 'ترکیبی' },
@@ -366,8 +366,8 @@ export default function VoiceRecorder({
                   onClick={() => handleSelectWaveformMode(m.id)}
                   className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
                     waveformMode === m.id
-                      ? 'bg-gradient-to-l from-[#B84A69] to-[#B65678] text-[#FAF3EA]'
-                      : 'text-[#B9A7B8] hover:text-[#FAF3EA]'
+                      ? 'bg-gradient-to-l from-[#F5B544] to-[#E8A33D] text-[#F5F5F2]'
+                      : 'text-[#C2C2C9] hover:text-[#F5F5F2]'
                   }`}
                 >
                   {m.label}
@@ -383,7 +383,7 @@ export default function VoiceRecorder({
                       ? 'text-rose-400 font-bold'
                       : liveLevel.rms > 0.14
                         ? 'text-emerald-300 font-semibold'
-                        : 'text-[#B9A7B8]'
+                        : 'text-[#C2C2C9]'
                   }
                 >
                   {liveLevel.clipping
@@ -392,27 +392,27 @@ export default function VoiceRecorder({
                       ? 'سطح صدا عالی است'
                       : 'کمی رساتر بخوانید'}
                 </span>
-                <div className="w-16 h-1.5 bg-[#160F1C] rounded-full overflow-hidden border border-[#F3E6DA]/12">
+                <div className="w-16 h-1.5 bg-[#101013] rounded-full overflow-hidden border border-[#E8E8EA]/12">
                   <div
                     className={`h-full transition-all duration-75 ${
                       liveLevel.clipping
                         ? 'bg-rose-500'
                         : liveLevel.rms > 0.14
                           ? 'bg-emerald-300'
-                          : 'bg-[#E9BE82]'
+                          : 'bg-[#F5B544]'
                     }`}
                     style={{ width: `${Math.min(100, Math.round(liveLevel.rms * 100))}%` }}
                   />
                 </div>
               </div>
             ) : (
-              <span className="text-[#9E8D9B]">
+              <span className="text-[#A8A8B0]">
                 موج‌نگار زنده ۶۰ فریم
               </span>
             )}
           </div>
 
-          <div className="w-full h-32 sm:h-36 bg-[#160F1C]/90 rounded-2xl border border-[#F3E6DA]/12 relative flex items-center justify-center overflow-hidden">
+          <div className="w-full h-32 sm:h-36 bg-[#101013]/90 rounded-2xl border border-[#E8E8EA]/12 relative flex items-center justify-center overflow-hidden">
             {isRecording ? (
               <LiveWaveformCanvas
                 analyser={activeAnalyser}
@@ -421,18 +421,18 @@ export default function VoiceRecorder({
                 onLevelChange={handleLevelChange}
               />
             ) : hasRecorded && audioURL ? (
-              <div className="flex flex-col items-center justify-center text-[#ECE1E8] space-y-2">
-                <Volume2 className="w-6 h-6 text-[#E9BE82]" />
+              <div className="flex flex-col items-center justify-center text-[#E8E8EA] space-y-2">
+                <Volume2 className="w-6 h-6 text-[#F5B544]" />
                 <span className="text-xs">صدایت آماده بازبینی و تحلیل است</span>
               </div>
             ) : !canRecord ? (
-              <div className="flex flex-col items-center justify-center text-[#ECE1E8] text-xs space-y-1 px-4">
-                <span className="text-[#E9BE82] font-bold text-sm">فرصت تست ۳۰ ثانیه‌ای مهمان انجام شد</span>
-                <span className="text-[#B9A7B8]">برای ضبط‌های بعدی، ذخیره پیشرفت و حضور در رادیو نوا رایگان وارد شوید</span>
+              <div className="flex flex-col items-center justify-center text-[#E8E8EA] text-xs space-y-1 px-4">
+                <span className="text-[#F5B544] font-bold text-sm">فرصت تست ۳۰ ثانیه‌ای مهمان انجام شد</span>
+                <span className="text-[#C2C2C9]">برای ضبط‌های بعدی، ذخیره پیشرفت و حضور در رادیو نوا رایگان وارد شوید</span>
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center text-[#B9A7B8] text-xs space-y-1 px-4">
-                <span className="text-[#F0B6C2] font-semibold text-sm">
+              <div className="flex flex-col items-center justify-center text-[#C2C2C9] text-xs space-y-1 px-4">
+                <span className="text-[#FFD9A0] font-semibold text-sm">
                   {isGuestTrialMode ? '۱ فرصت تست رایگان مهمان (حداکثر ۳۰ ثانیه)' : 'میکروفون آماده شنیدن توست'}
                 </span>
                 <span>برای شروع روی دکمه ضبط کلیک کن</span>
@@ -440,7 +440,7 @@ export default function VoiceRecorder({
             )}
 
             {(isRecording || hasRecorded) && (
-              <div className="absolute top-2.5 left-2.5 bg-[#221729]/90 border border-[#F3E6DA]/12 text-xs font-mono tabular-nums px-2 py-0.5 rounded text-[#FAF3EA] font-bold">
+              <div className="absolute top-2.5 left-2.5 bg-[#17171B]/90 border border-[#E8E8EA]/12 text-xs font-mono tabular-nums px-2 py-0.5 rounded text-[#F5F5F2] font-bold">
                 {isGuestTrialMode && isRecording
                   ? `${formatTime(recordingDuration)} / 00:30`
                   : formatTime(recordingDuration)}
@@ -457,18 +457,18 @@ export default function VoiceRecorder({
                 whileHover={{ scale: 1.06 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={startRecording}
-                className="bg-gradient-to-br from-[#E2859B] to-[#C25474] hover:from-[#F09CB0] hover:to-[#B84A69] text-[#FAF3EA] p-5 rounded-full shadow-lg shadow-[#B84A69]/30 focus:outline-none flex items-center justify-center transition-colors cursor-pointer"
+                className="bg-gradient-to-br from-[#FFD08A] to-[#E8A33D] hover:from-[#F09CB0] hover:to-[#F5B544] text-[#F5F5F2] p-5 rounded-full shadow-lg shadow-[#F5B544]/30 focus:outline-none flex items-center justify-center transition-colors cursor-pointer"
                 id="start-rec-btn"
                 aria-label="شروع ضبط صدا"
               >
-                <Mic className="w-6 h-6 text-[#FAF3EA]" />
+                <Mic className="w-6 h-6 text-[#F5F5F2]" />
               </motion.button>
             ) : (
               <button
                 type="button"
                 onClick={() => onRequireAuth?.()}
                 id="start-rec-btn"
-                className="bg-gradient-to-l from-[#B84A69] to-[#C25474] hover:from-[#E2859B] hover:to-[#B84A69] text-[#FAF3EA] px-6 py-3.5 rounded-full shadow-lg flex items-center gap-2 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                className="bg-gradient-to-l from-[#F5B544] to-[#E8A33D] hover:from-[#FFD08A] hover:to-[#F5B544] text-[#F5F5F2] px-6 py-3.5 rounded-full shadow-lg flex items-center gap-2 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>ثبت‌نام یا ورود رایگان برای ادامه ضبط</span>
@@ -479,7 +479,7 @@ export default function VoiceRecorder({
               <div
                 aria-hidden="true"
                 className={`absolute inset-0 rounded-full pointer-events-none transition-transform duration-75 ${
-                  liveLevel.clipping ? 'bg-rose-500/35' : 'bg-[#E9BE82]/30'
+                  liveLevel.clipping ? 'bg-rose-500/35' : 'bg-[#F5B544]/30'
                 }`}
                 style={{
                   transform: `scale(${1 + Math.min(0.65, liveLevel.rms * 0.72)})`,
@@ -504,7 +504,7 @@ export default function VoiceRecorder({
                 <button
                   type="button"
                   onClick={discardRecording}
-                  className="bg-[#33243B] hover:bg-[#46324F] text-[#ECE1E8] px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="bg-[#26262C] hover:bg-[#46324F] text-[#E8E8EA] px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4 text-rose-300" />
                   <span>ضبط مجدد</span>
@@ -513,7 +513,7 @@ export default function VoiceRecorder({
                 <button
                   type="button"
                   onClick={() => onRequireAuth?.()}
-                  className="bg-gradient-to-l from-[#B84A69] to-[#C25474] hover:from-[#E2859B] hover:to-[#B84A69] text-[#FAF3EA] px-5 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="bg-gradient-to-l from-[#F5B544] to-[#E8A33D] hover:from-[#FFD08A] hover:to-[#F5B544] text-[#F5F5F2] px-5 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <UserPlus className="w-4 h-4" />
                   <span>ثبت‌نام برای ضبط بعدی</span>

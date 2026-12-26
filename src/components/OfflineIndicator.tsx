@@ -10,7 +10,7 @@ export default function OfflineIndicator() {
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-full bg-[#221729] border border-amber-500/40 px-4 py-2 text-xs font-semibold text-amber-300 shadow-lg"
+      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-full bg-[#17171B] border border-amber-500/40 px-4 py-2 text-xs font-semibold text-amber-300 shadow-lg"
     >
       <WifiOff className="w-3.5 h-3.5 shrink-0" />
       <span>حالت آفلاین — تمرین تنفس و متون در دسترس هستند</span>

@@ -356,48 +356,48 @@ export default function RadioShowDetailModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl bg-[#15121B] border border-[#382D42] rounded-2xl overflow-hidden text-right shadow-2xl my-auto max-h-[90vh] flex flex-col"
+        className="w-full max-w-3xl bg-[#0A0A0C] border border-[#2A2A30] rounded-2xl overflow-hidden text-right shadow-2xl my-auto max-h-[90vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
-          className={`p-5 sm:p-6 border-b border-[#382D42] bg-gradient-to-l ${
-            episode?.coverTone || 'from-[#9B6BE0]/30 via-[#211B29] to-[#D66BA6]/20'
+          className={`p-5 sm:p-6 border-b border-[#2A2A30] bg-gradient-to-l ${
+            episode?.coverTone || 'from-[#F5B544]/30 via-[#16161A] to-[#F5B544]/20'
           }`}
         >
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-2 min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-                <span className="px-2.5 py-0.5 rounded-full bg-[#292131]/90 border border-[#382D42] text-[#F0A7C8]">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#1F1F24]/90 border border-[#2A2A30] text-[#FFD08A]">
                   {episode?.showTitle || 'رادیو نوا'}
                 </span>
                 {episode && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#15121B]/70 border border-[#382D42] text-[#AAA0B4]">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#0A0A0C]/70 border border-[#2A2A30] text-[#B9B9C0]">
                     {episode.categoryLabel}
                   </span>
                 )}
                 {episode?.aiDisclosureRequired && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#9B6BE0]/20 border border-[#9B6BE0]/40 text-[#F7F3FA]">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F5B544]/20 border border-[#F5B544]/40 text-[#F5F5F2]">
                     <Sparkles className="w-3 h-3" />
                     <span>تولید هوشمند بازبینی‌شده</span>
                   </span>
                 )}
               </div>
-              <h3 className="text-lg sm:text-xl font-extrabold text-[#F7F3FA] leading-snug">
+              <h3 className="text-lg sm:text-xl font-extrabold text-[#F5F5F2] leading-snug">
                 {episode?.title || 'در حال بارگذاری...'}
               </h3>
               {episode && (
-                <p className="text-xs text-[#AAA0B4]">
-                  مجری: <span className="text-[#F7F3FA] font-medium">{episode.hostName}</span> · مدت:{' '}
-                  <span className="tabular-nums text-[#F7F3FA]">{formatRadioDuration(episode.durationSeconds)}</span> ·
-                  پخش: <span className="tabular-nums text-[#F7F3FA]">{episode.playsCount}</span>
+                <p className="text-xs text-[#B9B9C0]">
+                  مجری: <span className="text-[#F5F5F2] font-medium">{episode.hostName}</span> · مدت:{' '}
+                  <span className="tabular-nums text-[#F5F5F2]">{formatRadioDuration(episode.durationSeconds)}</span> ·
+                  پخش: <span className="tabular-nums text-[#F5F5F2]">{episode.playsCount}</span>
                 </p>
               )}
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl bg-[#211B29]/80 border border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA] transition cursor-pointer shrink-0"
+              className="p-2 rounded-xl bg-[#16161A]/80 border border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2] transition cursor-pointer shrink-0"
               aria-label="بستن پنجره"
             >
               <X className="w-4 h-4" />
@@ -410,7 +410,7 @@ export default function RadioShowDetailModal({
                 type="button"
                 onClick={handlePlayToggle}
                 disabled={!episode.audioUrl}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-[#0A0A0C] text-xs font-bold transition cursor-pointer"
               >
                 {isThisPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                 <span>{isThisPlaying ? 'توقف پخش' : 'پخش قسمت'}</span>
@@ -421,8 +421,8 @@ export default function RadioShowDetailModal({
                 onClick={handleLike}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${
                   episode.likedByMe
-                    ? 'bg-[#D66BA6]/20 border-[#D66BA6] text-[#F0A7C8]'
-                    : 'bg-[#211B29]/90 border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
+                    ? 'bg-[#F5B544]/20 border-[#F5B544] text-[#FFD08A]'
+                    : 'bg-[#16161A]/90 border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2]'
                 }`}
               >
                 <Heart className={`w-3.5 h-3.5 ${episode.likedByMe ? 'fill-current' : ''}`} />
@@ -434,8 +434,8 @@ export default function RadioShowDetailModal({
                 onClick={handleBookmark}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${
                   episode.bookmarkedByMe
-                    ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
-                    : 'bg-[#211B29]/90 border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
+                    ? 'bg-[#F5B544]/20 border-[#F5B544] text-[#F5F5F2]'
+                    : 'bg-[#16161A]/90 border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2]'
                 }`}
               >
                 <Bookmark className={`w-3.5 h-3.5 ${episode.bookmarkedByMe ? 'fill-current' : ''}`} />
@@ -445,7 +445,7 @@ export default function RadioShowDetailModal({
               <button
                 type="button"
                 onClick={handleShare}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#211B29]/90 border border-[#382D42] text-xs font-semibold text-[#AAA0B4] hover:text-[#F7F3FA] transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#16161A]/90 border border-[#2A2A30] text-xs font-semibold text-[#B9B9C0] hover:text-[#F5F5F2] transition cursor-pointer"
               >
                 {copiedShare ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5" />}
                 <span>{copiedShare ? 'کپی شد' : 'اشتراک‌گذاری'}</span>
@@ -455,7 +455,7 @@ export default function RadioShowDetailModal({
         </div>
 
         {/* Sub-nav */}
-        <div className="flex items-center gap-1 px-5 pt-3 border-b border-[#382D42] bg-[#211B29]">
+        <div className="flex items-center gap-1 px-5 pt-3 border-b border-[#2A2A30] bg-[#16161A]">
           {(
             [
               { id: 'overview', label: 'معرفی و خروجی‌ها' },
@@ -469,8 +469,8 @@ export default function RadioShowDetailModal({
               onClick={() => setActiveTab(t.id)}
               className={`px-3 py-2 text-xs font-bold border-b-2 transition cursor-pointer ${
                 activeTab === t.id
-                  ? 'border-[#9B6BE0] text-[#F7F3FA]'
-                  : 'border-transparent text-[#AAA0B4] hover:text-[#F7F3FA]'
+                  ? 'border-[#F5B544] text-[#F5F5F2]'
+                  : 'border-transparent text-[#B9B9C0] hover:text-[#F5F5F2]'
               }`}
             >
               {t.label}
@@ -481,12 +481,12 @@ export default function RadioShowDetailModal({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
           {actionNotice && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-[#292131] border border-[#D66BA6]/40 text-xs text-[#F0A7C8] flex items-center justify-between gap-2">
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#1F1F24] border border-[#F5B544]/40 text-xs text-[#FFD08A] flex items-center justify-between gap-2">
               <span>{actionNotice}</span>
               <button
                 type="button"
                 onClick={() => setActionNotice(null)}
-                className="text-[#AAA0B4] hover:text-white cursor-pointer"
+                className="text-[#B9B9C0] hover:text-white cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -494,8 +494,8 @@ export default function RadioShowDetailModal({
           )}
 
           {loading ? (
-            <div className="py-12 flex items-center justify-center gap-2 text-xs text-[#AAA0B4]">
-              <Loader2 className="w-4 h-4 animate-spin text-[#9B6BE0]" />
+            <div className="py-12 flex items-center justify-center gap-2 text-xs text-[#B9B9C0]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#F5B544]" />
               <span>در حال دریافت جزئیات قسمت...</span>
             </div>
           ) : error ? (
@@ -505,24 +505,24 @@ export default function RadioShowDetailModal({
               {activeTab === 'overview' && (
                 <div className="space-y-5">
                   <div className="space-y-2">
-                    <h4 className="text-xs font-bold text-[#F0A7C8]">توضیحات قسمت</h4>
-                    <p className="text-sm text-[#F7F3FA]/90 leading-7 whitespace-pre-line">
+                    <h4 className="text-xs font-bold text-[#FFD08A]">توضیحات قسمت</h4>
+                    <p className="text-sm text-[#F5F5F2]/90 leading-7 whitespace-pre-line">
                       {episode.description || episode.summary}
                     </p>
                   </div>
 
                   {episode.licenseLabel && (
-                    <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#211B29] border border-[#382D42] text-xs text-[#AAA0B4]">
+                    <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#16161A] border border-[#2A2A30] text-xs text-[#B9B9C0]">
                       <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                       <span>
-                        وضعیت مجوز: <span className="text-[#F7F3FA] font-semibold">{episode.licenseLabel}</span>
+                        وضعیت مجوز: <span className="text-[#F5F5F2] font-semibold">{episode.licenseLabel}</span>
                       </span>
                     </div>
                   )}
 
                   {episode.pollQuestion && episode.pollOptions && episode.pollOptions.length > 0 && (
-                    <div className="p-4 rounded-xl bg-[#211B29] border border-[#382D42] space-y-3">
-                      <h4 className="text-xs font-bold text-[#F7F3FA]">{episode.pollQuestion}</h4>
+                    <div className="p-4 rounded-xl bg-[#16161A] border border-[#2A2A30] space-y-3">
+                      <h4 className="text-xs font-bold text-[#F5F5F2]">{episode.pollQuestion}</h4>
                       <div className="space-y-2">
                         {episode.pollOptions.map((opt) => {
                           const pct = totalVotes > 0 ? Math.round((opt.votes / totalVotes) * 100) : 0;
@@ -534,12 +534,12 @@ export default function RadioShowDetailModal({
                               onClick={() => handleVote(opt.id)}
                               className={`w-full relative overflow-hidden rounded-lg border px-3 py-2 text-right text-xs transition cursor-pointer ${
                                 selected
-                                  ? 'border-[#9B6BE0] bg-[#9B6BE0]/15 text-[#F7F3FA]'
-                                  : 'border-[#382D42] bg-[#15121B] text-[#AAA0B4] hover:border-[#9B6BE0]/60'
+                                  ? 'border-[#F5B544] bg-[#F5B544]/15 text-[#F5F5F2]'
+                                  : 'border-[#2A2A30] bg-[#0A0A0C] text-[#B9B9C0] hover:border-[#F5B544]/60'
                               }`}
                             >
                               <div
-                                className="absolute inset-y-0 right-0 bg-[#9B6BE0]/20 transition-all"
+                                className="absolute inset-y-0 right-0 bg-[#F5B544]/20 transition-all"
                                 style={{ width: `${pct}%` }}
                               />
                               <div className="relative z-10 flex items-center justify-between gap-2">
@@ -556,23 +556,23 @@ export default function RadioShowDetailModal({
                   )}
 
                   {/* YouTube & Export Pack */}
-                  <div className="p-4 rounded-xl bg-[#211B29] border border-[#382D42] space-y-3">
-                    <h4 className="text-xs font-bold text-[#F7F3FA]">بسته خروجی و آماده‌سازی انتشار</h4>
+                  <div className="p-4 rounded-xl bg-[#16161A] border border-[#2A2A30] space-y-3">
+                    <h4 className="text-xs font-bold text-[#F5F5F2]">بسته خروجی و آماده‌سازی انتشار</h4>
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={handleDownloadSrt}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1F1F24] hover:bg-[#2A2A30] border border-[#2A2A30] text-xs font-semibold text-[#F5F5F2] transition cursor-pointer"
                       >
-                        <FileText className="w-3.5 h-3.5 text-[#F0A7C8]" />
+                        <FileText className="w-3.5 h-3.5 text-[#FFD08A]" />
                         <span>دانلود زیرنویس فارسی</span>
                       </button>
                       <button
                         type="button"
                         onClick={handleDownloadMetadata}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1F1F24] hover:bg-[#2A2A30] border border-[#2A2A30] text-xs font-semibold text-[#F5F5F2] transition cursor-pointer"
                       >
-                        <Download className="w-3.5 h-3.5 text-[#9B6BE0]" />
+                        <Download className="w-3.5 h-3.5 text-[#F5B544]" />
                         <span>دانلود عنوان و توضیحات</span>
                       </button>
                       {episode.audioUrl && (
@@ -581,7 +581,7 @@ export default function RadioShowDetailModal({
                             type="button"
                             disabled={Boolean(generatingFormat)}
                             onClick={() => handleGenerateVideo('landscape')}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#9B6BE0]/20 hover:bg-[#9B6BE0]/30 border border-[#9B6BE0]/40 text-xs font-semibold text-[#F7F3FA] disabled:opacity-50 transition cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#F5B544]/20 hover:bg-[#F5B544]/30 border border-[#F5B544]/40 text-xs font-semibold text-[#F5F5F2] disabled:opacity-50 transition cursor-pointer"
                           >
                             <MonitorPlay className="w-3.5 h-3.5" />
                             <span>ویدیوی افقی ۱۶:۹</span>
@@ -590,7 +590,7 @@ export default function RadioShowDetailModal({
                             type="button"
                             disabled={Boolean(generatingFormat)}
                             onClick={() => handleGenerateVideo('shorts')}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#D66BA6]/20 hover:bg-[#D66BA6]/30 border border-[#D66BA6]/40 text-xs font-semibold text-[#F0A7C8] disabled:opacity-50 transition cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#F5B544]/20 hover:bg-[#F5B544]/30 border border-[#F5B544]/40 text-xs font-semibold text-[#FFD08A] disabled:opacity-50 transition cursor-pointer"
                           >
                             <Smartphone className="w-3.5 h-3.5" />
                             <span>ویدیوی عمودی ۹:۱۶</span>
@@ -601,13 +601,13 @@ export default function RadioShowDetailModal({
 
                     {generatingFormat && (
                       <div className="space-y-1.5 pt-1">
-                        <div className="flex items-center justify-between text-[11px] text-[#AAA0B4]">
+                        <div className="flex items-center justify-between text-[11px] text-[#B9B9C0]">
                           <span>در حال ساخت ویدیوی موج صوتی...</span>
                           <span className="tabular-nums">{videoProgress}%</span>
                         </div>
-                        <div className="h-1.5 rounded-full bg-[#15121B] overflow-hidden">
+                        <div className="h-1.5 rounded-full bg-[#0A0A0C] overflow-hidden">
                           <div
-                            className="h-full bg-[#9B6BE0] transition-all"
+                            className="h-full bg-[#F5B544] transition-all"
                             style={{ width: `${videoProgress}%` }}
                           />
                         </div>
@@ -615,7 +615,7 @@ export default function RadioShowDetailModal({
                     )}
 
                     {generatedVideo && (
-                      <div className="p-3 rounded-lg bg-[#15121B] border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="p-3 rounded-lg bg-[#0A0A0C] border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="text-emerald-300 font-semibold">ویدیو آماده دانلود است.</span>
                         <a
                           href={generatedVideo.url}
@@ -631,23 +631,23 @@ export default function RadioShowDetailModal({
 
                   {episode.sources.length > 0 && (
                     <div className="space-y-2">
-                      <h4 className="text-xs font-bold text-[#F0A7C8]">منابع پژوهشی</h4>
+                      <h4 className="text-xs font-bold text-[#FFD08A]">منابع پژوهشی</h4>
                       <ul className="space-y-1.5">
                         {episode.sources.map((src, idx) => (
                           <li
                             key={`${src.title}-${idx}`}
-                            className="px-3 py-2 rounded-lg bg-[#211B29] border border-[#382D42] text-xs flex items-center justify-between gap-2"
+                            className="px-3 py-2 rounded-lg bg-[#16161A] border border-[#2A2A30] text-xs flex items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
-                              <p className="font-semibold text-[#F7F3FA] truncate">{src.title}</p>
-                              {src.note && <p className="text-[11px] text-[#AAA0B4] mt-0.5">{src.note}</p>}
+                              <p className="font-semibold text-[#F5F5F2] truncate">{src.title}</p>
+                              {src.note && <p className="text-[11px] text-[#B9B9C0] mt-0.5">{src.note}</p>}
                             </div>
                             {src.url && /^https?:\/\//i.test(src.url) && (
                               <a
                                 href={src.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-[#9B6BE0] hover:text-[#F0A7C8] shrink-0"
+                                className="text-[#F5B544] hover:text-[#FFD08A] shrink-0"
                                 aria-label="مشاهده منبع"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
@@ -661,17 +661,17 @@ export default function RadioShowDetailModal({
 
                   {related.length > 0 && (
                     <div className="space-y-2">
-                      <h4 className="text-xs font-bold text-[#AAA0B4]">قسمت‌های مرتبط</h4>
+                      <h4 className="text-xs font-bold text-[#B9B9C0]">قسمت‌های مرتبط</h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {related.map((item) => (
                           <button
                             key={item.id}
                             type="button"
                             onClick={() => onSelectEpisode(item.id)}
-                            className="p-3 rounded-xl bg-[#211B29] hover:bg-[#292131] border border-[#382D42] text-right transition cursor-pointer"
+                            className="p-3 rounded-xl bg-[#16161A] hover:bg-[#1F1F24] border border-[#2A2A30] text-right transition cursor-pointer"
                           >
-                            <p className="text-xs font-bold text-[#F7F3FA] line-clamp-1">{item.title}</p>
-                            <p className="text-[11px] text-[#AAA0B4] mt-1">
+                            <p className="text-xs font-bold text-[#F5F5F2] line-clamp-1">{item.title}</p>
+                            <p className="text-[11px] text-[#B9B9C0] mt-1">
                               {item.showTitle} · {formatRadioDuration(item.durationSeconds)}
                             </p>
                           </button>
@@ -683,11 +683,11 @@ export default function RadioShowDetailModal({
               )}
 
               {activeTab === 'transcript' && (
-                <div className="p-4 rounded-xl bg-[#211B29] border border-[#382D42]">
+                <div className="p-4 rounded-xl bg-[#16161A] border border-[#2A2A30]">
                   {episode.transcript ? (
-                    <p className="text-sm text-[#F7F3FA]/90 leading-8 whitespace-pre-line">{episode.transcript}</p>
+                    <p className="text-sm text-[#F5F5F2]/90 leading-8 whitespace-pre-line">{episode.transcript}</p>
                   ) : (
-                    <p className="text-xs text-[#AAA0B4] text-center py-6">
+                    <p className="text-xs text-[#B9B9C0] text-center py-6">
                       متن گفتار برای این قسمت ثبت نشده است.
                     </p>
                   )}
@@ -707,13 +707,13 @@ export default function RadioShowDetailModal({
                           ? 'دیدگاه یا پرسش خود را درباره این قسمت بنویسید...'
                           : 'برای ارسال دیدگاه ابتدا وارد حساب کاربری شوید.'
                       }
-                      className="w-full rounded-xl bg-[#211B29] border border-[#382D42] px-3.5 py-2.5 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60 focus:outline-none focus:border-[#9B6BE0]"
+                      className="w-full rounded-xl bg-[#16161A] border border-[#2A2A30] px-3.5 py-2.5 text-xs text-[#F5F5F2] placeholder:text-[#B9B9C0]/60 focus:outline-none focus:border-[#F5B544]"
                     />
                     <div className="flex items-center justify-end">
                       <button
                         type="submit"
                         disabled={submittingComment}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-[#0A0A0C] text-xs font-bold transition cursor-pointer"
                       >
                         {submittingComment ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -726,7 +726,7 @@ export default function RadioShowDetailModal({
                   </form>
 
                   {comments.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-[#AAA0B4] flex flex-col items-center gap-2">
+                    <div className="py-8 text-center text-xs text-[#B9B9C0] flex flex-col items-center gap-2">
                       <MessageSquare className="w-5 h-5 opacity-60" />
                       <span>هنوز دیدگاهی ثبت نشده است. اولین نفر باشید.</span>
                     </div>
@@ -735,15 +735,15 @@ export default function RadioShowDetailModal({
                       {comments.map((c) => (
                         <div
                           key={c.id}
-                          className="p-3.5 rounded-xl bg-[#211B29] border border-[#382D42] space-y-1.5"
+                          className="p-3.5 rounded-xl bg-[#16161A] border border-[#2A2A30] space-y-1.5"
                         >
                           <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-bold text-[#F0A7C8]">{c.authorName}</span>
-                            <span className="text-[#AAA0B4]">
+                            <span className="font-bold text-[#FFD08A]">{c.authorName}</span>
+                            <span className="text-[#B9B9C0]">
                               {new Date(c.createdAt).toLocaleDateString('fa-IR')}
                             </span>
                           </div>
-                          <p className="text-xs text-[#F7F3FA]/90 leading-6 whitespace-pre-line">{c.text}</p>
+                          <p className="text-xs text-[#F5F5F2]/90 leading-6 whitespace-pre-line">{c.text}</p>
                         </div>
                       ))}
                     </div>

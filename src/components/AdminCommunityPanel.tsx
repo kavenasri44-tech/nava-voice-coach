@@ -161,7 +161,7 @@ export default function AdminCommunityPanel({ adminToken }: AdminCommunityPanelP
           type="button"
           onClick={loadData}
           disabled={loading}
-          className="px-3.5 py-2 rounded-xl bg-[#160F1C] hover:bg-white/5 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer"
+          className="px-3.5 py-2 rounded-xl bg-[#101013] hover:bg-white/5 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>بروزرسانی</span>
@@ -170,25 +170,25 @@ export default function AdminCommunityPanel({ adminToken }: AdminCommunityPanelP
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-        <div className="bg-[#221729] border border-white/10 rounded-xl p-3">
+        <div className="bg-[#17171B] border border-white/10 rounded-xl p-3">
           <div className="text-[11px] text-slate-400">کل اجراها</div>
           <div className="text-lg font-black text-white tabular-nums mt-0.5">{stats.totalPosts}</div>
         </div>
-        <div className="bg-[#221729] border border-white/10 rounded-xl p-3">
+        <div className="bg-[#17171B] border border-white/10 rounded-xl p-3">
           <div className="text-[11px] text-slate-400">گزارش‌های باز</div>
           <div className="text-lg font-black text-amber-300 tabular-nums mt-0.5">{stats.openReports}</div>
         </div>
-        <div className="bg-[#221729] border border-white/10 rounded-xl p-3">
+        <div className="bg-[#17171B] border border-white/10 rounded-xl p-3">
           <div className="text-[11px] text-slate-400">مخفی‌شده</div>
           <div className="text-lg font-black text-rose-300 tabular-nums mt-0.5">{stats.hiddenPosts}</div>
         </div>
-        <div className="bg-[#221729] border border-white/10 rounded-xl p-3">
+        <div className="bg-[#17171B] border border-white/10 rounded-xl p-3">
           <div className="text-[11px] text-slate-400">کل نظرات</div>
-          <div className="text-lg font-black text-[#E9BE82] tabular-nums mt-0.5">{stats.totalComments}</div>
+          <div className="text-lg font-black text-[#F5B544] tabular-nums mt-0.5">{stats.totalComments}</div>
         </div>
-        <div className="bg-[#221729] border border-white/10 rounded-xl p-3">
+        <div className="bg-[#17171B] border border-white/10 rounded-xl p-3">
           <div className="text-[11px] text-slate-400">کل پسندها</div>
-          <div className="text-lg font-black text-[#F0B6C2] tabular-nums mt-0.5">{stats.totalLikes}</div>
+          <div className="text-lg font-black text-[#FFD9A0] tabular-nums mt-0.5">{stats.totalLikes}</div>
         </div>
       </div>
 
@@ -206,18 +206,18 @@ export default function AdminCommunityPanel({ adminToken }: AdminCommunityPanelP
 
       {loading ? (
         <div className="py-10 flex justify-center">
-          <Loader2 className="w-6 h-6 animate-spin text-[#E9BE82]" />
+          <Loader2 className="w-6 h-6 animate-spin text-[#F5B544]" />
         </div>
       ) : (
         <>
           {/* Reports Queue */}
-          <div className="bg-[#221729] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="bg-[#17171B] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
             <h4 className="text-xs font-bold text-white flex items-center gap-2">
               <Flag className="w-4 h-4 text-amber-400" />
               <span>صف گزارش‌های تخلف</span>
             </h4>
             {reports.length === 0 ? (
-              <div className="text-xs text-slate-400 bg-[#160F1C] border border-white/10 rounded-xl p-4">
+              <div className="text-xs text-slate-400 bg-[#101013] border border-white/10 rounded-xl p-4">
                 فعلاً هیچ گزارشی برای بررسی ثبت نشده است.
               </div>
             ) : (
@@ -225,7 +225,7 @@ export default function AdminCommunityPanel({ adminToken }: AdminCommunityPanelP
                 {reports.map((rep) => (
                   <div
                     key={rep.id}
-                    className="bg-[#160F1C] border border-white/10 rounded-xl p-3.5 space-y-2.5"
+                    className="bg-[#101013] border border-white/10 rounded-xl p-3.5 space-y-2.5"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="space-y-0.5">
@@ -259,7 +259,7 @@ export default function AdminCommunityPanel({ adminToken }: AdminCommunityPanelP
                     </div>
 
                     {rep.details && (
-                      <p className="text-[11px] text-slate-300 bg-[#221729] rounded-lg px-3 py-2">
+                      <p className="text-[11px] text-slate-300 bg-[#17171B] rounded-lg px-3 py-2">
                         {rep.details}
                       </p>
                     )}
@@ -299,10 +299,10 @@ export default function AdminCommunityPanel({ adminToken }: AdminCommunityPanelP
           </div>
 
           {/* All Community Posts */}
-          <div className="bg-[#221729] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="bg-[#17171B] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
             <h4 className="text-xs font-bold text-white">تمام اجراهای منتشرشده در انجمن</h4>
             {posts.length === 0 ? (
-              <div className="text-xs text-slate-400 bg-[#160F1C] border border-white/10 rounded-xl p-4">
+              <div className="text-xs text-slate-400 bg-[#101013] border border-white/10 rounded-xl p-4">
                 هنوز اثری توسط کاربران در جامعه نوا منتشر نشده است.
               </div>
             ) : (
@@ -310,7 +310,7 @@ export default function AdminCommunityPanel({ adminToken }: AdminCommunityPanelP
                 {posts.map((post) => (
                   <div
                     key={post.id}
-                    className="bg-[#160F1C] border border-white/10 rounded-xl p-3.5 space-y-2.5"
+                    className="bg-[#101013] border border-white/10 rounded-xl p-3.5 space-y-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -337,7 +337,7 @@ export default function AdminCommunityPanel({ adminToken }: AdminCommunityPanelP
                               {post.likesCount}
                             </span>
                             <span className="inline-flex items-center gap-1">
-                              <MessageSquare className="w-3 h-3 text-[#E9BE82]" />
+                              <MessageSquare className="w-3 h-3 text-[#F5B544]" />
                               {post.commentsCount}
                             </span>
                             <span>{formatCommunityRelativeTime(post.createdAt)}</span>
