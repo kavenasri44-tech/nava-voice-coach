@@ -3,7 +3,16 @@
 // generationConfig.responseModalities=["AUDIO"] and
 // speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName.
 // Response: candidates[0].content.parts[].inlineData.data = base64 raw PCM
-// (signed 16-bit little-endian, 24 kHz, mono). We wrap concatenated PCM in WAV.
+// (signed 16-bit little-endian, 24 kHz, mono).
+//
+// Long-form (قصه شب / خلاصه کتاب, 20–30 min): raw WAV would be ~72MB for
+// 25 minutes, far beyond D1-chunk storage and podcast download norms. So
+// production is segmented and resumable: each script chunk (~900 chars,
+// ~100s of speech) is voiced, MP3-encoded in the Worker (48kbps mono
+// speech ≈ 0.36MB/min, ~9MB per 25-min episode) and appended to chunk
+// storage; a later request resumes at the next unfinished segment.
+
+import { Mp3Encoder } from '@breezystack/lamejs';
 
 export const GEMINI_TTS_MODEL_CANDIDATES = [
   'gemini-3.1-flash-tts-preview',
@@ -12,8 +21,54 @@ export const GEMINI_TTS_MODEL_CANDIDATES = [
 
 export const RADIO_TTS_VOICE = 'Sulafat'; // warm prebuilt voice
 export const RADIO_TTS_SAMPLE_RATE = 24000;
-export const RADIO_TTS_MAX_SCRIPT_CHARS = 6000;
-const TTS_CHUNK_MAX_CHARS = 900;
+/** ~37 minutes of narration at the measured rate below. */
+export const RADIO_TTS_MAX_SCRIPT_CHARS = 20000;
+export const TTS_CHUNK_MAX_CHARS = 900;
+/** Segments voiced per generate-tts request (keeps Worker CPU/time bounded). */
+export const TTS_SEGMENTS_PER_REQUEST = 2;
+export const RADIO_TTS_MP3_KBPS = 48;
+
+/**
+ * Measured on published episodes 2026-12-26: ~750 Persian chars ≈ 85s of
+ * Sulafat narration => ~530 chars/minute.
+ */
+export const PERSIAN_TTS_CHARS_PER_MINUTE = 530;
+/** Kave's long-form standard for قصه شب and خلاصه کتاب: 20–30 minutes. */
+export const LONGFORM_TARGET_MINUTES = { min: 20, max: 30 } as const;
+export const LONGFORM_TARGET_CHARS = {
+  min: LONGFORM_TARGET_MINUTES.min * PERSIAN_TTS_CHARS_PER_MINUTE, // 10600
+  max: LONGFORM_TARGET_MINUTES.max * PERSIAN_TTS_CHARS_PER_MINUTE, // 15900
+} as const;
+
+export function estimateNarrationMinutes(script: string): number {
+  return cleanScriptForTts(script).length / PERSIAN_TTS_CHARS_PER_MINUTE;
+}
+
+/** Encode 16-bit mono PCM to MP3 bytes (speech bitrate, Worker-safe). */
+export function encodePcmToMp3(
+  pcm: Uint8Array,
+  sampleRate = RADIO_TTS_SAMPLE_RATE,
+  kbps = RADIO_TTS_MP3_KBPS
+): Uint8Array {
+  const samples = new Int16Array(pcm.buffer, pcm.byteOffset, Math.floor(pcm.byteLength / 2));
+  const encoder = new Mp3Encoder(1, sampleRate, kbps);
+  const parts: Uint8Array[] = [];
+  const BLOCK = 1152;
+  for (let i = 0; i < samples.length; i += BLOCK) {
+    const out = encoder.encodeBuffer(samples.subarray(i, i + BLOCK));
+    if (out.length) parts.push(Uint8Array.from(out));
+  }
+  const tail = encoder.flush();
+  if (tail.length) parts.push(Uint8Array.from(tail));
+  const total = parts.reduce((s, p) => s + p.byteLength, 0);
+  const mp3 = new Uint8Array(total);
+  let off = 0;
+  for (const part of parts) {
+    mp3.set(part, off);
+    off += part.byteLength;
+  }
+  return mp3;
+}
 
 export function cleanScriptForTts(script: string): string {
   return String(script || '')
@@ -222,4 +277,74 @@ export async function generateRadioTtsWav(
     model,
     chunkCount: chunks.length,
   };
+}
+
+export interface RadioTtsSegmentResult {
+  mp3Bytes: Uint8Array;
+  durationSeconds: number;
+  model: string;
+}
+
+/**
+ * Voice ONE script chunk and return MP3 bytes. Concatenated segment MP3s
+ * form one playable episode file (frame-aligned, no Xing header needed).
+ */
+export async function generateRadioTtsSegmentMp3(
+  apiKey: string,
+  chunkText: string,
+  voiceName: string = RADIO_TTS_VOICE
+): Promise<RadioTtsSegmentResult> {
+  const { pcm, model } = await ttsChunk(apiKey, chunkText, voiceName);
+  return {
+    mp3Bytes: encodePcmToMp3(pcm),
+    durationSeconds: pcmDurationSeconds(pcm.byteLength),
+    model,
+  };
+}
+
+/** Stable fingerprint so resumable production never mixes two scripts. */
+export function ttsScriptFingerprint(script: string): string {
+  const text = cleanScriptForTts(script);
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+  }
+  return `${text.length}-${h1.toString(16)}${h2.toString(16)}`;
+}
+
+export interface TtsProductionProgress {
+  scriptFingerprint: string;
+  segmentsTotal: number;
+  segmentsDone: number;
+  /** Next storage row index to write (rows >= this are stale on resume). */
+  nextRowIndex: number;
+  byteSize: number;
+  durationSeconds: number;
+  complete: boolean;
+  model?: string;
+  updatedAt: string;
+}
+
+export function parseTtsProgress(raw: unknown): TtsProductionProgress | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  try {
+    const p = JSON.parse(raw) as Partial<TtsProductionProgress>;
+    if (!p.scriptFingerprint || typeof p.segmentsTotal !== 'number') return null;
+    return {
+      scriptFingerprint: String(p.scriptFingerprint),
+      segmentsTotal: Number(p.segmentsTotal) || 0,
+      segmentsDone: Number(p.segmentsDone) || 0,
+      nextRowIndex: Number(p.nextRowIndex) || 0,
+      byteSize: Number(p.byteSize) || 0,
+      durationSeconds: Number(p.durationSeconds) || 0,
+      complete: Boolean(p.complete),
+      model: p.model ? String(p.model) : undefined,
+      updatedAt: String(p.updatedAt || ''),
+    };
+  } catch {
+    return null;
+  }
 }

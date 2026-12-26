@@ -106,7 +106,15 @@ import {
   VoiceTurnRecord,
 } from "./shared/aiManager.ts";
 import { sanitizeAvatarId } from "./shared/avatars.ts";
-import { generateRadioTtsWav, RadioTtsError } from "./shared/radioTts.ts";
+import {
+  generateRadioTtsSegmentMp3,
+  parseTtsProgress,
+  RadioTtsError,
+  splitScriptForTts,
+  TTS_SEGMENTS_PER_REQUEST,
+  ttsScriptFingerprint,
+  type TtsProductionProgress,
+} from "./shared/radioTts.ts";
 import {
   buildFallbackTelegramPost,
   buildTelegramDailyPrompt,
@@ -131,6 +139,7 @@ import {
   buildContinuousRadioSchedule,
   canAiOverwriteScript,
   resolveJobScriptUpdate,
+  buildDraftScriptPartPrompt,
   buildNextWeekDraftPlan,
   buildWeeklyGrid,
   buildSrtSubtitlesFromScript,
@@ -309,7 +318,7 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
 }
 
 // Bump when the DDL below changes so existing databases re-run setup once.
-const RADIO_SCHEMA_VERSION = "2026-12-26-radio-editable-script";
+const RADIO_SCHEMA_VERSION = "2026-12-26-radio-longform-tts";
 let radioSchemaReady: Promise<void> | null = null;
 
 async function ensureRadioSchema(db: D1Database) {
@@ -744,6 +753,7 @@ async function runRadioSchemaSetup(db: D1Database) {
         script_text TEXT NOT NULL DEFAULT '',
         script_manual INTEGER NOT NULL DEFAULT 0,
         presenter_name TEXT NOT NULL DEFAULT '',
+        tts_progress_json TEXT,
         music_expert_notes TEXT NOT NULL DEFAULT '',
         presenter_notes TEXT NOT NULL DEFAULT '',
         presenter_dual_host INTEGER NOT NULL DEFAULT 0,
@@ -771,6 +781,7 @@ async function runRadioSchemaSetup(db: D1Database) {
   for (const col of [
     "script_manual INTEGER NOT NULL DEFAULT 0",
     "presenter_name TEXT NOT NULL DEFAULT ''",
+    "tts_progress_json TEXT",
   ]) {
     try {
       await db.prepare(`ALTER TABLE content_jobs ADD COLUMN ${col}`).run();
@@ -5950,26 +5961,6 @@ ${sectionList.join("\n")}
       }
     };
 
-    const readRadio2AudioBytes = async (
-      db: D1Database,
-      storageType: string,
-      r2Key: string | null,
-      chunkId: string
-    ): Promise<Uint8Array | null> => {
-      if (storageType === "r2" && r2Key && env.RADIO_AUDIO) {
-        const obj = await env.RADIO_AUDIO.get(r2Key);
-        if (obj) return new Uint8Array(await obj.arrayBuffer());
-      }
-      const { results = [] } = await db
-        .prepare(
-          `SELECT data_base64 FROM radio_episode_chunks WHERE episode_id = ? ORDER BY chunk_index ASC`
-        )
-        .bind(chunkId)
-        .all<{ data_base64: string }>();
-      if (!results.length) return null;
-      return base64ToUint8Array(results.map((r) => r.data_base64).join(""));
-    };
-
     const mapEpisodeRow = (
       row: Record<string, unknown>,
       extras?: {
@@ -6299,7 +6290,11 @@ ${sectionList.join("\n")}
       }
     }
 
-    // GET /api/radio2/audio/:id (Supports HTTP 206 Partial Content)
+    // GET /api/radio2/audio/:id (HTTP 206 Partial Content, segmented)
+    // D1 chunk rows are base64 slices whose boundaries are 4-char aligned,
+    // so each row decodes independently: a range request fetches only the
+    // rows it overlaps and a full download streams row by row. A 25-minute
+    // episode is never assembled whole in Worker memory.
     const radio2AudioMatch = url.pathname.match(/^\/api\/radio2\/audio\/([^/]+)$/);
     if (radio2AudioMatch && request.method === "GET") {
       if (!env.RADIO_DB) return new Response("Database not configured", { status: 503 });
@@ -6307,44 +6302,121 @@ ${sectionList.join("\n")}
         await ensureRadioSchema(env.RADIO_DB);
         const rawId = decodeURIComponent(radio2AudioMatch[1]).replace(/\.(mp3|wav|ogg|webm|m4a)$/i, "");
         let row = await env.RADIO_DB.prepare(
-          `SELECT id, storage_type, r2_key, mime_type FROM radio_episodes WHERE id = ?`
+          `SELECT id, storage_type, r2_key, mime_type, byte_size FROM radio_episodes WHERE id = ?`
         )
           .bind(rawId)
-          .first<{ id: string; storage_type: string; r2_key: string | null; mime_type: string }>();
+          .first<{ id: string; storage_type: string; r2_key: string | null; mime_type: string; byte_size: number }>();
 
-        // Allow previewing unpublished audio from content_jobs when prefixed with job:
+        // Allow previewing unpublished audio from content_jobs when prefixed with job_
         if (!row && rawId.startsWith("job_")) {
           const jRow = await env.RADIO_DB.prepare(
-            `SELECT id, storage_type, r2_key, audio_mime_type as mime_type FROM content_jobs WHERE id = ?`
+            `SELECT id, storage_type, r2_key, audio_mime_type as mime_type, audio_byte_size as byte_size FROM content_jobs WHERE id = ?`
           )
             .bind(rawId.slice(4))
-            .first<{ id: string; storage_type: string; r2_key: string | null; mime_type: string }>();
+            .first<{ id: string; storage_type: string; r2_key: string | null; mime_type: string; byte_size: number }>();
           if (jRow) row = jRow;
         }
         if (!row || row.storage_type === "none") {
           return new Response("Audio not found", { status: 404 });
         }
-
-        const bytes = await readRadio2AudioBytes(env.RADIO_DB, row.storage_type, row.r2_key, row.id);
-        if (!bytes) return new Response("Audio bytes missing", { status: 404 });
-
         const mime = row.mime_type || "audio/mpeg";
-        const total = bytes.byteLength;
+
+        if (row.storage_type === "r2" && row.r2_key && env.RADIO_AUDIO) {
+          const obj = await env.RADIO_AUDIO.get(row.r2_key);
+          if (!obj) return new Response("Audio bytes missing", { status: 404 });
+          const bytes = new Uint8Array(await obj.arrayBuffer());
+          const range = parseByteRangeHeader(request.headers.get("Range"), bytes.byteLength);
+          if (range) {
+            const slice = bytes.slice(range.start, range.end + 1);
+            return new Response(slice, {
+              status: 206,
+              headers: {
+                "Content-Type": mime,
+                "Content-Length": String(slice.byteLength),
+                "Content-Range": `bytes ${range.start}-${range.end}/${bytes.byteLength}`,
+                "Accept-Ranges": "bytes",
+                "Cache-Control": "public, max-age=3600",
+              },
+            });
+          }
+          return new Response(bytes, {
+            status: 200,
+            headers: {
+              "Content-Type": mime,
+              "Content-Length": String(bytes.byteLength),
+              "Accept-Ranges": "bytes",
+              "Cache-Control": "public, max-age=3600",
+            },
+          });
+        }
+
+        const { results: rowMeta = [] } = await env.RADIO_DB.prepare(
+          `SELECT chunk_index, length(data_base64) AS b64_len FROM radio_episode_chunks WHERE episode_id = ? ORDER BY chunk_index ASC`
+        )
+          .bind(row.id)
+          .all<{ chunk_index: number; b64_len: number }>();
+        if (!rowMeta.length) return new Response("Audio bytes missing", { status: 404 });
+        // Decoded size per row: only the final row may carry padding, and
+        // byte_size (when recorded) pins the exact total.
+        const rowSizes = rowMeta.map((r) => Math.floor((Number(r.b64_len) * 3) / 4));
+        let total = rowSizes.reduce((a, b) => a + b, 0);
+        const recorded = Number(row.byte_size || 0);
+        if (recorded > 0 && recorded <= total && total - recorded <= 2) {
+          rowSizes[rowSizes.length - 1] -= total - recorded;
+          total = recorded;
+        }
+        const fetchRowBytes = async (idx: number): Promise<Uint8Array> => {
+          const r = await env.RADIO_DB!.prepare(
+            `SELECT data_base64 FROM radio_episode_chunks WHERE episode_id = ? AND chunk_index = ?`
+          )
+            .bind(row!.id, rowMeta[idx].chunk_index)
+            .first<{ data_base64: string }>();
+          return r ? base64ToUint8Array(r.data_base64) : new Uint8Array(0);
+        };
+
         const range = parseByteRangeHeader(request.headers.get("Range"), total);
         if (range) {
-          const slice = bytes.slice(range.start, range.end + 1);
-          return new Response(slice, {
+          const parts: Uint8Array[] = [];
+          let offset = 0;
+          for (let i = 0; i < rowMeta.length; i += 1) {
+            const rowStart = offset;
+            const rowEnd = offset + rowSizes[i] - 1;
+            offset += rowSizes[i];
+            if (rowEnd < range.start || rowStart > range.end) continue;
+            const bytes = await fetchRowBytes(i);
+            const from = Math.max(0, range.start - rowStart);
+            const to = Math.min(rowSizes[i], range.end - rowStart + 1);
+            parts.push(bytes.slice(from, to));
+          }
+          const body = new Uint8Array(parts.reduce((a, b) => a + b.byteLength, 0));
+          let at = 0;
+          for (const part of parts) { body.set(part, at); at += part.byteLength; }
+          return new Response(body, {
             status: 206,
             headers: {
               "Content-Type": mime,
-              "Content-Length": String(slice.byteLength),
+              "Content-Length": String(body.byteLength),
               "Content-Range": `bytes ${range.start}-${range.end}/${total}`,
               "Accept-Ranges": "bytes",
               "Cache-Control": "public, max-age=3600",
             },
           });
         }
-        return new Response(bytes, {
+
+        let nextRow = 0;
+        const stream = new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            if (nextRow >= rowMeta.length) {
+              controller.close();
+              return;
+            }
+            const idx = nextRow;
+            nextRow += 1;
+            const bytes = await fetchRowBytes(idx);
+            controller.enqueue(bytes.slice(0, rowSizes[idx]));
+          },
+        });
+        return new Response(stream, {
           status: 200,
           headers: {
             "Content-Type": mime,
@@ -6629,6 +6701,12 @@ ${sectionList.join("\n")}
             audioMimeType: j.audio_mime_type ? String(j.audio_mime_type) : null,
             audioByteSize: Number(j.audio_byte_size || 0),
             durationSeconds: Number(j.duration_seconds || 0),
+            ttsProgress: (() => {
+              const tp = parseTtsProgress(j.tts_progress_json);
+              return tp
+                ? { segmentsTotal: tp.segmentsTotal, segmentsDone: tp.segmentsDone, complete: tp.complete, durationSeconds: Math.round(tp.durationSeconds), byteSize: tp.byteSize }
+                : null;
+            })(),
             licenseId: j.license_id ? String(j.license_id) : null,
             publishedEpisodeId: j.published_episode_id ? String(j.published_episode_id) : null,
             aiDisclosureRequired: Number(j.ai_disclosure_required ?? 1) === 1,
@@ -6817,13 +6895,30 @@ ${sectionList.join("\n")}
           let script = "";
           let scriptError = "";
           if (env.GEMINI_API_KEY?.trim()) {
-            const aiRes = await callGeminiRest(
-              env.GEMINI_API_KEY,
-              { contents: [{ role: "user", parts: [{ text: item.prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 1600 } },
-              30000
-            );
-            if (aiRes.ok && aiRes.text.trim().length >= 200) script = aiRes.text.trim().slice(0, 6000);
-            else scriptError = "تولید سناریو با جمینای ناموفق بود؛ موضوع ثبت شد تا مدیر دستی ادامه دهد.";
+            // Long-form قصه شب/خلاصه کتاب (20–30 min) are written in
+            // sequential parts; a part failure keeps what was written and
+            // says so honestly instead of pretending the length is met.
+            const parts: string[] = [];
+            for (let part = 0; part < item.scriptParts; part += 1) {
+              const aiRes = await callGeminiRest(
+                env.GEMINI_API_KEY,
+                {
+                  contents: [{ role: "user", parts: [{ text: buildDraftScriptPartPrompt(item, part, parts.join("\n\n")) }] }],
+                  generationConfig: { temperature: 0.7, maxOutputTokens: item.scriptParts > 1 ? 3200 : 1600 },
+                },
+                item.scriptParts > 1 ? 90000 : 30000
+              );
+              if (aiRes.ok && aiRes.text.trim().length >= 200) {
+                parts.push(aiRes.text.trim());
+              } else {
+                scriptError = `تولید بخش ${part + 1} از ${item.scriptParts} سناریو با جمینای ناموفق بود؛ متن ناقص است و مدیر باید آن را کامل کند.`;
+                break;
+              }
+            }
+            script = parts.join("\n\n").slice(0, 22000);
+            if (script && !scriptError && script.length < item.targetChars.min) {
+              scriptError = `متن تولیدشده ${script.length} نویسه است و به حداقل استاندارد ${item.targetChars.min} نویسه (${item.targetMinutes.min} دقیقه) نرسید؛ پیش از تولید صدا باید گسترش یابد.`;
+            }
           } else {
             scriptError = "کلید جمینای ثبت نشده؛ موضوع ثبت شد تا مدیر دستی ادامه دهد.";
           }
@@ -6835,10 +6930,12 @@ ${sectionList.join("\n")}
           ).bind(
             id, item.showId, item.title, `${marker} ${item.topic.replace(/^\[grid-[^\]]+\]\s*/, "")}`,
             "شنوندگان رادیو نوا", script,
-            script ? "پیش‌نویس کنداکتور هفتگی؛ پیش از تولید صدا و انتشار، بازبینی مدیر لازم است." : scriptError,
+            script
+              ? `پیش‌نویس کنداکتور هفتگی (${script.length} نویسه، حدود ${Math.round(script.length / 530)} دقیقه)؛ پیش از تولید صدا و انتشار، بازبینی مدیر لازم است.${scriptError ? " " + scriptError : ""}`
+              : scriptError,
             now, now
           ).run();
-          created.push({ id, title: item.title, scriptReady: Boolean(script) });
+          created.push({ id, title: item.title, scriptReady: Boolean(script) && !scriptError });
           if (!script) failed.push(item.title);
         }
         return Response.json({
@@ -6925,6 +7022,10 @@ ${sectionList.join("\n")}
           : String(existing.stage || "draft");
         if (nextStage === "approved" && String(existing.stage) !== "approved" && String(existing.stage) !== "published") {
           const gateLicenseId = body.licenseId === null ? null : typeof body.licenseId === "string" ? body.licenseId : existing.license_id ? String(existing.license_id) : null;
+          const approveProgress = parseTtsProgress(existing.tts_progress_json);
+          if (approveProgress && !approveProgress.complete) {
+            return Response.json({ error: `تأیید ممکن نیست: تولید صدا کامل نشده است (قطعه ${approveProgress.segmentsDone} از ${approveProgress.segmentsTotal}). ابتدا تولید صدا را ادامه دهید تا کامل شود.` }, { status: 409 });
+          }
           const hasAudio = String(existing.storage_type || "none") !== "none" && Number(existing.audio_byte_size || 0) > 0;
           if (!hasAudio) {
             return Response.json({ error: "تأیید ممکن نیست: پرونده هنوز فایل صوتی ندارد. ابتدا صدا را با TTS تولید یا بارگذاری کنید." }, { status: 409 });
@@ -7032,7 +7133,9 @@ ${sectionList.join("\n")}
 برنامه: ${String(show?.title || "")} | موضوع: ${String(job.topic || job.title)}`;
         } else if (role === "scriptwriter") {
           const dual = Number(job.presenter_dual_host || 0) === 1;
+          const longFormShow = ["show-night-story", "show-book-summary"].includes(String(job.show_id));
           prompt = `تو نویسنده حرفه‌ای رادیو نوا (AI Scriptwriter) هستی. یک متن رادیویی روان، طبیعی و شنیدنی فارسی بنویس شامل: شروع جذاب، معرفی موضوع، بدنه اصلی، روایت/مثال، پرسش از مخاطب، جمع‌بندی و دعوت به تعامل با سایت نوا (studionava.ir).
+${longFormShow ? "این برنامه «قصه شب/خلاصه کتاب» است و استاندارد آن ۲۰ تا ۳۰ دقیقه گویندگی است: متن نهایی باید ۱۰۶۰۰ تا ۱۵۹۰۰ نویسه باشد، با صحنه و روایت عمیق؛ خلاصه کتاب فقط معرفی و خلاصه با زبان خودت است، بدون نقل متن کتاب، بدون نقل‌قول جعلی و بدون لو دادن پایان؛ قصه اصیل یا حکایت کلاسیک با ذکر منبع." : ""}
 ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه‌های متفاوت و دوستانه باشد." : `لحن مجری: ${String(show?.host_persona || "صمیمی و دقیق")}`}
 فقط متن آماده اجرا را بنویس (بدون JSON).
 برنامه: ${String(show?.title || "")}
@@ -7188,7 +7291,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         if (!cleanB64) return Response.json({ error: "فایل صوتی خالی است." }, { status: 400 });
         const bytes = base64ToUint8Array(cleanB64);
         if (bytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
-          return Response.json({ error: "حداکثر حجم مجاز فایل صوتی ۱۲ مگابایت است." }, { status: 400 });
+          return Response.json({ error: "حداکثر حجم مجاز فایل صوتی ۲۴ مگابایت است." }, { status: 400 });
         }
 
         let storageType = "d1-chunks";
@@ -7229,7 +7332,13 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       }
     }
 
-    // POST /api/admin/radio2/jobs/:id/generate-tts (real Gemini TTS from script)
+    // POST /api/admin/radio2/jobs/:id/generate-tts
+    // Real Gemini TTS, segmented + resumable: each call voices up to
+    // TTS_SEGMENTS_PER_REQUEST script chunks, MP3-encodes them in the
+    // Worker and appends them to chunk storage, persisting progress.
+    // The admin UI loops until complete; a failure resumes at the same
+    // segment instead of restarting a 20–30 minute episode. Short
+    // scripts finish in one call, as before.
     const adminJobTtsMatch = url.pathname.match(/^\/api\/admin\/radio2\/jobs\/([^/]+)\/generate-tts$/);
     if (adminJobTtsMatch && request.method === "POST") {
       if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
@@ -7237,31 +7346,105 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       if (!env.GEMINI_API_KEY?.trim()) {
         return Response.json({ error: "تولید صدا ممکن نیست: کلید GEMINI_API_KEY در تنظیمات سرور ثبت نشده است. فایل صوتی را دستی بارگذاری کنید." }, { status: 503 });
       }
+      const jobId = decodeURIComponent(adminJobTtsMatch[1]);
       try {
         await ensureRadioSchema(env.RADIO_DB);
-        const jobId = decodeURIComponent(adminJobTtsMatch[1]);
+        const body = (await request.json().catch(() => ({}))) as { restart?: boolean };
         const job = await env.RADIO_DB.prepare(`SELECT * FROM content_jobs WHERE id = ?`).bind(jobId).first<Record<string, unknown>>();
         if (!job) return Response.json({ error: "پرونده یافت نشد." }, { status: 404 });
         const script = String(job.script_text || "").trim();
         if (!script) {
           return Response.json({ error: "تولید صدا ممکن نیست: متن گویندگی خالی است. متن آماده را در کادر متن گویندگی بچسبانید یا نویسنده هوشمند را اجرا کنید." }, { status: 409 });
         }
-        const tts = await generateRadioTtsWav(env.GEMINI_API_KEY, script);
-        if (tts.wavBytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
-          return Response.json({ error: "صدای تولیدشده از سقف ۱۲ مگابایت ذخیره بیشتر شد؛ سناریو را کوتاه‌تر کنید." }, { status: 409 });
-        }
-        let storageType = "d1-chunks";
-        let r2Key: string | null = null;
-        if (env.RADIO_AUDIO) {
-          storageType = "r2";
-          r2Key = `radio2/jobs/${jobId}.wav`;
-          await env.RADIO_AUDIO.put(r2Key, tts.wavBytes, { httpMetadata: { contentType: "audio/wav" } });
+        const chunks = splitScriptForTts(script);
+        if (!chunks.length) return Response.json({ error: "متن گویندگی برای تولید صدا خالی است." }, { status: 409 });
+        const fingerprint = ttsScriptFingerprint(script);
+        let progress = parseTtsProgress(job.tts_progress_json);
+        const now = new Date().toISOString();
+
+        if (body.restart || !progress || progress.scriptFingerprint !== fingerprint || progress.segmentsTotal !== chunks.length) {
+          // Fresh production for this exact script; never mix segments
+          // from an earlier script version.
+          await env.RADIO_DB.prepare(`DELETE FROM radio_episode_chunks WHERE episode_id = ?`).bind(jobId).run();
+          progress = {
+            scriptFingerprint: fingerprint,
+            segmentsTotal: chunks.length,
+            segmentsDone: 0,
+            nextRowIndex: 0,
+            byteSize: 0,
+            durationSeconds: 0,
+            complete: false,
+            updatedAt: now,
+          };
+        } else if (progress.complete) {
+          return Response.json({
+            ok: true, complete: true, storageType: String(job.storage_type || "d1-chunks"),
+            byteSize: progress.byteSize, durationSeconds: Math.round(progress.durationSeconds),
+            segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal,
+            chunkCount: progress.segmentsTotal, model: progress.model || "",
+            message: "صدای این متن قبلاً کامل تولید شده است.",
+          });
         } else {
-          await chunkBase64IntoD1(env.RADIO_DB, "radio_episode_chunks", "episode_id", jobId, uint8ArrayToBase64(tts.wavBytes));
+          // Drop any rows written by a crashed attempt past the checkpoint.
+          await env.RADIO_DB.prepare(`DELETE FROM radio_episode_chunks WHERE episode_id = ? AND chunk_index >= ?`)
+            .bind(jobId, progress.nextRowIndex).run();
         }
+
+        const persistProgress = async (extraStage?: string) => {
+          progress!.updatedAt = new Date().toISOString();
+          await env.RADIO_DB!.prepare(
+            `UPDATE content_jobs SET tts_progress_json = ?, storage_type = 'd1-chunks', r2_key = NULL,
+             audio_mime_type = 'audio/mpeg', audio_byte_size = ?, duration_seconds = ?,
+             stage = CASE WHEN stage = 'published' THEN 'published' ELSE COALESCE(?, stage) END,
+             last_error = NULL, updated_at = ? WHERE id = ?`
+          ).bind(
+            JSON.stringify(progress), progress!.byteSize, Math.round(progress!.durationSeconds),
+            extraStage || null, progress!.updatedAt, jobId
+          ).run();
+        };
+
+        let model = progress.model || "";
+        const stopAt = Math.min(chunks.length, progress.segmentsDone + TTS_SEGMENTS_PER_REQUEST);
+        while (progress.segmentsDone < stopAt) {
+          const seg = await generateRadioTtsSegmentMp3(env.GEMINI_API_KEY, chunks[progress.segmentsDone]);
+          model = seg.model;
+          if (progress.byteSize + seg.mp3Bytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
+            await persistProgress();
+            return Response.json({
+              error: "صدای تولیدشده از سقف ۲۴ مگابایت ذخیره بیشتر می‌شود؛ سناریو را کوتاه‌تر کنید.",
+              complete: false, segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal,
+            }, { status: 409 });
+          }
+          // Append as byte-aligned base64 rows (<=360KB binary per row).
+          const ROW_BYTES = 360000;
+          for (let off = 0; off < seg.mp3Bytes.byteLength; off += ROW_BYTES) {
+            const slice = seg.mp3Bytes.subarray(off, Math.min(seg.mp3Bytes.byteLength, off + ROW_BYTES));
+            await env.RADIO_DB.prepare(
+              `INSERT OR REPLACE INTO radio_episode_chunks (episode_id, chunk_index, data_base64) VALUES (?, ?, ?)`
+            ).bind(jobId, progress.nextRowIndex, uint8ArrayToBase64(slice)).run();
+            progress.nextRowIndex += 1;
+          }
+          progress.byteSize += seg.mp3Bytes.byteLength;
+          progress.durationSeconds += seg.durationSeconds;
+          progress.segmentsDone += 1;
+          progress.model = model;
+          await persistProgress();
+        }
+
+        progress.complete = progress.segmentsDone >= progress.segmentsTotal;
+        if (!progress.complete) {
+          await persistProgress();
+          return Response.json({
+            ok: true, complete: false, storageType: "d1-chunks",
+            byteSize: progress.byteSize, durationSeconds: Math.round(progress.durationSeconds),
+            segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal,
+            chunkCount: progress.segmentsTotal, model,
+            message: `تولید صدا در جریان است: قطعه ${progress.segmentsDone} از ${progress.segmentsTotal}.`,
+          });
+        }
+
         // TTS audio is AI-generated: attach an ai_generated license if none chosen.
         let licenseId = job.license_id ? String(job.license_id) : null;
-        const now = new Date().toISOString();
         if (!licenseId) {
           const existingLicense = await env.RADIO_DB.prepare(
             `SELECT id FROM media_licenses WHERE ai_generated = 1 AND site_allowed = 1 ORDER BY created_at ASC LIMIT 1`
@@ -7276,28 +7459,26 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
             ).bind(licenseId, "صدای تولیدشده با TTS جمینای", "Gemini TTS", "گویندگی با هوش مصنوعی تولید شده است.", "مجوز خودکار صدای TTS خط تولید رادیو", now).run();
           }
         }
+        await persistProgress("review");
         await Promise.all([
-          env.RADIO_DB.prepare(
-            `UPDATE content_jobs SET storage_type = ?, r2_key = ?, audio_mime_type = 'audio/wav', audio_byte_size = ?,
-             duration_seconds = ?, license_id = ?, stage = CASE WHEN stage = 'published' THEN 'published' ELSE 'review' END, last_error = NULL, updated_at = ? WHERE id = ?`
-          ).bind(storageType, r2Key, tts.wavBytes.byteLength, tts.durationSeconds, licenseId, now, jobId).run(),
+          env.RADIO_DB.prepare(`UPDATE content_jobs SET license_id = ? WHERE id = ?`).bind(licenseId, jobId).run(),
           env.RADIO_DB.prepare(
             `INSERT INTO content_assets (id, job_id, asset_type, storage_type, r2_key, mime_type, byte_size, license_id, created_at)
-             VALUES (?, ?, 'tts_audio', ?, ?, 'audio/wav', ?, ?, ?)`
-          ).bind(`ast-${Date.now()}`, jobId, storageType, r2Key, tts.wavBytes.byteLength, licenseId, now).run(),
+             VALUES (?, ?, 'tts_audio', 'd1-chunks', NULL, 'audio/mpeg', ?, ?, ?)`
+          ).bind(`ast-${Date.now()}`, jobId, progress.byteSize, licenseId, now).run(),
         ]);
         return Response.json({
-          ok: true,
-          storageType,
-          byteSize: tts.wavBytes.byteLength,
-          durationSeconds: tts.durationSeconds,
-          model: tts.model,
-          chunkCount: tts.chunkCount,
-          licenseId,
+          ok: true, complete: true, storageType: "d1-chunks",
+          byteSize: progress.byteSize, durationSeconds: Math.round(progress.durationSeconds),
+          segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal,
+          chunkCount: progress.segmentsTotal, model, licenseId,
         });
       } catch (err) {
         if (err instanceof RadioTtsError) {
-          return Response.json({ error: err.message }, { status: err.status });
+          // Progress already persisted per segment; retry resumes there.
+          await env.RADIO_DB.prepare(`UPDATE content_jobs SET last_error = ?, updated_at = ? WHERE id = ?`)
+            .bind(err.message.slice(0, 400), new Date().toISOString(), jobId).run().catch(() => {});
+          return Response.json({ error: err.message, complete: false }, { status: err.status });
         }
         console.error("Worker admin radio2 generate-tts failed:", err);
         return Response.json({ error: "خطا در تولید صدا با TTS." }, { status: 500 });
@@ -7320,6 +7501,10 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         if (String(job.storage_type || "none") === "none" || Number(job.audio_byte_size || 0) <= 0) {
           return Response.json({ error: "انتشار ممکن نیست: قسمت فایل صوتی ندارد. ابتدا صدا را با TTS تولید یا بارگذاری کنید." }, { status: 409 });
         }
+        const publishProgress = parseTtsProgress(job.tts_progress_json);
+        if (publishProgress && !publishProgress.complete) {
+          return Response.json({ error: `انتشار ممکن نیست: تولید صدا کامل نشده است (قطعه ${publishProgress.segmentsDone} از ${publishProgress.segmentsTotal}).` }, { status: 409 });
+        }
         if (!job.license_id) {
           return Response.json({ error: "انتشار ممکن نیست: مجوز رسانه قسمت انتخاب نشده است." }, { status: 409 });
         }
@@ -7339,13 +7524,13 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
 
         // Copy D1 chunks to episode id if using D1 fallback.
         // Always refresh on re-publish so regenerated audio replaces the old episode audio.
-        if (storageType === "d1-chunks") {
+        if (storageType === "d1-chunks" && epId !== jobId) {
+          // SQL-side copy: a 25-minute episode never loads into Worker memory.
           await env.RADIO_DB.prepare(`DELETE FROM radio_episode_chunks WHERE episode_id = ?`).bind(epId).run();
-          const chunks = await env.RADIO_DB.prepare(`SELECT chunk_index, data_base64 FROM radio_episode_chunks WHERE episode_id = ?`).bind(jobId).all<{ chunk_index: number; data_base64: string }>();
-          for (const ch of chunks.results || []) {
-            await env.RADIO_DB.prepare(`INSERT OR REPLACE INTO radio_episode_chunks (episode_id, chunk_index, data_base64) VALUES (?, ?, ?)`)
-              .bind(epId, ch.chunk_index, ch.data_base64).run();
-          }
+          await env.RADIO_DB.prepare(
+            `INSERT INTO radio_episode_chunks (episode_id, chunk_index, data_base64)
+             SELECT ?, chunk_index, data_base64 FROM radio_episode_chunks WHERE episode_id = ?`
+          ).bind(epId, jobId).run();
         }
 
         const epTitle = String(job.publisher_title || job.title || "قسمت جدید رادیو نوا");
@@ -7414,7 +7599,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         ).bind(
           typeof body.title === "string" && body.title.trim() ? body.title.trim().slice(0, 140) : String(existing.title || ""),
           typeof body.hostName === "string" ? body.hostName.trim().slice(0, 80) : String(existing.host_name || ""),
-          typeof body.transcript === "string" ? body.transcript.slice(0, 18000) : String(existing.transcript || ""),
+          typeof body.transcript === "string" ? body.transcript.slice(0, 22000) : String(existing.transcript || ""),
           nextStatus,
           now,
           epId
