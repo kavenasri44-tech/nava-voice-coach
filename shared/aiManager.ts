@@ -19,13 +19,14 @@ export type AiTaskStatus =
   | 'approved'
   | 'completed'
   | 'failed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'expired';
 
 export type AiApprovalStatus = 'pending' | 'approved' | 'rejected';
 
 export type AiCalendarChannel = 'site' | 'radio' | 'youtube' | 'instagram' | 'telegram';
 
-export type AiCalendarStatus = 'planned' | 'draft' | 'running' | 'awaiting_approval' | 'ready' | 'published' | 'failed' | 'cancelled';
+export type AiCalendarStatus = 'planned' | 'draft' | 'running' | 'awaiting_approval' | 'ready' | 'published' | 'failed' | 'cancelled' | 'expired';
 
 export type PoemLicenseStatus =
   | 'public_domain'
@@ -372,6 +373,7 @@ export const TASK_STATUS_LABELS: Record<AiTaskStatus, string> = {
   completed: 'تکمیل‌شده',
   failed: 'ناموفق',
   cancelled: 'لغوشده',
+  expired: 'منقضی‌شده (نیازمند بازبینی مدیر)',
 };
 
 export const POEM_LICENSE_LABELS: Record<PoemLicenseStatus, string> = {

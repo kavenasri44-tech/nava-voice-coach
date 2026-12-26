@@ -29,10 +29,20 @@ import {
   emptyRunnerSummary,
   finalizeRunnerSummary,
   isCalendarDue,
+  isCalendarStale,
+  isDuplicateTelegramText,
+  isQueuedTaskStale,
+  isStaleTimestamp,
   isTaskDue,
+  isTestOrDefaultTelegramText,
+  parseRecentTelegramSends,
   readyNoticeForChannel,
+  RecentTelegramSend,
+  RUNNER_EXPIRED_NOTICE,
   RUNNER_MAX_CALENDAR_PER_RUN,
   RUNNER_MAX_TASKS_PER_RUN,
+  RUNNER_MAX_TELEGRAM_SENDS_PER_RUN,
+  telegramTextFingerprint,
   RunnerRunSummary,
 } from "./shared/taskRunner.ts";
 import {
@@ -1624,6 +1634,45 @@ async function executeWorkerAiTask(
   return { ok: true, status: "completed" };
 }
 
+
+/** Recent Telegram sends registry (duplicate guard), stored in admin_settings. */
+async function readRecentTelegramSends(db: D1Database): Promise<RecentTelegramSend[]> {
+  const row = await db
+    .prepare(`SELECT value FROM admin_settings WHERE key = 'telegram_recent_sends'`)
+    .first<{ value: string }>()
+    .catch(() => null);
+  const registry = parseRecentTelegramSends(row?.value);
+  // Seed from already-completed Telegram tasks so duplicates sent before the
+  // registry existed are still caught within the 7-day window.
+  const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const done = await db
+    .prepare(
+      `SELECT output_text, updated_at FROM ai_manager_tasks
+       WHERE agent_id = 'telegram' AND status = 'completed' AND updated_at >= ?
+       ORDER BY updated_at DESC LIMIT 50`
+    )
+    .bind(cutoff)
+    .all<Record<string, unknown>>()
+    .catch(() => ({ results: [] as Record<string, unknown>[] }));
+  for (const r of done.results || []) {
+    const text = String(r.output_text || "");
+    if (text.trim()) registry.push({ fingerprint: telegramTextFingerprint(text), sentAt: String(r.updated_at || ""), source: "task" });
+  }
+  return registry;
+}
+
+async function recordRecentTelegramSend(db: D1Database, text: string, source: string): Promise<void> {
+  const recent = parseRecentTelegramSends(
+    (await db.prepare(`SELECT value FROM admin_settings WHERE key = 'telegram_recent_sends'`).first<{ value: string }>().catch(() => null))?.value
+  );
+  recent.unshift({ fingerprint: telegramTextFingerprint(text), sentAt: new Date().toISOString(), source });
+  await db
+    .prepare(`INSERT OR REPLACE INTO admin_settings (key, value, updated_at) VALUES ('telegram_recent_sends', ?, ?)`)
+    .bind(JSON.stringify(recent.slice(0, 100)), new Date().toISOString())
+    .run()
+    .catch(() => undefined);
+}
+
 /**
  * Sends an already-approved Telegram task. Claim approved -> running is
  * atomic; a definite Telegram API rejection returns the task to approved
@@ -1673,6 +1722,7 @@ async function dispatchApprovedTelegramTask(
       const detail = tgResult.messageId
         ? `پیام تأییدشده واقعاً در کانال تلگرام منتشر شد. (شناسه پیام: ${tgResult.messageId})`
         : "پیام تأییدشده واقعاً در کانال تلگرام منتشر شد.";
+      await recordRecentTelegramSend(db, text, "runner");
       await writeAiLogTop(db, "agent", "telegram", "ارسال وظیفه تأییدشده تلگرام", 2, "success", `${String(row.title)} | ${detail}`);
       return { ok: true, detail };
     }
@@ -1720,8 +1770,22 @@ async function runTaskCalendarRunner(env: Env, source: string): Promise<RunnerRu
     .all<Record<string, unknown>>();
   let calendarBudget = RUNNER_MAX_CALENDAR_PER_RUN;
   for (const cal of calRes.results || []) {
-    if (calendarBudget <= 0) break;
     if (!isCalendarDue(String(cal.scheduled_date), now)) continue;
+    if (isCalendarStale(String(cal.scheduled_date), now)) {
+      // Burst guard: stale calendar entries expire instead of publishing late.
+      await db.prepare(`UPDATE ai_manager_calendar SET status = 'expired' WHERE id = ? AND status = 'planned'`).bind(String(cal.id)).run();
+      if (cal.task_id) {
+        await db
+          .prepare(`UPDATE ai_manager_tasks SET status = 'expired', error_message = ?, updated_at = ? WHERE id = ? AND status IN ('queued', 'approved', 'awaiting_approval')`)
+          .bind(RUNNER_EXPIRED_NOTICE, new Date().toISOString(), String(cal.task_id))
+          .run();
+      }
+      summary.expired += 1;
+      summary.items.push({ kind: "calendar", id: String(cal.id), title: String(cal.title), outcome: "expired", detail: RUNNER_EXPIRED_NOTICE });
+      await writeAiLogTop(db, "agent", agentForCalendarChannel(String(cal.channel || "site")), "انقضای آیتم قدیمی تقویم", 1, "warning", `${String(cal.title)} | ${RUNNER_EXPIRED_NOTICE}`);
+      continue;
+    }
+    if (calendarBudget <= 0) break;
     calendarBudget -= 1;
     const calId = String(cal.id);
     const channel = String(cal.channel || "site");
@@ -1815,20 +1879,59 @@ async function runTaskCalendarRunner(env: Env, source: string): Promise<RunnerRu
     await writeAiLogTop(db, "agent", agentForCalendarChannel(channel), "اجرای آیتم تقویم سررسیدشده", accessLevelForCalendarChannel(channel), calStatus === "failed" ? "error" : "success", `${String(cal.title)} -> ${calStatus}`);
   }
 
-  // 2) Approved Telegram tasks -> real dispatch.
+  // 2) Approved Telegram tasks -> real dispatch, with burst guards:
+  //    at most one send per run, stale approvals expire, identical text
+  //    within 7 days and test/default texts are never sent by the runner.
   const approvedRes = await db
     .prepare(
       `SELECT * FROM ai_manager_tasks
        WHERE status = 'approved' AND agent_id = 'telegram'
        ORDER BY updated_at ASC
-       LIMIT ?`
+       LIMIT 50`
     )
-    .bind(RUNNER_MAX_TASKS_PER_RUN)
     .all<Record<string, unknown>>();
+  const recentSends = await readRecentTelegramSends(db);
+  let telegramAttempts = 0;
   for (const row of approvedRes.results || []) {
+    const text = String(row.output_text || "");
+    const blockReason = isStaleTimestamp(String(row.updated_at || ""), now)
+      ? RUNNER_EXPIRED_NOTICE
+      : isTestOrDefaultTelegramText(text, String(row.title || ""))
+        ? "متن تست/قالب پیش‌فرض توسط اجراکننده ارسال نمی‌شود؛ فقط مدیر می‌تواند آن را دستی بفرستد. وظیفه منقضی شد و نیازمند بازبینی مدیر است."
+        : isDuplicateTelegramText(text, recentSends, now)
+          ? "متن یکسان در ۷ روز گذشته به کانال تلگرام ارسال شده است؛ ارسال تکراری مسدود و وظیفه منقضی شد و نیازمند بازبینی مدیر است."
+          : "";
+    if (blockReason) {
+      await db
+        .prepare(`UPDATE ai_manager_tasks SET status = 'expired', error_message = ?, updated_at = ? WHERE id = ? AND status = 'approved'`)
+        .bind(blockReason, new Date().toISOString(), String(row.id))
+        .run();
+      await db
+        .prepare(`UPDATE ai_manager_calendar SET status = 'expired' WHERE task_id = ? AND channel = 'telegram' AND status IN ('planned', 'running', 'awaiting_approval', 'ready')`)
+        .bind(String(row.id))
+        .run();
+      if (blockReason === RUNNER_EXPIRED_NOTICE) summary.expired += 1;
+      else summary.blocked += 1;
+      summary.items.push({ kind: "telegram_dispatch", id: String(row.id), title: String(row.title), outcome: "expired", detail: blockReason });
+      await writeAiLogTop(db, "agent", "telegram", "مسدودی ارسال تلگرام با گارد اجراکننده", 2, "warning", `${String(row.title)} | ${blockReason}`);
+      continue;
+    }
+    if (telegramAttempts >= RUNNER_MAX_TELEGRAM_SENDS_PER_RUN) {
+      summary.blocked += 1;
+      summary.items.push({
+        kind: "telegram_dispatch",
+        id: String(row.id),
+        title: String(row.title),
+        outcome: "deferred",
+        detail: "گارد ضد انفجار: در هر اجرای اجراکننده حداکثر یک پیام تلگرام ارسال می‌شود؛ این مورد برای اجرای بعدی ماند و منتشر نشد.",
+      });
+      continue;
+    }
+    telegramAttempts += 1;
     const dispatched = await dispatchApprovedTelegramTask(env, row);
     if (dispatched.ok) {
       summary.telegramSent += 1;
+      recentSends.unshift({ fingerprint: telegramTextFingerprint(text), sentAt: new Date().toISOString(), source: "runner" });
       await db
         .prepare(`UPDATE ai_manager_calendar SET status = 'published' WHERE task_id = ? AND channel = 'telegram' AND status IN ('running', 'awaiting_approval', 'ready')`)
         .bind(String(row.id))
@@ -1859,6 +1962,16 @@ async function runTaskCalendarRunner(env: Env, source: string): Promise<RunnerRu
     }
     if (!isTaskDue(row.scheduled_for ? String(row.scheduled_for) : null, now)) {
       summary.skipped += 1;
+      continue;
+    }
+    if (isQueuedTaskStale(row.scheduled_for ? String(row.scheduled_for) : null, String(row.created_at || ""), now)) {
+      await db
+        .prepare(`UPDATE ai_manager_tasks SET status = 'expired', error_message = ?, updated_at = ? WHERE id = ? AND status = 'queued'`)
+        .bind(RUNNER_EXPIRED_NOTICE, new Date().toISOString(), String(row.id))
+        .run();
+      summary.expired += 1;
+      summary.items.push({ kind: "task", id: String(row.id), title: String(row.title), outcome: "expired", detail: RUNNER_EXPIRED_NOTICE });
+      await writeAiLogTop(db, "agent", String(row.agent_id || "system"), "انقضای وظیفه قدیمی", level, "warning", `${String(row.title)} | ${RUNNER_EXPIRED_NOTICE}`);
       continue;
     }
     if (Number(row.attempts || 0) >= Number(row.max_attempts || 3)) {
@@ -7186,7 +7299,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
           };
         });
 
-        const tasksByStatus: Record<AiTaskStatus, number> = { queued: 0, running: 0, awaiting_approval: 0, approved: 0, completed: 0, failed: 0, cancelled: 0 };
+        const tasksByStatus: Record<AiTaskStatus, number> = { queued: 0, running: 0, awaiting_approval: 0, approved: 0, completed: 0, failed: 0, cancelled: 0, expired: 0 };
         const tasksByAgent: Record<AiAgentId, number> = { content: 0, radio: 0, youtube: 0, instagram: 0, telegram: 0, seo: 0, lyrics: 0, community: 0 };
         for (const t of tasks) {
           tasksByStatus[t.status] = (tasksByStatus[t.status] || 0) + 1;

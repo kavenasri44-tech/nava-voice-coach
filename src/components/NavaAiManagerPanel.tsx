@@ -1749,7 +1749,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {view === 'tasks' && data && (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-1.5">
-            {(['all', 'queued', 'awaiting_approval', 'completed', 'approved', 'failed', 'cancelled'] as const).map((st) => (
+            {(['all', 'queued', 'awaiting_approval', 'completed', 'approved', 'failed', 'cancelled', 'expired'] as const).map((st) => (
               <button
                 key={st}
                 type="button"
@@ -1940,6 +1940,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
             <p className="text-xs text-[#AAA0B4] leading-6">
               اجراکننده هر ساعت وظایف سطح ۱ و ۲ و آیتم‌های سررسیدشده تقویم را اجرا می‌کند؛ خروجی سطح ۲ به مرکز تأییدها می‌رود،
               تلگرامِ تأییدشده واقعاً ارسال می‌شود و اینستاگرام/یوتیوب «آماده انتشار توسط Muse/دستی» می‌ماند و منتشرشده علامت نمی‌خورد.
+              گارد ضد انفجار: در هر اجرا حداکثر یک پیام تلگرام؛ موارد قدیمی‌تر از ۴۸ ساعت منقضی و نیازمند بازبینی مدیر می‌شوند و متن تکراری یا تست هرگز خودکار ارسال نمی‌شود.
             </p>
             <button
               type="button"
@@ -2020,6 +2021,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                       <option value="published">منتشرشده (ثبت دستی)</option>
                       <option value="failed">ناموفق</option>
                       <option value="cancelled">لغوشده</option>
+                      <option value="expired">منقضی‌شده (نیازمند بازبینی مدیر)</option>
                     </select>
                     <button
                       type="button"

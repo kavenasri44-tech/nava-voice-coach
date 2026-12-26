@@ -37,10 +37,20 @@ import {
   emptyRunnerSummary,
   finalizeRunnerSummary,
   isCalendarDue,
+  isCalendarStale,
+  isDuplicateTelegramText,
+  isQueuedTaskStale,
+  isStaleTimestamp,
   isTaskDue,
+  isTestOrDefaultTelegramText,
+  parseRecentTelegramSends,
   readyNoticeForChannel,
+  RecentTelegramSend,
+  RUNNER_EXPIRED_NOTICE,
   RUNNER_MAX_CALENDAR_PER_RUN,
   RUNNER_MAX_TASKS_PER_RUN,
+  RUNNER_MAX_TELEGRAM_SENDS_PER_RUN,
+  telegramTextFingerprint,
   RunnerRunSummary,
 } from './shared/taskRunner.ts';
 import { sanitizeAvatarId } from './shared/avatars.ts';
@@ -256,6 +266,7 @@ interface LocalAiManagerStore {
   events: GrowthAttributionEvent[];
   growthReports: GrowthReportRecord[];
   voiceSessions: VoiceSessionRecord[];
+  telegramRecentSends: RecentTelegramSend[];
 }
 
 function emptyAiManagerStore(): LocalAiManagerStore {
@@ -275,6 +286,7 @@ function emptyAiManagerStore(): LocalAiManagerStore {
     events: [],
     growthReports: [],
     voiceSessions: [],
+    telegramRecentSends: [],
   };
 }
 
@@ -299,6 +311,7 @@ async function readAiManagerStore(): Promise<LocalAiManagerStore> {
       events: Array.isArray(parsed.events) ? parsed.events : [],
       growthReports: Array.isArray(parsed.growthReports) ? parsed.growthReports : [],
       voiceSessions: Array.isArray(parsed.voiceSessions) ? parsed.voiceSessions : [],
+      telegramRecentSends: Array.isArray(parsed.telegramRecentSends) ? parsed.telegramRecentSends : [],
     };
   } catch {
     const empty = emptyAiManagerStore();
@@ -1096,6 +1109,22 @@ async function startServer() {
     // 1) Due calendar entries -> tasks.
     {
       const mgr = await readAiManagerStore();
+      // Burst guard: stale calendar entries expire instead of publishing late.
+      for (const entry of mgr.calendar.filter(
+        (c) => c.status === 'planned' && isCalendarDue(c.scheduledDate, now) && isCalendarStale(c.scheduledDate, now)
+      )) {
+        entry.status = 'expired';
+        const linked = entry.taskId ? mgr.tasks.find((t) => t.id === entry.taskId) : undefined;
+        if (linked && ['queued', 'approved', 'awaiting_approval'].includes(linked.status)) {
+          linked.status = 'expired';
+          linked.errorMessage = RUNNER_EXPIRED_NOTICE;
+          linked.updatedAt = new Date().toISOString();
+        }
+        summary.expired += 1;
+        summary.items.push({ kind: 'calendar', id: entry.id, title: entry.title, outcome: 'expired', detail: RUNNER_EXPIRED_NOTICE });
+        pushAiLog(mgr, { actor: 'agent', agentId: agentForCalendarChannel(entry.channel), action: 'انقضای آیتم قدیمی تقویم', level: 1, status: 'warning', details: `${entry.title} | ${RUNNER_EXPIRED_NOTICE}` });
+      }
+      if (summary.expired) await writeAiManagerStore(mgr);
       const due = mgr.calendar
         .filter((c) => c.status === 'planned' && isCalendarDue(c.scheduledDate, now))
         .slice(0, RUNNER_MAX_CALENDAR_PER_RUN);
@@ -1190,13 +1219,61 @@ async function startServer() {
       }
     }
 
-    // 2) Approved Telegram tasks -> real dispatch (serialized).
+    // 2) Approved Telegram tasks -> real dispatch (serialized), with burst
+    //    guards: at most one send per run, stale approvals expire, identical
+    //    text within 7 days and test/default texts are never sent.
     await withAiRunnerLock(async () => {
       const mgr = await readAiManagerStore();
-      const approved = mgr.tasks
-        .filter((t) => t.status === 'approved' && t.agentId === 'telegram')
-        .slice(0, RUNNER_MAX_TASKS_PER_RUN);
+      const recentSends: RecentTelegramSend[] = [
+        ...parseRecentTelegramSends(JSON.stringify(mgr.telegramRecentSends || []), now),
+        ...mgr.tasks
+          .filter(
+            (t) =>
+              t.agentId === 'telegram' &&
+              t.status === 'completed' &&
+              t.outputText.trim() &&
+              now.getTime() - new Date(t.updatedAt).getTime() <= 7 * 24 * 60 * 60 * 1000
+          )
+          .map((t) => ({ fingerprint: telegramTextFingerprint(t.outputText), sentAt: t.updatedAt, source: 'task' })),
+      ];
+      const approved = mgr.tasks.filter((t) => t.status === 'approved' && t.agentId === 'telegram');
+      let telegramAttempts = 0;
       for (const task of approved) {
+        const blockReason = isStaleTimestamp(task.updatedAt, now)
+          ? RUNNER_EXPIRED_NOTICE
+          : isTestOrDefaultTelegramText(task.outputText, task.title)
+            ? 'متن تست/قالب پیش‌فرض توسط اجراکننده ارسال نمی‌شود؛ فقط مدیر می‌تواند آن را دستی بفرستد. وظیفه منقضی شد و نیازمند بازبینی مدیر است.'
+            : isDuplicateTelegramText(task.outputText, recentSends, now)
+              ? 'متن یکسان در ۷ روز گذشته به کانال تلگرام ارسال شده است؛ ارسال تکراری مسدود و وظیفه منقضی شد و نیازمند بازبینی مدیر است.'
+              : '';
+        if (blockReason) {
+          task.status = 'expired';
+          task.errorMessage = blockReason;
+          task.updatedAt = new Date().toISOString();
+          for (const cal of mgr.calendar) {
+            if (cal.taskId === task.id && cal.channel === 'telegram' && ['planned', 'running', 'awaiting_approval', 'ready'].includes(cal.status)) {
+              cal.status = 'expired';
+            }
+          }
+          if (blockReason === RUNNER_EXPIRED_NOTICE) summary.expired += 1;
+          else summary.blocked += 1;
+          summary.items.push({ kind: 'telegram_dispatch', id: task.id, title: task.title, outcome: 'expired', detail: blockReason });
+          pushAiLog(mgr, { actor: 'agent', agentId: 'telegram', action: 'مسدودی ارسال تلگرام با گارد اجراکننده', level: 2, status: 'warning', details: `${task.title} | ${blockReason}` });
+          await writeAiManagerStore(mgr);
+          continue;
+        }
+        if (telegramAttempts >= RUNNER_MAX_TELEGRAM_SENDS_PER_RUN) {
+          summary.blocked += 1;
+          summary.items.push({
+            kind: 'telegram_dispatch',
+            id: task.id,
+            title: task.title,
+            outcome: 'deferred',
+            detail: 'گارد ضد انفجار: در هر اجرای اجراکننده حداکثر یک پیام تلگرام ارسال می‌شود؛ این مورد برای اجرای بعدی ماند و منتشر نشد.',
+          });
+          continue;
+        }
+        telegramAttempts += 1;
         const botToken = process.env.TELEGRAM_BOT_TOKEN;
         const channelId = process.env.TELEGRAM_CHANNEL_ID;
         if (!botToken || !channelId) {
@@ -1231,6 +1308,10 @@ async function startServer() {
             const detail = tgResult.messageId
               ? `پیام تأییدشده واقعاً در کانال تلگرام منتشر شد. (شناسه پیام: ${tgResult.messageId})`
               : 'پیام تأییدشده واقعاً در کانال تلگرام منتشر شد.';
+            fresh.telegramRecentSends = [
+              { fingerprint: telegramTextFingerprint(task.outputText), sentAt: new Date().toISOString(), source: 'runner' },
+              ...parseRecentTelegramSends(JSON.stringify(fresh.telegramRecentSends || [])),
+            ].slice(0, 100);
             pushAiLog(fresh, { actor: 'agent', agentId: 'telegram', action: 'ارسال وظیفه تأییدشده تلگرام', level: 2, status: 'success', details: `${task.title} | ${detail}` });
             await writeAiManagerStore(fresh);
             summary.telegramSent += 1;
@@ -1272,6 +1353,20 @@ async function startServer() {
         if (budget <= 0) break;
         if (task.accessLevel >= 3 || !isTaskDue(task.scheduledFor, now) || task.attempts >= task.maxAttempts) {
           summary.skipped += 1;
+          continue;
+        }
+        if (isQueuedTaskStale(task.scheduledFor, task.createdAt, now)) {
+          const fresh = await readAiManagerStore();
+          const staleTask = fresh.tasks.find((t) => t.id === task.id);
+          if (staleTask && staleTask.status === 'queued') {
+            staleTask.status = 'expired';
+            staleTask.errorMessage = RUNNER_EXPIRED_NOTICE;
+            staleTask.updatedAt = new Date().toISOString();
+            pushAiLog(fresh, { actor: 'agent', agentId: task.agentId, action: 'انقضای وظیفه قدیمی', level: task.accessLevel, status: 'warning', details: `${task.title} | ${RUNNER_EXPIRED_NOTICE}` });
+            await writeAiManagerStore(fresh);
+          }
+          summary.expired += 1;
+          summary.items.push({ kind: 'task', id: task.id, title: task.title, outcome: 'expired', detail: RUNNER_EXPIRED_NOTICE });
           continue;
         }
         budget -= 1;
@@ -4874,6 +4969,7 @@ ${sectionList.join('\n')}
         completed: 0,
         failed: 0,
         cancelled: 0,
+        expired: 0,
       };
       const tasksByAgent: Record<AiAgentId, number> = {
         content: 0,
