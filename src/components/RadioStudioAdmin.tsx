@@ -301,18 +301,36 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/admin/radio2/jobs/${encodeURIComponent(job.id)}/generate-tts`, {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({}),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'تولید صدا با TTS ناموفق بود.');
+      // Long-form production is segmented + resumable on the server:
+      // keep calling until complete (each call voices a few segments).
+      // Regenerating a completed episode restarts; an interrupted one resumes.
+      let restart = Boolean(job.audioUrl && (!job.ttsProgress || job.ttsProgress.complete));
+      let json: { complete?: boolean; durationSeconds?: number; segmentsDone?: number; segmentsTotal?: number; error?: string } = {};
+      for (let attempt = 0; attempt < 60; attempt += 1) {
+        const res = await fetch(`/api/admin/radio2/jobs/${encodeURIComponent(job.id)}/generate-tts`, {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({ restart }),
+        });
+        restart = false;
+        json = await res.json();
+        if (!res.ok) {
+          throw new Error(
+            `${json.error || 'تولید صدا با TTS ناموفق بود.'} پیشرفت تا اینجا ذخیره شده و با تلاش دوباره از همان قطعه ادامه می‌یابد.`
+          );
+        }
+        if (json.complete) break;
+        setNotice(
+          `تولید صدا در جریان است: قطعه ${json.segmentsDone} از ${json.segmentsTotal} (${formatRadioDuration(json.durationSeconds || 0)} تا اینجا)...`
+        );
+      }
+      if (!json.complete) throw new Error('تولید صدا هنوز کامل نشده؛ دوباره روی تولید صدا بزنید تا از همان قطعه ادامه یابد.');
       await loadDashboard();
       setNotice(
-        `صدای گویندگی با TTS جمینای تولید و به پرونده متصل شد (${formatRadioDuration(json.durationSeconds || 0)}). پرونده به مرحله بازبینی رفت.`
+        `صدای گویندگی با TTS جمینای کامل تولید و به پرونده متصل شد (${formatRadioDuration(json.durationSeconds || 0)}). پرونده به مرحله بازبینی رفت.`
       );
     } catch (err) {
+      await loadDashboard().catch(() => {});
       setError(err instanceof Error ? err.message : 'خطا در تولید صدا با TTS.');
     } finally {
       setBusyId(null);
@@ -959,7 +977,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-[#0A0A0C] cursor-pointer transition"
                       >
                         <FileAudio className="w-3.5 h-3.5" />
-                        <span>{busyId === `tts-${selectedJob.id}` ? 'در حال تولید صدا...' : selectedJob.audioUrl ? 'تولید دوباره صدا با TTS' : 'تولید صدا با TTS'}</span>
+                        <span>{busyId === `tts-${selectedJob.id}` ? 'در حال تولید صدا...' : selectedJob.ttsProgress && !selectedJob.ttsProgress.complete ? `ادامه تولید صدا (قطعه ${selectedJob.ttsProgress.segmentsDone} از ${selectedJob.ttsProgress.segmentsTotal})` : selectedJob.audioUrl ? 'تولید دوباره صدا با TTS' : 'تولید صدا با TTS'}</span>
                       </button>
                       <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1F1F24] hover:bg-[#2A2A30] border border-[#2A2A30] text-xs font-semibold text-[#F5F5F2] cursor-pointer">
                         <Upload className="w-3.5 h-3.5" />

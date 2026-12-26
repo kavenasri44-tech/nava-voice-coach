@@ -158,6 +158,15 @@ export interface RadioContentJob {
   audioMimeType: string | null;
   audioByteSize: number;
   durationSeconds: number;
+  /** Resumable long-form TTS progress (null/absent = not started or legacy). */
+  ttsProgress?: {
+    scriptFingerprint?: string;
+    segmentsTotal: number;
+    segmentsDone: number;
+    complete: boolean;
+    durationSeconds: number;
+    byteSize: number;
+  } | null;
   licenseId: string | null;
   publishedEpisodeId: string | null;
   aiDisclosureRequired: boolean;
@@ -469,7 +478,8 @@ export const ALLOWED_RADIO_AUDIO_MIMES = new Set([
   'audio/x-m4a',
 ]);
 
-export const MAX_RADIO_EPISODE_AUDIO_BYTES = 12 * 1024 * 1024; // 12MB
+// 24MB: a 30-min long-form episode at 48kbps MP3 is ~11MB; headroom for uploads.
+export const MAX_RADIO_EPISODE_AUDIO_BYTES = 24 * 1024 * 1024;
 
 export const PERSIAN_WEEKDAYS = [
   'یکشنبه',
@@ -1138,27 +1148,77 @@ export interface RadioGridDraftItem {
   title: string;
   topic: string;
   prompt: string;
+  /** Kave's standard: قصه شب / خلاصه کتاب are 20–30 minutes (~530 chars/min). */
+  targetMinutes: { min: number; max: number };
+  targetChars: { min: number; max: number };
+  /** Long scripts are written in sequential parts so one model call stays bounded. */
+  scriptParts: number;
 }
 
 const NIGHT_STORY_THEMES = [
   'حکایتی کلاسیک از گلستان سعدی با ذکر منبع و پیام آن برای امروز',
-  'قصه‌ای اصیل و کوتاه درباره یک نوازنده پیر و شاگرد جوانش',
+  'قصه‌ای اصیل و بلند درباره یک نوازنده پیر و شاگرد جوانش',
   'حکایتی از مثنوی مولانا با ذکر منبع، به زبان ساده و آرام',
+  'قصه‌ای اصیل درباره دختری که صدای شهر خاموش را دوباره پیدا می‌کند',
+  'حکایتی از کلیله و دمنه با ذکر منبع و پیام آن',
+  'قصه‌ای اصیل درباره نگهبان فانوس و مسافران شب',
+  'حکایتی از منطق‌الطیر عطار با ذکر منبع، روایت ساده و آرام',
+  'قصه‌ای اصیل درباره سازسازی که برای هر دل، سازی جدا می‌ساخت',
 ];
 const BOOK_SUMMARY_THEMES = [
   'معرفی و خلاصه «شازده کوچولو» اثر آنتوان دو سنت‌اگزوپری',
   'معرفی و خلاصه «کیمیاگر» اثر پائولو کوئیلو',
+  'معرفی و خلاصه «پیرمرد و دریا» اثر ارنست همینگوی',
+  'معرفی و خلاصه «انسان در جستجوی معنا» اثر ویکتور فرانکل',
+  'معرفی و خلاصه «بادبادک‌باز» اثر خالد حسینی',
+  'معرفی و خلاصه «صد سال تنهایی» اثر گابریل گارسیا مارکز',
+  'معرفی و خلاصه «عادت‌های اتمی» اثر جیمز کلیر',
+  'معرفی و خلاصه «ملت عشق» اثر الیف شافاک',
 ];
 const EDUCATION_THEMES = [
-  'یک دقیقه تکنیک: تنفس درست پیش از خواندن، تمرین گام‌به‌گام',
+  'تکنیک صدا: تنفس درست پیش از خواندن، تمرین گام‌به‌گام',
   'غلط رایج خوانندگی: فشار به گلو و راه اصلاح آن',
+  'ریتم‌خوانی با مترونوم؛ قدم‌های صدا روی ضرب',
+  'گرم‌کردن صدا پیش از تمرین؛ برنامه ده دقیقه‌ای ایمن',
+  'شناخت دستگاه شور برای خواننده تازه‌کار',
+  'کنترل دینامیک: از نجوا تا اوج بدون فریاد',
 ];
+
+const LONGFORM = { targetMinutes: { min: 20, max: 30 }, targetChars: { min: 10600, max: 15900 }, scriptParts: 4 };
+const SHORTFORM = { targetMinutes: { min: 3, max: 5 }, targetChars: { min: 1600, max: 2600 }, scriptParts: 1 };
+
+/**
+ * Prompt for one part of a draft script. Long-form قصه شب / خلاصه کتاب are
+ * written in 4 sequential parts (~2,700–4,000 chars each) with the previous
+ * tail as continuity context; the parts join into one 20–30 minute script.
+ */
+export function buildDraftScriptPartPrompt(
+  item: RadioGridDraftItem,
+  partIndex: number,
+  previousTail: string
+): string {
+  if (item.scriptParts <= 1) return item.prompt;
+  const perPartMin = Math.round(item.targetChars.min / item.scriptParts);
+  const perPartMax = Math.round(item.targetChars.max / item.scriptParts);
+  const where =
+    partIndex === 0
+      ? 'این بخش آغازین است: با معرفی آرام برنامه شروع کن و شنونده را وارد فضا کن؛ پایان‌بندی نکن.'
+      : partIndex === item.scriptParts - 1
+        ? 'این بخش پایانی است: روایت را کامل و رضایت‌بخش ببند و با خداحافظی آرام برنامه تمام کن.'
+        : 'این بخش میانی است: روایت را عمیق‌تر کن، صحنه و گفت‌وگو بساز و پایان‌بندی نکن.';
+  const continuity = previousTail
+    ? `\n\nپایان بخش قبلی (برای پیوستگی، تکرارش نکن):\n«${previousTail.slice(-600)}»`
+    : '';
+  return `${item.prompt}\n\nاین بخش ${partIndex + 1} از ${item.scriptParts} متن است و باید بین ${perPartMin} تا ${perPartMax} نویسه باشد؛ مجموع متن نهایی ${item.targetChars.min} تا ${item.targetChars.max} نویسه (۲۰ تا ۳۰ دقیقه گویندگی) است. ${where} فقط متن گویندگی همین بخش را برگردان، بدون عنوان و بدون توضیح اضافه.${continuity}`;
+}
 
 /**
  * Draft episodes for next week's spoken cells. Scripts are prepared by
  * Gemini and land in the admin review queue — never auto-published.
- * Book summaries are introduction/summary only; night stories are original
- * or classic tales with source; poet-of-week must not fabricate verses.
+ * قصه شب and خلاصه کتاب follow Kave's 20–30 minute standard; book
+ * summaries are introduction/summary only (no book text, no invented
+ * quotes, no ending spoilers); night stories are original or classic
+ * tales with source; poet-of-week must not fabricate verses.
  */
 export function buildNextWeekDraftPlan(now: Date = new Date()): { weekKey: string; poet: string; items: RadioGridDraftItem[] } {
   const nextWeek = new Date(now.getTime() + 7 * 86400000);
@@ -1173,7 +1233,8 @@ export function buildNextWeekDraftPlan(now: Date = new Date()): { weekKey: strin
       key: `${weekKey}:night-story:${i}`, kind: 'night-story', showId: 'show-night-story',
       title: `قصه شب — قسمت ${i + 1} هفته آینده`,
       topic: `[${weekKey}] ${theme}`,
-      prompt: `تو قصه‌گوی آرام «قصه شب» رادیو نوا هستی. یک متن گویندگی فارسی آرام و آماده اجرا بنویس (حدود ۳ تا ۴ دقیقه خواندن) با موضوع: ${theme}. اگر حکایت کلاسیک است منبع را در آغاز یا پایان ذکر کن و متن را به زبان خودت بازگو کن؛ متن کتاب یا اثر دارای حق نشر را بازنشر نکن. قصه اصیل باید ساخته خودت باشد. بدون ادعای پخش زنده. فقط متن گویندگی را برگردان.`,
+      prompt: `تو قصه‌گوی آرام «قصه شب» رادیو نوا هستی. یک قصه بلند فارسی آماده گویندگی بنویس (۲۰ تا ۳۰ دقیقه خواندن) با موضوع: ${theme}. قصه باید صحنه، شخصیت و گفت‌وگوی درون روایت داشته باشد و شنونده را تا پایان نگه دارد. اگر حکایت کلاسیک است منبع را در آغاز یا پایان ذکر کن و متن را کاملاً به زبان خودت بازگو و گسترش بده؛ متن هیچ کتاب یا اثر دارای حق نشری را بازنشر نکن و نقل‌قول جعلی از شاعر یا نویسنده واقعی نیاور. قصه اصیل باید ساخته خودت باشد. بدون ادعای پخش زنده.`,
+      ...LONGFORM,
     });
   }
   for (let i = 0; i < 2; i += 1) {
@@ -1182,7 +1243,8 @@ export function buildNextWeekDraftPlan(now: Date = new Date()): { weekKey: strin
       key: `${weekKey}:book-summary:${i}`, kind: 'book-summary', showId: 'show-book-summary',
       title: `خلاصه کتاب — قسمت ${i + 1} هفته آینده`,
       topic: `[${weekKey}] ${theme}`,
-      prompt: `تو مجری «خلاصه کتاب» رادیو نوا هستی. یک متن گویندگی فارسی آرام و آماده اجرا بنویس (حدود ۳ دقیقه) برای ${theme}. فقط معرفی و خلاصه با زبان خودت: ایده اصلی، چرا خواندنی است، برای چه کسی مناسب است. هیچ جمله‌ای از متن کتاب نقل نکن و پایان داستان را لو نده. فقط متن گویندگی را برگردان.`,
+      prompt: `تو مجری «خلاصه کتاب» رادیو نوا هستی. یک متن گویندگی فارسی بلند و آرام بنویس (۲۰ تا ۳۰ دقیقه) برای ${theme}. ساختار: معرفی نویسنده و فضای کتاب، ایده و پرسش اصلی، مسیر کلی داستان یا فصل‌ها بدون لو دادن پایان، چرا خواندنی است، برای چه کسی مناسب است و جمع‌بندی. فقط معرفی و خلاصه با زبان خودت؛ هیچ جمله‌ای از متن کتاب نقل نکن، نقل‌قول جعلی نساز و پایان داستان را لو نده.`,
+      ...LONGFORM,
     });
   }
   items.push({
@@ -1190,6 +1252,7 @@ export function buildNextWeekDraftPlan(now: Date = new Date()): { weekKey: strin
     title: `شاعر هفته — ${poet}`,
     topic: `[${weekKey}] معرفی ${poet}؛ زندگی، جهان شعری و آثارش`,
     prompt: `تو مجری «شاعر هفته» رادیو نوا هستی. یک متن گویندگی فارسی آماده اجرا بنویس (حدود ۴ دقیقه) درباره ${poet}: زندگی، جهان شعری، جایگاه در ادبیات فارسی و معرفی آثارش. اطلاعات باید درست و مشهور باشد؛ اگر از نکته‌ای مطمئن نیستی آن را نیاور. هیچ بیتی جعل نکن و شعر تازه‌ای به نام او نساز؛ اگر بیت می‌آوری فقط بیت بسیار مشهور با انتساب درست باشد و اگر مطمئن نیستی اصلاً بیت نیاور. فقط متن گویندگی را برگردان.`,
+    ...SHORTFORM,
   });
   for (let i = 0; i < 2; i += 1) {
     const theme = rotate(EDUCATION_THEMES, wk + i);
@@ -1198,6 +1261,7 @@ export function buildNextWeekDraftPlan(now: Date = new Date()): { weekKey: strin
       title: `آموزش نوا — قسمت ${i + 1} هفته آینده`,
       topic: `[${weekKey}] ${theme}`,
       prompt: `تو مربی صدای «آموزش نوا» هستی. یک متن گویندگی فارسی کاربردی و آماده اجرا بنویس (حدود ۳ دقیقه) با موضوع: ${theme}. تمرین باید ایمن و گام‌به‌گام باشد و هشدار بده اگر درد یا گرفتگی صدا هست تمرین متوقف شود. ادعای پزشکی قطعی نکن. فقط متن گویندگی را برگردان.`,
+      ...SHORTFORM,
     });
   }
   return { weekKey, poet, items };
@@ -1948,7 +2012,7 @@ export function resolveJobScriptUpdate(
     };
   }
   return {
-    scriptText: body.scriptText.slice(0, 18000),
+    scriptText: body.scriptText.slice(0, 22000),
     scriptManual: typeof body.scriptManual === 'boolean' ? body.scriptManual : body.scriptText.trim().length > 0,
   };
 }

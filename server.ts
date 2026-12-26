@@ -55,7 +55,13 @@ import {
   RunnerRunSummary,
 } from './shared/taskRunner.ts';
 import { sanitizeAvatarId } from './shared/avatars.ts';
-import { generateRadioTtsWav, RadioTtsError } from './shared/radioTts.ts';
+import {
+  generateRadioTtsSegmentMp3,
+  RadioTtsError,
+  splitScriptForTts,
+  TTS_SEGMENTS_PER_REQUEST,
+  ttsScriptFingerprint,
+} from './shared/radioTts.ts';
 import {
   buildFallbackTelegramPost,
   buildTelegramDailyPrompt,
@@ -111,6 +117,7 @@ import {
   buildContinuousRadioSchedule,
   canAiOverwriteScript,
   resolveJobScriptUpdate,
+  buildDraftScriptPartPrompt,
   buildNextWeekDraftPlan,
   buildSrtSubtitlesFromScript,
   buildWeeklyGrid,
@@ -4387,16 +4394,27 @@ ${sectionList.join('\n')}
         let script = '';
         let scriptError = '';
         if (process.env.GEMINI_API_KEY) {
-          try {
-            const aiResponse = await generateContentWithFallback({
-              contents: item.prompt,
-              config: { temperature: 0.7, maxOutputTokens: 1600 },
-            });
-            const text = String(aiResponse?.text || '').trim();
-            if (text.length >= 200) script = text.slice(0, 6000);
-            else scriptError = 'تولید سناریو با جمینای ناموفق بود؛ موضوع ثبت شد تا مدیر دستی ادامه دهد.';
-          } catch {
-            scriptError = 'تولید سناریو با جمینای ناموفق بود؛ موضوع ثبت شد تا مدیر دستی ادامه دهد.';
+          const parts: string[] = [];
+          for (let part = 0; part < item.scriptParts; part += 1) {
+            try {
+              const aiResponse = await generateContentWithFallback({
+                contents: buildDraftScriptPartPrompt(item, part, parts.join('\n\n')),
+                config: { temperature: 0.7, maxOutputTokens: item.scriptParts > 1 ? 3200 : 1600 },
+              });
+              const text = String(aiResponse?.text || '').trim();
+              if (text.length >= 200) parts.push(text);
+              else {
+                scriptError = `تولید بخش ${part + 1} از ${item.scriptParts} سناریو با جمینای ناموفق بود؛ متن ناقص است و مدیر باید آن را کامل کند.`;
+                break;
+              }
+            } catch {
+              scriptError = `تولید بخش ${part + 1} از ${item.scriptParts} سناریو با جمینای ناموفق بود؛ متن ناقص است و مدیر باید آن را کامل کند.`;
+              break;
+            }
+          }
+          script = parts.join('\n\n').slice(0, 22000);
+          if (script && !scriptError && script.length < item.targetChars.min) {
+            scriptError = `متن تولیدشده ${script.length} نویسه است و به حداقل استاندارد ${item.targetChars.min} نویسه (${item.targetMinutes.min} دقیقه) نرسید؛ پیش از تولید صدا باید گسترش یابد.`;
           }
         } else {
           scriptError = 'کلید جمینای ثبت نشده؛ موضوع ثبت شد تا مدیر دستی ادامه دهد.';
@@ -4412,7 +4430,7 @@ ${sectionList.join('\n')}
           targetAudience: 'شنوندگان رادیو نوا',
           stage: 'review',
           editorNotes: script
-            ? 'پیش‌نویس کنداکتور هفتگی؛ پیش از تولید صدا و انتشار، بازبینی مدیر لازم است.'
+            ? `پیش‌نویس کنداکتور هفتگی (${script.length} نویسه، حدود ${Math.round(script.length / 530)} دقیقه)؛ پیش از تولید صدا و انتشار، بازبینی مدیر لازم است.${scriptError ? ' ' + scriptError : ''}`
             : scriptError,
           researchSummary: '',
           scriptText: script,
@@ -4440,7 +4458,7 @@ ${sectionList.join('\n')}
           updatedAt: now,
         };
         store.jobs.unshift(job);
-        created.push({ id: job.id, title: job.title, scriptReady: Boolean(script) });
+        created.push({ id: job.id, title: job.title, scriptReady: Boolean(script) && !scriptError });
         if (!script) scriptFailed.push(item.title);
       }
       await writeRadio2Store(store);
@@ -4685,7 +4703,7 @@ ${sectionList.join('\n')}
         }
         job.stage = 'script';
       } else if (role === 'scriptwriter') {
-        job.scriptText = String(parsed.scriptText || rawText).slice(0, 18000);
+        job.scriptText = String(parsed.scriptText || rawText).slice(0, 22000);
         job.scriptManual = false;
         job.presenterNotes = String(parsed.presenterNotes || '').slice(0, 3000);
         if (typeof parsed.durationSeconds === 'number') {
@@ -4743,7 +4761,7 @@ ${sectionList.join('\n')}
       if (!isValidRadioAudioMime(mimeType)) return res.status(400).json({ error: 'فرمت فایل صوتی پشتیبانی نمی‌شود.' });
       const buffer = Buffer.from(cleanBase64, 'base64');
       if (buffer.byteLength === 0 || buffer.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
-        return res.status(400).json({ error: 'حجم فایل صوتی باید کمتر از ۱۲ مگابایت باشد.' });
+        return res.status(400).json({ error: 'حجم فایل صوتی باید کمتر از ۲۴ مگابایت باشد.' });
       }
       const ext = inferMediaExtension(mimeType, 'audio') || 'mp3';
       const fileName = `${sanitizeSafeId(job.id)}.${ext}`;
@@ -4787,20 +4805,59 @@ ${sectionList.join('\n')}
       if (!script) {
         return res.status(409).json({ error: 'تولید صدا ممکن نیست: متن گویندگی خالی است. متن آماده را در کادر متن گویندگی بچسبانید یا نویسنده هوشمند را اجرا کنید.' });
       }
-      const tts = await generateRadioTtsWav(process.env.GEMINI_API_KEY, script);
-      if (tts.wavBytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
-        return res.status(409).json({ error: 'صدای تولیدشده از سقف ۱۲ مگابایت ذخیره بیشتر شد؛ سناریو را کوتاه‌تر کنید.' });
-      }
-      const fileName = `${sanitizeSafeId(job.id)}.wav`;
+      // Segmented + resumable, same contract as the Worker: each call
+      // voices a few chunks, appends MP3 to the episode file, persists
+      // progress; the admin UI loops until complete.
+      const chunks = splitScriptForTts(script);
+      const fingerprint = ttsScriptFingerprint(script);
+      const fileName = `${sanitizeSafeId(job.id)}.mp3`;
       const targetPath = resolveSafeRadio2MediaPath(fileName);
       if (!targetPath) return res.status(400).json({ error: 'نام فایل نامعتبر است.' });
       await fs.mkdir(RADIO2_MEDIA_DIR, { recursive: true });
-      await fs.writeFile(targetPath, Buffer.from(tts.wavBytes));
-      store.audioIndex[sanitizeSafeId(job.id)] = {
-        fileName,
-        mimeType: 'audio/wav',
-        byteSize: tts.wavBytes.byteLength,
-      };
+      let progress = job.ttsProgress && job.ttsProgress.scriptFingerprint === fingerprint && !req.body?.restart
+        ? job.ttsProgress
+        : null;
+      if (progress?.complete) {
+        return res.json({ ok: true, complete: true, job, byteSize: progress.byteSize, durationSeconds: Math.round(progress.durationSeconds), segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal, chunkCount: progress.segmentsTotal, licenseId: job.licenseId });
+      }
+      if (!progress) {
+        progress = { scriptFingerprint: fingerprint, segmentsTotal: chunks.length, segmentsDone: 0, complete: false, durationSeconds: 0, byteSize: 0 };
+        await fs.writeFile(targetPath, Buffer.alloc(0));
+      } else {
+        // Truncate any bytes appended past the checkpoint by a crashed attempt.
+        await fs.truncate(targetPath, progress.byteSize).catch(async () => {
+          await fs.writeFile(targetPath, Buffer.alloc(0));
+          progress!.segmentsDone = 0; progress!.byteSize = 0; progress!.durationSeconds = 0;
+        });
+      }
+      job.ttsProgress = progress;
+      let model = '';
+      const stopAt = Math.min(chunks.length, progress.segmentsDone + TTS_SEGMENTS_PER_REQUEST);
+      while (progress.segmentsDone < stopAt) {
+        const seg = await generateRadioTtsSegmentMp3(process.env.GEMINI_API_KEY, chunks[progress.segmentsDone]);
+        model = seg.model;
+        if (progress.byteSize + seg.mp3Bytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
+          job.updatedAt = new Date().toISOString();
+          await writeRadio2Store(store);
+          return res.status(409).json({ error: 'صدای تولیدشده از سقف ۲۴ مگابایت ذخیره بیشتر می‌شود؛ سناریو را کوتاه‌تر کنید.', complete: false, segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal });
+        }
+        await fs.appendFile(targetPath, Buffer.from(seg.mp3Bytes));
+        progress.byteSize += seg.mp3Bytes.byteLength;
+        progress.durationSeconds += seg.durationSeconds;
+        progress.segmentsDone += 1;
+        job.audioUrl = `/api/radio2/audio/${sanitizeSafeId(job.id)}`;
+        job.audioMimeType = 'audio/mpeg';
+        job.audioByteSize = progress.byteSize;
+        job.durationSeconds = Math.round(progress.durationSeconds);
+        job.updatedAt = new Date().toISOString();
+        await writeRadio2Store(store);
+      }
+      progress.complete = progress.segmentsDone >= progress.segmentsTotal;
+      store.audioIndex[sanitizeSafeId(job.id)] = { fileName, mimeType: 'audio/mpeg', byteSize: progress.byteSize };
+      if (!progress.complete) {
+        await writeRadio2Store(store);
+        return res.json({ ok: true, complete: false, job, byteSize: progress.byteSize, durationSeconds: Math.round(progress.durationSeconds), segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal, chunkCount: progress.segmentsTotal, model });
+      }
       if (!job.licenseId) {
         let license = store.licenses.find((l) => l.aiGenerated && l.siteAllowed);
         if (!license) {
@@ -4821,26 +4878,25 @@ ${sectionList.join('\n')}
         }
         job.licenseId = license.id;
       }
-      job.audioUrl = `/api/radio2/audio/${sanitizeSafeId(job.id)}`;
-      job.audioMimeType = 'audio/wav';
-      job.audioByteSize = tts.wavBytes.byteLength;
-      job.durationSeconds = tts.durationSeconds;
       if (job.stage !== 'published') job.stage = 'review';
       job.lastError = null;
       job.updatedAt = new Date().toISOString();
       await writeRadio2Store(store);
       res.json({
         ok: true,
+        complete: true,
         job,
-        byteSize: tts.wavBytes.byteLength,
-        durationSeconds: tts.durationSeconds,
-        model: tts.model,
-        chunkCount: tts.chunkCount,
+        byteSize: progress.byteSize,
+        durationSeconds: Math.round(progress.durationSeconds),
+        segmentsDone: progress.segmentsDone,
+        segmentsTotal: progress.segmentsTotal,
+        chunkCount: progress.segmentsTotal,
+        model,
         licenseId: job.licenseId,
       });
     } catch (err) {
       if (err instanceof RadioTtsError) {
-        return res.status(err.status).json({ error: err.message });
+        return res.status(err.status).json({ error: err.message, complete: false });
       }
       console.error('Generate radio TTS failed:', err);
       res.status(500).json({ error: 'خطا در تولید صدا با TTS.' });
@@ -4857,6 +4913,9 @@ ${sectionList.join('\n')}
       if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
       if (job.stage !== 'approved' && job.stage !== 'published') {
         return res.status(409).json({ error: 'انتشار ممکن نیست: انتشار عمومی تنها پس از تایید صریح مدیر مجاز است.' });
+      }
+      if (job.ttsProgress && !job.ttsProgress.complete) {
+        return res.status(409).json({ error: `انتشار ممکن نیست: تولید صدا کامل نشده است (قطعه ${job.ttsProgress.segmentsDone} از ${job.ttsProgress.segmentsTotal}).` });
       }
       if (!job.audioUrl || !(job.audioByteSize > 0)) {
         return res.status(409).json({ error: 'انتشار ممکن نیست: قسمت فایل صوتی ندارد. ابتدا صدا را با TTS تولید یا بارگذاری کنید.' });
@@ -4959,7 +5018,7 @@ ${sectionList.join('\n')}
       const body = req.body || {};
       if (typeof body.title === 'string' && body.title.trim()) ep.title = body.title.trim().slice(0, 140);
       if (typeof body.hostName === 'string') ep.hostName = body.hostName.trim().slice(0, 80);
-      if (typeof body.transcript === 'string') ep.transcript = body.transcript.slice(0, 18000);
+      if (typeof body.transcript === 'string') ep.transcript = body.transcript.slice(0, 22000);
       if (body.status === 'draft' || body.status === 'published') ep.status = body.status;
       ep.updatedAt = new Date().toISOString();
       await writeRadio2Store(store);
