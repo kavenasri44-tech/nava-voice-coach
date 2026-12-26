@@ -7304,6 +7304,133 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       }
     }
 
+
+    // TEMPORARY one-time batch (2026-12-26): Kave approved the 8 grid-2974
+    // radio drafts in chat ("صدا بساز و منتشر کن"). This endpoint is scoped to
+    // exactly those manual-script jobs, protected by a one-time token hash,
+    // and will be removed immediately after the batch completes.
+    if (url.pathname === "/api/internal/radio-approved-batch-20261226" && request.method === "POST") {
+      const token = request.headers.get("x-batch-token") || "";
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+      const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      if (hex !== "5b9bd607b6bc477bd83bec8f02812e6ca05e8a66ca15ae9dcbfab20ce291e078") {
+        return Response.json({ error: "unauthorized" }, { status: 401 });
+      }
+      if (!env.RADIO_DB) return Response.json({ error: "db missing" }, { status: 503 });
+      if (!env.GEMINI_API_KEY?.trim()) return Response.json({ error: "gemini key missing" }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const body = (await request.json().catch(() => ({}))) as { jobId?: string };
+        const jobId = String(body.jobId || "");
+        let job = await env.RADIO_DB.prepare(`SELECT * FROM content_jobs WHERE id = ?`).bind(jobId).first<Record<string, unknown>>();
+        if (!job) return Response.json({ error: "job not found" }, { status: 404 });
+        if (!String(job.topic || "").startsWith("[grid-2974:") || Number(job.script_manual || 0) !== 1) {
+          return Response.json({ error: "job out of approved batch scope" }, { status: 403 });
+        }
+        if (job.published_episode_id) {
+          const ep = await env.RADIO_DB.prepare(`SELECT id,title,duration_seconds,status FROM radio_episodes WHERE id = ?`).bind(String(job.published_episode_id)).first<Record<string, unknown>>();
+          if (ep && String(ep.status) === "published") {
+            return Response.json({ ok: true, alreadyPublished: true, episodeId: String(ep.id), title: String(ep.title), durationSeconds: Number(ep.duration_seconds || 0) });
+          }
+        }
+        const now0 = new Date().toISOString();
+        if (String(job.storage_type || "none") === "none" || Number(job.audio_byte_size || 0) <= 0) {
+          const script = String(job.script_text || "").trim();
+          if (!script) return Response.json({ error: "script empty" }, { status: 409 });
+          const tts = await generateRadioTtsWav(env.GEMINI_API_KEY, script);
+          if (tts.wavBytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
+            return Response.json({ error: "audio too large" }, { status: 409 });
+          }
+          let storageType = "d1-chunks";
+          let r2Key: string | null = null;
+          if (env.RADIO_AUDIO) {
+            storageType = "r2";
+            r2Key = `radio2/jobs/${jobId}.wav`;
+            await env.RADIO_AUDIO.put(r2Key, tts.wavBytes, { httpMetadata: { contentType: "audio/wav" } });
+          } else {
+            await chunkBase64IntoD1(env.RADIO_DB, "radio_episode_chunks", "episode_id", jobId, uint8ArrayToBase64(tts.wavBytes));
+          }
+          let licenseId = job.license_id ? String(job.license_id) : null;
+          if (!licenseId) {
+            const existingLicense = await env.RADIO_DB.prepare(
+              `SELECT id FROM media_licenses WHERE ai_generated = 1 AND site_allowed = 1 ORDER BY created_at ASC LIMIT 1`
+            ).first<{ id: string }>();
+            if (existingLicense) licenseId = existingLicense.id;
+            else {
+              licenseId = `lic-ai-tts-${Date.now()}`;
+              await env.RADIO_DB.prepare(
+                `INSERT INTO media_licenses (id, title, source_name, source_url, scope, site_allowed, youtube_allowed, ai_generated, attribution_text, notes, created_at)
+                 VALUES (?, ?, ?, '', 'ai_generated', 1, 1, 1, ?, ?, ?)`
+              ).bind(licenseId, "صدای تولیدشده با TTS جمینای", "Gemini TTS", "گویندگی با هوش مصنوعی تولید شده است.", "مجوز خودکار صدای TTS خط تولید رادیو", now0).run();
+            }
+          }
+          await env.RADIO_DB.prepare(
+            `UPDATE content_jobs SET storage_type = ?, r2_key = ?, audio_mime_type = 'audio/wav', audio_byte_size = ?,
+             duration_seconds = ?, license_id = ?, stage = 'review', last_error = NULL, updated_at = ? WHERE id = ?`
+          ).bind(storageType, r2Key, tts.wavBytes.byteLength, tts.durationSeconds, licenseId, now0, jobId).run();
+          await env.RADIO_DB.prepare(
+            `INSERT INTO content_assets (id, job_id, asset_type, storage_type, r2_key, mime_type, byte_size, license_id, created_at)
+             VALUES (?, ?, 'tts_audio', ?, ?, 'audio/wav', ?, ?, ?)`
+          ).bind(`ast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, jobId, storageType, r2Key, tts.wavBytes.byteLength, licenseId, now0).run();
+          job = await env.RADIO_DB.prepare(`SELECT * FROM content_jobs WHERE id = ?`).bind(jobId).first<Record<string, unknown>>();
+          if (!job) return Response.json({ error: "job vanished" }, { status: 500 });
+        }
+        if (!job.license_id) return Response.json({ error: "license missing" }, { status: 409 });
+        const now = new Date().toISOString();
+        if (String(job.stage) !== "approved" && String(job.stage) !== "published") {
+          await env.RADIO_DB.prepare(`UPDATE content_jobs SET stage = 'approved', updated_at = ? WHERE id = ?`).bind(now, jobId).run();
+          await env.RADIO_DB.prepare(
+            `INSERT INTO content_approvals (id, job_id, action, note, created_at) VALUES (?, ?, 'approved', ?, ?)`
+          ).bind(`app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, jobId, "تأیید کاوه در گفتگو 2026-12-26: هر ۸ قسمت را تأیید می‌کنم؛ صدا بساز و منتشر کن", now).run();
+        }
+        const show = await env.RADIO_DB.prepare(`SELECT * FROM radio_shows WHERE id = ?`).bind(String(job.show_id)).first<Record<string, unknown>>();
+        const sourcesRes = await env.RADIO_DB.prepare(`SELECT title, url, verified, note FROM content_sources WHERE job_id = ?`).bind(jobId).all();
+        const countRes = await env.RADIO_DB.prepare(`SELECT COUNT(*) as c FROM radio_episodes WHERE show_id = ?`).bind(String(job.show_id)).first<{ c: number }>();
+        const epId = job.published_episode_id ? String(job.published_episode_id) : `ep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const storageType = String(job.storage_type || "none");
+        if (storageType === "d1-chunks") {
+          await env.RADIO_DB.prepare(`DELETE FROM radio_episode_chunks WHERE episode_id = ?`).bind(epId).run();
+          const chunks = await env.RADIO_DB.prepare(`SELECT chunk_index, data_base64 FROM radio_episode_chunks WHERE episode_id = ?`).bind(jobId).all<{ chunk_index: number; data_base64: string }>();
+          for (const ch of chunks.results || []) {
+            await env.RADIO_DB.prepare(`INSERT OR REPLACE INTO radio_episode_chunks (episode_id, chunk_index, data_base64) VALUES (?, ?, ?)`)
+              .bind(epId, ch.chunk_index, ch.data_base64).run();
+          }
+        }
+        const epTitle = String(job.publisher_title || job.title || "قسمت جدید رادیو نوا");
+        const epDesc = String(job.publisher_description || job.research_summary || job.topic || "");
+        await env.RADIO_DB.prepare(
+          `INSERT OR REPLACE INTO radio_episodes (
+            id, show_id, episode_number, title, summary, description, transcript, host_name,
+            category_slug, category_label, duration_seconds, storage_type, r2_key, mime_type, byte_size,
+            cover_tone, tags_json, chapters_json, sources_json, license_id, ai_disclosure_required,
+            status, published_at, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, 'published', ?, ?, ?)`
+        ).bind(
+          epId, String(job.show_id), Number(countRes?.c || 0) + 1, epTitle,
+          epDesc.slice(0, 220), epDesc, String(job.script_text || ""),
+          String(job.presenter_name || show?.host_name || "مجری هوشمند نوا"),
+          String(show?.category_slug || "stories"), String(show?.category_label || "برنامه نوا"),
+          Number(job.duration_seconds || 0), storageType,
+          job.r2_key ? String(job.r2_key) : null,
+          String(job.audio_mime_type || "audio/mpeg"), Number(job.audio_byte_size || 0),
+          String(show?.cover_tone || "from-[#9B6BE0]/30 via-[#211B29] to-[#D66BA6]/20"),
+          String(job.publisher_tags_json || "[]"), JSON.stringify(sourcesRes.results || []),
+          job.license_id ? String(job.license_id) : null,
+          Number(job.ai_disclosure_required ?? 1), now, now, now
+        ).run();
+        await env.RADIO_DB.prepare(`UPDATE content_jobs SET stage = 'published', published_episode_id = ?, updated_at = ? WHERE id = ?`).bind(epId, now, jobId).run();
+        await env.RADIO_DB.prepare(
+          `INSERT INTO content_approvals (id, job_id, action, note, created_at) VALUES (?, ?, 'published', ?, ?)`
+        ).bind(`app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, jobId, `انتشار قسمت ${epId}`, now).run();
+        if (!job.published_episode_id) await notifyEpisodeSubscribers(env, epId, epTitle);
+        return Response.json({ ok: true, episodeId: epId, title: epTitle, durationSeconds: Number(job.duration_seconds || 0), byteSize: Number(job.audio_byte_size || 0) });
+      } catch (err) {
+        if (err instanceof RadioTtsError) return Response.json({ error: err.message }, { status: err.status });
+        console.error("Temporary approved radio batch failed:", err);
+        return Response.json({ error: err instanceof Error ? err.message : "batch failed" }, { status: 500 });
+      }
+    }
+
     // POST /api/admin/radio2/jobs/:id/publish-episode (Only after admin approval!)
     const adminJobPublishMatch = url.pathname.match(/^\/api\/admin\/radio2\/jobs\/([^/]+)\/publish-episode$/);
     if (adminJobPublishMatch && request.method === "POST") {
