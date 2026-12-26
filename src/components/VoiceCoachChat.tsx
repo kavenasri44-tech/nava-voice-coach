@@ -138,12 +138,12 @@ export default function VoiceCoachChat({ initialCoachId }: VoiceCoachChatProps) 
         ];
 
   return (
-    <div id="voice-coach-chat-root" className="bg-[#221729] border border-white/10 rounded-2xl p-6 flex flex-col h-[680px] relative overflow-hidden">
+    <div id="voice-coach-chat-root" className="bg-[#17171B] border border-white/10 rounded-2xl p-6 flex flex-col h-[680px] relative overflow-hidden">
       <SectionWatermark variant="coach" />
       <div className="relative z-10 border-b border-white/10 pb-4 mb-4">
         <div className="flex items-center justify-between gap-2 mb-3">
           <h3 className="text-base font-bold text-white">گفتگو با مربی خصوصی صدا و ساز</h3>
-          <span className="text-xs font-medium text-[#F0B6C2]">دسترسی رایگان به هر ۴ مربی</span>
+          <span className="text-xs font-medium text-[#FFD9A0]">دسترسی رایگان به هر ۴ مربی</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -159,11 +159,11 @@ export default function VoiceCoachChat({ initialCoachId }: VoiceCoachChatProps) 
                 disabled={isSending}
                 className={`p-3 rounded-xl border text-right transition-colors flex items-center gap-3 cursor-pointer ${
                   isActive
-                    ? 'bg-[#B84A69]/15 border-[#B84A69]'
-                    : 'bg-[#160F1C] border-white/10 hover:border-white/25'
+                    ? 'bg-[#F5B544]/15 border-[#F5B544]'
+                    : 'bg-[#101013] border-white/10 hover:border-white/25'
                 }`}
               >
-                <span className="text-xl bg-[#221729] w-10 h-10 rounded-lg flex items-center justify-center border border-white/10 shrink-0">
+                <span className="text-xl bg-[#17171B] w-10 h-10 rounded-lg flex items-center justify-center border border-white/10 shrink-0">
                   {coach.avatarEmoji}
                 </span>
                 <div className="overflow-hidden">
@@ -192,7 +192,7 @@ export default function VoiceCoachChat({ initialCoachId }: VoiceCoachChatProps) 
                   <div
                     className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 text-xs ${
                       isBot
-                        ? 'bg-[#B84A69]/15 border-[#B84A69]/40 text-[#F0B6C2]'
+                        ? 'bg-[#F5B544]/15 border-[#F5B544]/40 text-[#FFD9A0]'
                         : 'bg-white/10 border-white/20 text-white'
                     }`}
                   >
@@ -203,8 +203,8 @@ export default function VoiceCoachChat({ initialCoachId }: VoiceCoachChatProps) 
                     <div
                       className={`p-3.5 rounded-2xl text-xs leading-relaxed text-right whitespace-pre-line ${
                         isBot
-                          ? 'bg-[#160F1C] border border-white/10 text-slate-200 rounded-tr-none'
-                          : 'bg-[#B84A69] text-white rounded-tl-none'
+                          ? 'bg-[#101013] border border-white/10 text-slate-200 rounded-tr-none'
+                          : 'bg-[#F5B544] text-[#0A0A0C] rounded-tl-none'
                       }`}
                     >
                       {m.text}
@@ -221,8 +221,8 @@ export default function VoiceCoachChat({ initialCoachId }: VoiceCoachChatProps) 
 
         {isSending && (
           <div className="flex justify-start">
-            <div className="flex items-center gap-2 bg-[#160F1C] border border-white/10 p-3 rounded-2xl rounded-tr-none text-xs text-slate-300">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F0B6C2]" />
+            <div className="flex items-center gap-2 bg-[#101013] border border-white/10 p-3 rounded-2xl rounded-tr-none text-xs text-slate-300">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FFD9A0]" />
               <span>مربی در حال نوشتن پاسخ است...</span>
             </div>
           </div>
@@ -245,7 +245,7 @@ export default function VoiceCoachChat({ initialCoachId }: VoiceCoachChatProps) 
             type="button"
             onClick={() => handleSend(qp.prompt)}
             disabled={isSending}
-            className="bg-[#160F1C] hover:bg-[#33243B] border border-white/10 text-xs text-[#F0B6C2] hover:text-white px-3 py-1.5 rounded-full font-medium transition-colors cursor-pointer"
+            className="bg-[#101013] hover:bg-[#26262C] border border-white/10 text-xs text-[#FFD9A0] hover:text-white px-3 py-1.5 rounded-full font-medium transition-colors cursor-pointer"
           >
             {qp.title}
           </button>
@@ -265,12 +265,12 @@ export default function VoiceCoachChat({ initialCoachId }: VoiceCoachChatProps) 
           onChange={(e) => setInput(e.target.value)}
           placeholder={`پیامی برای ${selectedCoach.name} بنویسید...`}
           disabled={isSending}
-          className="flex-1 bg-[#160F1C] text-white border border-white/15 rounded-full px-5 py-3 text-xs focus:outline-none focus:border-[#B84A69] transition text-right"
+          className="flex-1 bg-[#101013] text-white border border-white/15 rounded-full px-5 py-3 text-xs focus:outline-none focus:border-[#F5B544] transition text-right"
         />
         <button
           type="submit"
           disabled={!input.trim() || isSending}
-          className="bg-[#B84A69] hover:bg-[#A03A58] text-white p-3 rounded-full transition-colors flex items-center justify-center disabled:opacity-40 cursor-pointer"
+          className="bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] p-3 rounded-full transition-colors flex items-center justify-center disabled:opacity-40 cursor-pointer"
           aria-label="ارسال پیام"
         >
           <Send className="w-4 h-4 transform rotate-180" />

@@ -303,16 +303,16 @@ export default function CommunityHub({
   return (
     <section className="space-y-5 text-right" aria-label="جامعه نوا">
       {/* Header Banner */}
-      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#F0A7C8]">
-            <Sparkles className="w-3.5 h-3.5 text-[#D66BA6]" />
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#FFD08A]">
+            <Sparkles className="w-3.5 h-3.5 text-[#F5B544]" />
             <span>جامعه هنرمندان نوا</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-[#F7F3FA]">
+          <h2 className="text-xl sm:text-2xl font-extrabold text-[#F5F5F2]">
             فید اجراهای صوتی و ویدئویی کاربران
           </h2>
-          <p className="text-xs text-[#AAA0B4] leading-relaxed max-w-xl">
+          <p className="text-xs text-[#B9B9C0] leading-relaxed max-w-xl">
             اجرای آواز، دکلمه، گویندگی یا ساز خود را منتشر کنید، هنرمندان هم‌سلیقه را دنبال کنید و با نقد و نظر سازنده در کنار هم رشد کنید.
           </p>
         </div>
@@ -326,7 +326,7 @@ export default function CommunityHub({
             }
             setIsComposerOpen(true);
           }}
-          className="px-5 py-3 rounded-full bg-[#9B6BE0] hover:bg-[#B184EE] text-[#15121B] text-xs font-extrabold flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition"
+          className="px-5 py-3 rounded-full bg-[#F5B544] hover:bg-[#FFC766] text-[#0A0A0C] text-xs font-extrabold flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
           <span>انتشار اجرای جدید</span>
@@ -335,7 +335,7 @@ export default function CommunityHub({
 
       {/* Feed Tabs & Category Filter */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 bg-[#211B29] border border-[#382D42] p-1 rounded-full self-start">
+        <div className="flex items-center gap-1.5 bg-[#16161A] border border-[#2A2A30] p-1 rounded-full self-start">
           {FEED_TABS.map((t) => {
             const active = tab === t.id;
             return (
@@ -350,7 +350,7 @@ export default function CommunityHub({
                   setTab(t.id);
                 }}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-                  active ? 'bg-[#9B6BE0] text-[#15121B]' : 'text-[#AAA0B4] hover:text-[#F7F3FA]'
+                  active ? 'bg-[#F5B544] text-[#0A0A0C]' : 'text-[#B9B9C0] hover:text-[#F5F5F2]'
                 }`}
               >
                 {t.label}
@@ -369,8 +369,8 @@ export default function CommunityHub({
                 onClick={() => setCategory(opt.id)}
                 className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
                   active
-                    ? 'bg-[#E9BE82]/15 border-[#E9BE82]/55 text-[#E9BE82]'
-                    : 'bg-[#160F1C] border-white/10 text-slate-300 hover:border-white/25'
+                    ? 'bg-[#F5B544]/15 border-[#F5B544]/55 text-[#F5B544]'
+                    : 'bg-[#101013] border-white/10 text-slate-300 hover:border-white/25'
                 }`}
               >
                 {opt.label}
@@ -395,13 +395,13 @@ export default function CommunityHub({
 
       {/* Feed Content */}
       {loading ? (
-        <div className="bg-[#221729]/70 border border-white/10 rounded-3xl py-14 flex flex-col items-center gap-2.5 text-xs text-slate-400">
-          <Loader2 className="w-6 h-6 animate-spin text-[#E9BE82]" />
+        <div className="bg-[#17171B]/70 border border-white/10 rounded-3xl py-14 flex flex-col items-center gap-2.5 text-xs text-slate-400">
+          <Loader2 className="w-6 h-6 animate-spin text-[#F5B544]" />
           <span>در حال بارگذاری اجراهای جامعه نوا...</span>
         </div>
       ) : posts.length === 0 ? (
-        <div className="bg-[#221729]/70 border border-white/10 rounded-3xl py-12 px-6 text-center space-y-3">
-          <Users className="w-8 h-8 text-[#E9BE82] mx-auto opacity-80" />
+        <div className="bg-[#17171B]/70 border border-white/10 rounded-3xl py-12 px-6 text-center space-y-3">
+          <Users className="w-8 h-8 text-[#F5B544] mx-auto opacity-80" />
           <div className="text-sm font-bold text-white">
             {tab === 'following'
               ? 'هنوز اجرایی از هنرمندانی که دنبال می‌کنید منتشر نشده است.'
@@ -419,7 +419,7 @@ export default function CommunityHub({
               }
               setIsComposerOpen(true);
             }}
-            className="px-5 py-2.5 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-5 py-2.5 rounded-full bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>انتشار اولین اجرا</span>
@@ -435,7 +435,7 @@ export default function CommunityHub({
             return (
               <article
                 key={post.id}
-                className="bg-[#221729] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3.5 flex flex-col justify-between"
+                className="bg-[#17171B] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3.5 flex flex-col justify-between"
               >
                 <div className="space-y-3">
                   {/* Author Row */}
@@ -451,7 +451,7 @@ export default function CommunityHub({
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-white group-hover:text-[#E9BE82] transition truncate">
+                        <div className="text-xs font-bold text-white group-hover:text-[#F5B544] transition truncate">
                           {post.author.displayName}
                         </div>
                         <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
@@ -469,8 +469,8 @@ export default function CommunityHub({
                           onClick={() => handleToggleFollow(post.userId)}
                           className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 border transition cursor-pointer ${
                             post.followedByMe
-                              ? 'bg-white/10 border-white/20 text-[#E9BE82]'
-                              : 'bg-[#B84A69]/15 hover:bg-[#B84A69]/30 border-[#E2859B]/40 text-[#FAF3EA]'
+                              ? 'bg-white/10 border-white/20 text-[#F5B544]'
+                              : 'bg-[#F5B544]/15 hover:bg-[#F5B544]/30 border-[#FFD08A]/40 text-[#F5F5F2]'
                           }`}
                         >
                           {post.followedByMe ? (
@@ -503,7 +503,7 @@ export default function CommunityHub({
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-sm font-extrabold text-white leading-snug">{post.title}</h3>
-                      <span className="inline-flex items-center gap-1 text-[10px] text-[#E9BE82] bg-[#160F1C] border border-white/10 px-2 py-0.5 rounded-full shrink-0">
+                      <span className="inline-flex items-center gap-1 text-[10px] text-[#F5B544] bg-[#101013] border border-white/10 px-2 py-0.5 rounded-full shrink-0">
                         {post.mediaType === 'video' ? <Video className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
                         <span>{post.mediaType === 'video' ? 'ویدئو' : 'صوت'}</span>
                         {post.durationSeconds > 0 && (
@@ -519,7 +519,7 @@ export default function CommunityHub({
                   </div>
 
                   {/* Media Player */}
-                  <div className="bg-[#15121B] border border-[#382D42] rounded-xl p-2.5">
+                  <div className="bg-[#0A0A0C] border border-[#2A2A30] rounded-xl p-2.5">
                     {post.mediaType === 'video' ? (
                       <video
                         src={post.mediaUrl}
@@ -566,8 +566,8 @@ export default function CommunityHub({
                             aria-label={isThisPlaying ? 'توقف پخش' : 'پخش اجرا'}
                             className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
                               isThisPlaying
-                                ? 'bg-[#D66BA6] text-[#15121B]'
-                                : 'bg-[#9B6BE0] hover:bg-[#B184EE] text-[#15121B]'
+                                ? 'bg-[#F5B544] text-[#0A0A0C]'
+                                : 'bg-[#F5B544] hover:bg-[#FFC766] text-[#0A0A0C]'
                             }`}
                           >
                             {isThisPlaying ? (
@@ -598,10 +598,10 @@ export default function CommunityHub({
                                   key={i}
                                   className={`flex-1 rounded-full transition-colors ${
                                     passed
-                                      ? 'bg-[#9B6BE0]'
+                                      ? 'bg-[#F5B544]'
                                       : isThisPlaying
-                                        ? 'bg-[#382D42] nava-eq-bar'
-                                        : 'bg-[#382D42]'
+                                        ? 'bg-[#2A2A30] nava-eq-bar'
+                                        : 'bg-[#2A2A30]'
                                   }`}
                                   style={{
                                     height: `${Math.round(amp * 100)}%`,
@@ -627,7 +627,7 @@ export default function CommunityHub({
                         className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${
                           post.likedByMe
                             ? 'bg-rose-500/20 border-rose-400/50 text-rose-300'
-                            : 'bg-[#160F1C] border-white/10 text-slate-300 hover:border-white/25 hover:text-white'
+                            : 'bg-[#101013] border-white/10 text-slate-300 hover:border-white/25 hover:text-white'
                         }`}
                       >
                         <Heart className={`w-3.5 h-3.5 ${post.likedByMe ? 'fill-current' : ''}`} />
@@ -639,8 +639,8 @@ export default function CommunityHub({
                         onClick={() => handleOpenComments(post.id)}
                         className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${
                           commentsOpen
-                            ? 'bg-[#E9BE82]/15 border-[#E9BE82]/45 text-[#E9BE82]'
-                            : 'bg-[#160F1C] border-white/10 text-slate-300 hover:border-white/25 hover:text-white'
+                            ? 'bg-[#F5B544]/15 border-[#F5B544]/45 text-[#F5B544]'
+                            : 'bg-[#101013] border-white/10 text-slate-300 hover:border-white/25 hover:text-white'
                         }`}
                       >
                         <MessageSquare className="w-3.5 h-3.5" />
@@ -668,7 +668,7 @@ export default function CommunityHub({
 
                   {/* Comments Drawer */}
                   {commentsOpen && (
-                    <div className="bg-[#160F1C] border border-white/10 rounded-xl p-3 space-y-2.5">
+                    <div className="bg-[#101013] border border-white/10 rounded-xl p-3 space-y-2.5">
                       {loadingCommentsPostId === post.id ? (
                         <div className="text-[11px] text-slate-400 flex items-center gap-1.5 py-2">
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -695,12 +695,12 @@ export default function CommunityHub({
                                     size="xs"
                                   />
                                 </button>
-                                <div className="flex-1 min-w-0 bg-[#221729] rounded-xl px-2.5 py-1.5">
+                                <div className="flex-1 min-w-0 bg-[#17171B] rounded-xl px-2.5 py-1.5">
                                   <div className="flex items-center justify-between gap-2">
                                     <button
                                       type="button"
                                       onClick={() => setActiveArtistId(c.userId)}
-                                      className="font-bold text-[11px] text-[#E9BE82] hover:underline cursor-pointer truncate"
+                                      className="font-bold text-[11px] text-[#F5B544] hover:underline cursor-pointer truncate"
                                     >
                                       {c.author.displayName}
                                     </button>
@@ -739,12 +739,12 @@ export default function CommunityHub({
                           placeholder={
                             authToken ? 'نظر یا بازخورد خود را بنویسید...' : 'برای ثبت نظر وارد حساب شوید'
                           }
-                          className="flex-1 min-w-0 bg-[#221729] border border-white/15 focus:border-[#B84A69] rounded-full px-3 py-1.5 text-xs text-white outline-none"
+                          className="flex-1 min-w-0 bg-[#17171B] border border-white/15 focus:border-[#F5B544] rounded-full px-3 py-1.5 text-xs text-white outline-none"
                         />
                         <button
                           type="submit"
                           disabled={sendingComment}
-                          className="p-2 rounded-full bg-[#B84A69] hover:bg-[#A03A58] disabled:opacity-50 text-white cursor-pointer shrink-0"
+                          className="p-2 rounded-full bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-[#0A0A0C] cursor-pointer shrink-0"
                           aria-label="ارسال نظر"
                         >
                           <Send className="w-3.5 h-3.5" />
@@ -797,7 +797,7 @@ export default function CommunityHub({
           <form
             onSubmit={handleSubmitReport}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-[#221729] border border-white/15 rounded-2xl p-5 space-y-4 text-right shadow-2xl"
+            className="w-full max-w-md bg-[#17171B] border border-white/15 rounded-2xl p-5 space-y-4 text-right shadow-2xl"
           >
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
@@ -826,7 +826,7 @@ export default function CommunityHub({
                     className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
                       reportReason === r.id
                         ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                        : 'bg-[#160F1C] border-white/10 text-slate-300 hover:border-white/25'
+                        : 'bg-[#101013] border-white/10 text-slate-300 hover:border-white/25'
                     }`}
                   >
                     {r.label}
@@ -844,13 +844,13 @@ export default function CommunityHub({
                 value={reportDetails}
                 onChange={(e) => setReportDetails(e.target.value)}
                 placeholder="اگر نکته‌ای برای بررسی دقیق‌تر مدیر وجود دارد بنویسید..."
-                className="w-full bg-[#160F1C] border border-white/15 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-white outline-none resize-none"
+                className="w-full bg-[#101013] border border-white/15 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-white outline-none resize-none"
               />
             </div>
             <button
               type="submit"
               disabled={submittingReport}
-              className="w-full py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-[#160F1C] text-xs font-extrabold cursor-pointer"
+              className="w-full py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-[#101013] text-xs font-extrabold cursor-pointer"
             >
               {submittingReport ? 'در حال ثبت...' : 'ارسال گزارش به مدیریت'}
             </button>

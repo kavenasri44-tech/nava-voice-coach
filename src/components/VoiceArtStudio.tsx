@@ -141,16 +141,16 @@ export default function VoiceArtStudio({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Controls Column */}
-      <div className="lg:col-span-5 bg-[#221729]/90 border border-[#F3E6DA]/12 rounded-3xl p-6 space-y-5 text-right">
+      <div className="lg:col-span-5 bg-[#17171B]/90 border border-[#E8E8EA]/12 rounded-3xl p-6 space-y-5 text-right">
         <div className="space-y-1.5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#E9BE82]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#F5B544]">
             <Palette className="w-4 h-4" />
             <span>تابلوی صدای من</span>
           </div>
-          <h3 className="font-poem text-2xl sm:text-3xl font-bold text-[#FAF3EA]">
+          <h3 className="font-poem text-2xl sm:text-3xl font-bold text-[#F5F5F2]">
             صدایت را به تصویر هنری تبدیل کن
           </h3>
-          <p className="text-xs text-[#D8CAD6] leading-relaxed">
+          <p className="text-xs text-[#D9D9DE] leading-relaxed">
             ۵ تا ۱۵ ثانیه صحبت کن، شعر بخوان یا یک فایل صوتی آپلود کن تا از روی موج واقعی و گرمای صدایت یک پوستر شاعرانه ساخته شود.
           </p>
         </div>
@@ -161,7 +161,7 @@ export default function VoiceArtStudio({
               type="button"
               onClick={startRecording}
               disabled={isProcessing}
-              className="flex-1 py-2.5 px-4 rounded-full bg-gradient-to-l from-[#B84A69] to-[#9E3B59] hover:from-[#CF627F] hover:to-[#B84A69] text-[#FAF3EA] text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60"
+              className="flex-1 py-2.5 px-4 rounded-full bg-gradient-to-l from-[#F5B544] to-[#C9852A] hover:from-[#F5B544] hover:to-[#F5B544] text-[#F5F5F2] text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60"
             >
               <Mic className="w-4 h-4" />
               <span>ضبط صدا برای نقاشی</span>
@@ -181,9 +181,9 @@ export default function VoiceArtStudio({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isRecording || isProcessing}
-            className="py-2.5 px-4 rounded-full bg-[#160F1C] hover:bg-[#33243B] border border-[#F3E6DA]/15 text-[#ECE1E8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+            className="py-2.5 px-4 rounded-full bg-[#101013] hover:bg-[#26262C] border border-[#E8E8EA]/15 text-[#E8E8EA] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
           >
-            <Upload className="w-3.5 h-3.5 text-[#E9BE82]" />
+            <Upload className="w-3.5 h-3.5 text-[#F5B544]" />
             <span>آپلود صدا</span>
           </button>
           <input
@@ -195,33 +195,33 @@ export default function VoiceArtStudio({
           />
         </div>
 
-        <div className="space-y-3 border-t border-[#F3E6DA]/12 pt-4">
+        <div className="space-y-3 border-t border-[#E8E8EA]/12 pt-4">
           <div>
-            <label className="block text-xs font-semibold text-[#D8CAD6] mb-1.5">نام روی تابلو</label>
+            <label className="block text-xs font-semibold text-[#D9D9DE] mb-1.5">نام روی تابلو</label>
             <input
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               maxLength={32}
               placeholder="مثلاً: سارا، امیر، یا صدای من"
-              className="w-full bg-[#160F1C] border border-[#F3E6DA]/15 focus:border-[#E9BE82]/60 rounded-xl px-3.5 py-2.5 text-xs text-[#FAF3EA] placeholder-[#9E8D9B] outline-none"
+              className="w-full bg-[#101013] border border-[#E8E8EA]/15 focus:border-[#F5B544]/60 rounded-xl px-3.5 py-2.5 text-xs text-[#F5F5F2] placeholder-[#A8A8B0] outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#D8CAD6] mb-1.5">بیت یا جمله دلخواه</label>
+            <label className="block text-xs font-semibold text-[#D9D9DE] mb-1.5">بیت یا جمله دلخواه</label>
             <textarea
               value={verseLine}
               onChange={(e) => setVerseLine(e.target.value)}
               rows={2}
               maxLength={110}
-              className="w-full bg-[#160F1C] border border-[#F3E6DA]/15 focus:border-[#E9BE82]/60 rounded-xl px-3.5 py-2.5 text-xs text-[#FAF3EA] outline-none resize-none leading-relaxed"
+              className="w-full bg-[#101013] border border-[#E8E8EA]/15 focus:border-[#F5B544]/60 rounded-xl px-3.5 py-2.5 text-xs text-[#F5F5F2] outline-none resize-none leading-relaxed"
             />
           </div>
 
           <div>
-            <span className="block text-xs font-semibold text-[#D8CAD6] mb-1.5">سبک هنری</span>
-            <div className="grid grid-cols-3 gap-1.5 bg-[#160F1C] p-1 rounded-xl border border-[#F3E6DA]/12 text-[11px]">
+            <span className="block text-xs font-semibold text-[#D9D9DE] mb-1.5">سبک هنری</span>
+            <div className="grid grid-cols-3 gap-1.5 bg-[#101013] p-1 rounded-xl border border-[#E8E8EA]/12 text-[11px]">
               {(
                 [
                   { id: 'mandala', label: 'ماندالای صوتی' },
@@ -235,8 +235,8 @@ export default function VoiceArtStudio({
                   onClick={() => setArtStyle(s.id)}
                   className={`py-2 px-1 rounded-lg font-semibold transition cursor-pointer whitespace-nowrap ${
                     artStyle === s.id
-                      ? 'bg-[#B84A69] text-[#FAF3EA]'
-                      : 'text-[#B9A7B8] hover:text-[#FAF3EA]'
+                      ? 'bg-[#F5B544] text-[#F5F5F2]'
+                      : 'text-[#C2C2C9] hover:text-[#F5F5F2]'
                   }`}
                 >
                   {s.label}
@@ -246,13 +246,13 @@ export default function VoiceArtStudio({
           </div>
 
           <div>
-            <span className="block text-xs font-semibold text-[#D8CAD6] mb-1.5">ابعاد دانلود</span>
-            <div className="grid grid-cols-2 gap-1.5 bg-[#160F1C] p-1 rounded-xl border border-[#F3E6DA]/12 text-xs">
+            <span className="block text-xs font-semibold text-[#D9D9DE] mb-1.5">ابعاد دانلود</span>
+            <div className="grid grid-cols-2 gap-1.5 bg-[#101013] p-1 rounded-xl border border-[#E8E8EA]/12 text-xs">
               <button
                 type="button"
                 onClick={() => setCardFormat('story')}
                 className={`py-2 rounded-lg font-semibold transition cursor-pointer ${
-                  cardFormat === 'story' ? 'bg-[#B84A69] text-[#FAF3EA]' : 'text-[#B9A7B8] hover:text-[#FAF3EA]'
+                  cardFormat === 'story' ? 'bg-[#F5B544] text-[#F5F5F2]' : 'text-[#C2C2C9] hover:text-[#F5F5F2]'
                 }`}
               >
                 استوری ۹:۱۶
@@ -261,7 +261,7 @@ export default function VoiceArtStudio({
                 type="button"
                 onClick={() => setCardFormat('square')}
                 className={`py-2 rounded-lg font-semibold transition cursor-pointer ${
-                  cardFormat === 'square' ? 'bg-[#B84A69] text-[#FAF3EA]' : 'text-[#B9A7B8] hover:text-[#FAF3EA]'
+                  cardFormat === 'square' ? 'bg-[#F5B544] text-[#F5F5F2]' : 'text-[#C2C2C9] hover:text-[#F5F5F2]'
                 }`}
               >
                 پست مربع ۱:۱
@@ -281,7 +281,7 @@ export default function VoiceArtStudio({
           <button
             type="button"
             onClick={handleDownload}
-            className="w-full py-3 rounded-full bg-gradient-to-l from-[#E9BE82] to-[#D49F5F] hover:opacity-95 text-[#1A0F1D] text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer"
+            className="w-full py-3 rounded-full bg-gradient-to-l from-[#F5B544] to-[#D49F5F] hover:opacity-95 text-[#1A0F1D] text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer"
           >
             <Download className="w-4 h-4" />
             <span>دانلود پوستر باکیفیت PNG</span>
@@ -290,39 +290,39 @@ export default function VoiceArtStudio({
       </div>
 
       {/* Live Preview Column */}
-      <div className="lg:col-span-7 bg-[#221729]/85 border border-[#F3E6DA]/12 rounded-3xl p-5 sm:p-6 flex flex-col items-center justify-center min-h-[420px]">
+      <div className="lg:col-span-7 bg-[#17171B]/85 border border-[#E8E8EA]/12 rounded-3xl p-5 sm:p-6 flex flex-col items-center justify-center min-h-[420px]">
         {isProcessing ? (
-          <div className="text-center space-y-2 text-[#D8CAD6] text-sm">
-            <Palette className="w-8 h-8 text-[#E9BE82] mx-auto" />
+          <div className="text-center space-y-2 text-[#D9D9DE] text-sm">
+            <Palette className="w-8 h-8 text-[#F5B544] mx-auto" />
             <p>در حال خواندن رنگ و موجِ واقعی صدایت...</p>
           </div>
         ) : fingerprint ? (
           <div className="w-full flex flex-col items-center gap-4">
             <canvas
               ref={previewCanvasRef}
-              className={`rounded-2xl border border-[#E9BE82]/30 shadow-2xl shadow-black/50 max-h-[540px] w-auto max-w-full ${
+              className={`rounded-2xl border border-[#F5B544]/30 shadow-2xl shadow-black/50 max-h-[540px] w-auto max-w-full ${
                 cardFormat === 'story' ? 'aspect-[9/16]' : 'aspect-square'
               }`}
             />
-            <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#D8CAD6] tabular-nums">
-              <span className="text-[#E9BE82] font-bold">حال‌وهوا: {fingerprint.vibe.title}</span>
-              <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+            <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#D9D9DE] tabular-nums">
+              <span className="text-[#F5B544] font-bold">حال‌وهوا: {fingerprint.vibe.title}</span>
+              <span aria-hidden="true" className="text-[#E8E8EA]/25">·</span>
               <span>گرما {Math.round(fingerprint.warmth * 100)}%</span>
-              <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+              <span aria-hidden="true" className="text-[#E8E8EA]/25">·</span>
               <span>روشنایی {Math.round(fingerprint.brightness * 100)}%</span>
-              <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+              <span aria-hidden="true" className="text-[#E8E8EA]/25">·</span>
               <span>پویایی {Math.round(fingerprint.dynamics * 100)}%</span>
             </div>
           </div>
         ) : (
           <div className="text-center space-y-3 max-w-sm py-12">
-            <div className="w-16 h-16 rounded-full bg-[#B84A69]/18 border border-[#E9BE82]/35 mx-auto flex items-center justify-center">
-              <Palette className="w-7 h-7 text-[#E9BE82]" />
+            <div className="w-16 h-16 rounded-full bg-[#F5B544]/18 border border-[#F5B544]/35 mx-auto flex items-center justify-center">
+              <Palette className="w-7 h-7 text-[#F5B544]" />
             </div>
-            <h4 className="font-poem text-2xl font-bold text-[#FAF3EA]">
+            <h4 className="font-poem text-2xl font-bold text-[#F5F5F2]">
               بومِ صدایت منتظر توست
             </h4>
-            <p className="text-xs text-[#B9A7B8] leading-relaxed">
+            <p className="text-xs text-[#C2C2C9] leading-relaxed">
               کافی‌ست یک جمله کوتاه ضبط کنی یا یک قطعه صوتی آپلود کنی تا اثر هنری اختصاصیِ صدایت اینجا جان بگیرد.
             </p>
           </div>

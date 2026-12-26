@@ -110,22 +110,22 @@ export default function FalHafezStudio({
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#221729]/90 border border-[#F3E6DA]/12 rounded-3xl p-6 sm:p-8 text-center space-y-5 relative overflow-hidden">
+      <div className="bg-[#17171B]/90 border border-[#E8E8EA]/12 rounded-3xl p-6 sm:p-8 text-center space-y-5 relative overflow-hidden">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-44 rounded-full blur-3xl opacity-25"
-          style={{ background: '#E9BE82' }}
+          style={{ background: '#F5B544' }}
         />
 
         <div className="relative z-10 space-y-2 max-w-xl mx-auto">
-          <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#E9BE82]">
+          <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#F5B544]">
             <BookOpen className="w-4 h-4" />
             <span>فال حافظ صوتی · {HAFEZ_FALS.length.toLocaleString('fa-IR')} غزل منتخب</span>
           </div>
-          <h3 className="font-poem text-3xl sm:text-4xl font-bold text-[#FAF3EA]">
+          <h3 className="font-poem text-3xl sm:text-4xl font-bold text-[#F5F5F2]">
             نیت کن، دیوان را بگشا
           </h3>
-          <p className="text-xs sm:text-sm text-[#D8CAD6] leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#D9D9DE] leading-relaxed">
             یک آرزو در دل بگیر، فالت را ببین و اگر دوست داشتی، همان بیت را با صدای خودت بخوان یا کارت استوری‌اش را با عزیزانت شریک شو.
           </p>
         </div>
@@ -137,7 +137,7 @@ export default function FalHafezStudio({
             onChange={(e) => setIntention(e.target.value)}
             maxLength={60}
             placeholder="نیتِ دلت را اینجا بنویس (اختیاری)..."
-            className="w-full bg-[#160F1C]/85 border border-[#F3E6DA]/15 focus:border-[#E9BE82]/60 rounded-full px-5 py-3 text-xs sm:text-sm text-[#FAF3EA] placeholder-[#9E8D9B] text-center outline-none transition"
+            className="w-full bg-[#101013]/85 border border-[#E8E8EA]/15 focus:border-[#F5B544]/60 rounded-full px-5 py-3 text-xs sm:text-sm text-[#F5F5F2] placeholder-[#A8A8B0] text-center outline-none transition"
           />
 
           <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -145,7 +145,7 @@ export default function FalHafezStudio({
             <button
               type="button"
               onClick={drawFal}
-              className="px-7 py-3 rounded-full bg-gradient-to-l from-[#B84A69] to-[#9E3B59] hover:from-[#CF627F] hover:to-[#B84A69] text-[#FAF3EA] text-sm font-bold transition inline-flex items-center gap-2 whitespace-nowrap cursor-pointer shadow-lg shadow-[#B84A69]/25"
+              className="px-7 py-3 rounded-full bg-gradient-to-l from-[#F5B544] to-[#C9852A] hover:from-[#F5B544] hover:to-[#F5B544] text-[#F5F5F2] text-sm font-bold transition inline-flex items-center gap-2 whitespace-nowrap cursor-pointer shadow-lg shadow-[#F5B544]/25"
             >
               {currentFal ? (
                 <>
@@ -154,7 +154,7 @@ export default function FalHafezStudio({
                 </>
               ) : (
                 <>
-                  <Feather className="w-4 h-4 text-[#E9BE82]" />
+                  <Feather className="w-4 h-4 text-[#F5B544]" />
                   <span>نیت کردم، فال من را بگیر</span>
                 </>
               )}
@@ -163,7 +163,7 @@ export default function FalHafezStudio({
             <button
               type="button"
               onClick={drawDailyFal}
-              className="px-5 py-3 rounded-full bg-[#160F1C]/85 hover:bg-[#33243B] border border-[#E9BE82]/35 text-[#E9BE82] text-xs sm:text-sm font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="px-5 py-3 rounded-full bg-[#101013]/85 hover:bg-[#26262C] border border-[#F5B544]/35 text-[#F5B544] text-xs sm:text-sm font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Calendar className="w-4 h-4" />
               <span>فال امروز</span>
@@ -180,59 +180,59 @@ export default function FalHafezStudio({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.99 }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            className="bg-gradient-to-b from-[#29182E]/95 to-[#1B1122]/95 border border-[#E9BE82]/35 rounded-3xl p-6 sm:p-9 space-y-6 relative overflow-hidden"
+            className="bg-gradient-to-b from-[#29182E]/95 to-[#1B1122]/95 border border-[#F5B544]/35 rounded-3xl p-6 sm:p-9 space-y-6 relative overflow-hidden"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-[#F3E6DA]/12 pb-4">
-              <div className="flex items-center gap-2 text-[#E9BE82] font-semibold">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-[#E8E8EA]/12 pb-4">
+              <div className="flex items-center gap-2 text-[#F5B544] font-semibold">
                 <span>{currentFal.ghazalNumber}</span>
-                <span aria-hidden="true" className="text-[#F3E6DA]/30">·</span>
-                <span className="text-[#FAF3EA] font-poem text-lg">{currentFal.title}</span>
+                <span aria-hidden="true" className="text-[#E8E8EA]/30">·</span>
+                <span className="text-[#F5F5F2] font-poem text-lg">{currentFal.title}</span>
               </div>
               {intention.trim() && (
-                <span className="text-[#F0B6C2] text-xs truncate max-w-xs">
+                <span className="text-[#FFD9A0] text-xs truncate max-w-xs">
                   نیت: {intention.trim()}
                 </span>
               )}
             </div>
 
-            <blockquote className="font-poem text-2xl sm:text-3xl leading-[2.05] text-[#FAF3EA] text-center whitespace-pre-line py-2">
+            <blockquote className="font-poem text-2xl sm:text-3xl leading-[2.05] text-[#F5F5F2] text-center whitespace-pre-line py-2">
               {currentFal.verses}
             </blockquote>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-              <div className="bg-[#160F1C]/80 border border-[#F3E6DA]/10 rounded-2xl p-5 space-y-2 text-right">
-                <h4 className="text-xs font-bold text-[#E9BE82]">تعبیر شاعرانه</h4>
-                <p className="text-xs sm:text-sm text-[#ECE1E8] leading-[1.9]">
+              <div className="bg-[#101013]/80 border border-[#E8E8EA]/10 rounded-2xl p-5 space-y-2 text-right">
+                <h4 className="text-xs font-bold text-[#F5B544]">تعبیر شاعرانه</h4>
+                <p className="text-xs sm:text-sm text-[#E8E8EA] leading-[1.9]">
                   {currentFal.interpretation}
                 </p>
-                <p className="text-[11px] text-[#F0B6C2] pt-1">
+                <p className="text-[11px] text-[#FFD9A0] pt-1">
                   نشانه‌ی امروز: {currentFal.luckyNote}
                 </p>
               </div>
 
-              <div className="bg-[#160F1C]/80 border border-[#F3E6DA]/10 rounded-2xl p-5 space-y-2 text-right">
-                <h4 className="text-xs font-bold text-[#F0B6C2]">پیشنهاد خوانش صوتی</h4>
-                <p className="text-xs sm:text-sm text-[#D8CAD6] leading-[1.9]">
+              <div className="bg-[#101013]/80 border border-[#E8E8EA]/10 rounded-2xl p-5 space-y-2 text-right">
+                <h4 className="text-xs font-bold text-[#FFD9A0]">پیشنهاد خوانش صوتی</h4>
+                <p className="text-xs sm:text-sm text-[#D9D9DE] leading-[1.9]">
                   {currentFal.readingTip}
                 </p>
                 <button
                   type="button"
                   onClick={handlePractice}
-                  className="mt-2 px-4 py-2 rounded-full bg-[#B84A69]/25 hover:bg-[#B84A69]/40 border border-[#E2859B]/45 text-[#FAF3EA] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                  className="mt-2 px-4 py-2 rounded-full bg-[#F5B544]/25 hover:bg-[#F5B544]/40 border border-[#FFD08A]/45 text-[#F5F5F2] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
                 >
-                  <Mic className="w-3.5 h-3.5 text-[#E9BE82]" />
+                  <Mic className="w-3.5 h-3.5 text-[#F5B544]" />
                   <span>این بیت را با صدای خودت بخوان</span>
                 </button>
               </div>
             </div>
 
-            <div className="border-t border-[#F3E6DA]/12 pt-5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-1 p-1 bg-[#160F1C] rounded-full border border-[#F3E6DA]/12 text-xs">
+            <div className="border-t border-[#E8E8EA]/12 pt-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-1 p-1 bg-[#101013] rounded-full border border-[#E8E8EA]/12 text-xs">
                 <button
                   type="button"
                   onClick={() => setCardFormat('story')}
                   className={`px-3 py-1 rounded-full font-semibold transition cursor-pointer ${
-                    cardFormat === 'story' ? 'bg-[#B84A69] text-[#FAF3EA]' : 'text-[#B9A7B8] hover:text-[#FAF3EA]'
+                    cardFormat === 'story' ? 'bg-[#F5B544] text-[#F5F5F2]' : 'text-[#C2C2C9] hover:text-[#F5F5F2]'
                   }`}
                 >
                   استوری ۹:۱۶
@@ -241,7 +241,7 @@ export default function FalHafezStudio({
                   type="button"
                   onClick={() => setCardFormat('square')}
                   className={`px-3 py-1 rounded-full font-semibold transition cursor-pointer ${
-                    cardFormat === 'square' ? 'bg-[#B84A69] text-[#FAF3EA]' : 'text-[#B9A7B8] hover:text-[#FAF3EA]'
+                    cardFormat === 'square' ? 'bg-[#F5B544] text-[#F5F5F2]' : 'text-[#C2C2C9] hover:text-[#F5F5F2]'
                   }`}
                 >
                   مربع ۱:۱
@@ -252,9 +252,9 @@ export default function FalHafezStudio({
                 <button
                   type="button"
                   onClick={handleShareText}
-                  className="px-4 py-2 rounded-full bg-[#160F1C] hover:bg-[#33243B] border border-[#F3E6DA]/15 text-[#FAF3EA] text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-[#101013] hover:bg-[#26262C] border border-[#E8E8EA]/15 text-[#F5F5F2] text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
                 >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Share2 className="w-3.5 h-3.5 text-[#E9BE82]" />}
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Share2 className="w-3.5 h-3.5 text-[#F5B544]" />}
                   <span>{copied ? 'کپی شد' : 'اشتراک متن فال'}</span>
                 </button>
 
@@ -262,7 +262,7 @@ export default function FalHafezStudio({
                   type="button"
                   onClick={handleDownloadCard}
                   disabled={isExporting}
-                  className="px-5 py-2 rounded-full bg-gradient-to-l from-[#B84A69] to-[#9E3B59] hover:from-[#CF627F] hover:to-[#B84A69] text-[#FAF3EA] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                  className="px-5 py-2 rounded-full bg-gradient-to-l from-[#F5B544] to-[#C9852A] hover:from-[#F5B544] hover:to-[#F5B544] text-[#F5F5F2] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{isExporting ? 'در حال ساخت...' : 'دانلود کارت فال'}</span>

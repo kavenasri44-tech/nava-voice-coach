@@ -508,8 +508,8 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
 
   if (loading && !data) {
     return (
-      <div className="py-12 flex items-center justify-center gap-2 text-xs text-[#AAA0B4]">
-        <Loader2 className="w-4 h-4 animate-spin text-[#9B6BE0]" />
+      <div className="py-12 flex items-center justify-center gap-2 text-xs text-[#B9B9C0]">
+        <Loader2 className="w-4 h-4 animate-spin text-[#F5B544]" />
         <span>در حال بارگذاری استودیو رادیو هوشمند...</span>
       </div>
     );
@@ -527,11 +527,11 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
   return (
     <div className="space-y-5 text-right">
       {/* Header & Tabs */}
-      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-extrabold text-[#F7F3FA]">مرکز محتوا و استودیو رادیو هوشمند نوا</h2>
-            <p className="text-xs text-[#AAA0B4] mt-1">
+            <h2 className="text-base font-extrabold text-[#F5F5F2]">مرکز محتوا و استودیو رادیو هوشمند نوا</h2>
+            <p className="text-xs text-[#B9B9C0] mt-1">
               خط تولید قسمت‌ها، مجوزهای رسانه، جدول پخش، پیشنهادهای شنوندگان و بسته انتشار یوتیوب.
             </p>
           </div>
@@ -540,7 +540,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
               href={OFFICIAL_INSTAGRAM_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D66BA6]/15 hover:bg-[#D66BA6]/25 border border-[#D66BA6]/35 text-xs font-bold text-[#F0A7C8] transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F5B544]/15 hover:bg-[#F5B544]/25 border border-[#F5B544]/35 text-xs font-bold text-[#FFD08A] transition"
               dir="ltr"
             >
               <span>@{OFFICIAL_INSTAGRAM_HANDLE}</span>
@@ -548,7 +548,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
             <button
               type="button"
               onClick={loadDashboard}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2A2A30] border border-[#2A2A30] text-xs font-semibold text-[#F5F5F2] transition cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>بروزرسانی</span>
@@ -564,8 +564,8 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 tab === t.id
-                  ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
-                  : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
+                  ? 'bg-[#F5B544]/20 border-[#F5B544] text-[#F5F5F2]'
+                  : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2]'
               }`}
             >
               {t.icon}
@@ -602,15 +602,15 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
               { label: 'آماده یوتوب', value: data.analytics.youtubeReadyCount },
               { label: 'پیشنهادهای جدید', value: data.suggestions.filter((s) => s.status === 'new').length },
             ].map((stat) => (
-              <div key={stat.label} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42]">
-                <p className="text-[11px] text-[#AAA0B4]">{stat.label}</p>
-                <p className="text-xl font-extrabold text-[#F7F3FA] mt-1 tabular-nums">{stat.value}</p>
+              <div key={stat.label} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30]">
+                <p className="text-[11px] text-[#B9B9C0]">{stat.label}</p>
+                <p className="text-xl font-extrabold text-[#F5F5F2] mt-1 tabular-nums">{stat.value}</p>
               </div>
             ))}
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center gap-2.5 text-xs">
-            <span className="px-3 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-[#F7F3FA]">
+          <div className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] flex flex-wrap items-center gap-2.5 text-xs">
+            <span className="px-3 py-1.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-[#F5F5F2]">
               فضای صوت:{' '}
               {data.storageMode === 'r2'
                 ? 'فضای ابری متصل'
@@ -631,7 +631,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
               className={`px-3 py-1.5 rounded-xl border ${
                 data.youtubeConfigured
                   ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                  : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                  : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0]'
               }`}
             >
               انتشار مستقیم یوتوب از این پنل: فعال نیست ({data.youtubeConfigured ? 'کلید ثبت شده' : 'کلید ثبت نشده'}؛ خروجی قابل دانلود)
@@ -645,12 +645,12 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
         <div className="space-y-4">
           <form
             onSubmit={handleCreateJob}
-            className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] grid grid-cols-1 md:grid-cols-12 gap-3"
+            className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] grid grid-cols-1 md:grid-cols-12 gap-3"
           >
             <select
               value={newJobShowId}
               onChange={(e) => setNewJobShowId(e.target.value)}
-              className="md:col-span-3 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="md:col-span-3 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             >
               {data.shows.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -663,29 +663,29 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
               value={newJobTitle}
               onChange={(e) => setNewJobTitle(e.target.value)}
               placeholder="عنوان قسمت جدید..."
-              className="md:col-span-4 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60"
+              className="md:col-span-4 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2] placeholder:text-[#B9B9C0]/60"
             />
             <input
               type="text"
               value={newJobTopic}
               onChange={(e) => setNewJobTopic(e.target.value)}
               placeholder="موضوع و هدف برنامه..."
-              className="md:col-span-3 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60"
+              className="md:col-span-3 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2] placeholder:text-[#B9B9C0]/60"
             />
             <button
               type="submit"
               disabled={busyId === 'create-job'}
-              className="md:col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold px-3 py-2 cursor-pointer"
+              className="md:col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold px-3 py-2 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ساخت پیش‌نویس</span>
             </button>
-            <label className="md:col-span-12 inline-flex items-center gap-2 text-[11px] text-[#AAA0B4] cursor-pointer">
+            <label className="md:col-span-12 inline-flex items-center gap-2 text-[11px] text-[#B9B9C0] cursor-pointer">
               <input
                 type="checkbox"
                 checked={newJobDualHost}
                 onChange={(e) => setNewJobDualHost(e.target.checked)}
-                className="rounded border-[#382D42]"
+                className="rounded border-[#2A2A30]"
               />
               <span>حالت گفت‌وگوی دو مجری (مناسب گپ موسیقایی)</span>
             </label>
@@ -697,8 +697,8 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
               onClick={() => setStageFilter('all')}
               className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
                 stageFilter === 'all'
-                  ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
-                  : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                  ? 'bg-[#F5B544]/20 border-[#F5B544] text-[#F5F5F2]'
+                  : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0]'
               }`}
             >
               همه ({data.jobs.length})
@@ -710,8 +710,8 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                 onClick={() => setStageFilter(st.id)}
                 className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
                   stageFilter === st.id
-                    ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
-                    : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
+                    ? 'bg-[#F5B544]/20 border-[#F5B544] text-[#F5F5F2]'
+                    : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0]'
                 }`}
               >
                 {st.label} ({data.analytics.jobsByStage[st.id] || 0})
@@ -722,7 +722,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div className="lg:col-span-4 space-y-2 max-h-[540px] overflow-y-auto">
               {filteredJobs.length === 0 ? (
-                <div className="p-6 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+                <div className="p-6 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
                   هنوز پرونده‌ای در این مرحله ثبت نشده است.
                 </div>
               ) : (
@@ -733,17 +733,17 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                     onClick={() => setSelectedJobId(job.id)}
                     className={`w-full p-3.5 rounded-xl border text-right transition cursor-pointer ${
                       selectedJobId === job.id
-                        ? 'bg-[#292131] border-[#9B6BE0]'
-                        : 'bg-[#211B29] border-[#382D42] hover:border-[#9B6BE0]/50'
+                        ? 'bg-[#1F1F24] border-[#F5B544]'
+                        : 'bg-[#16161A] border-[#2A2A30] hover:border-[#F5B544]/50'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-[#F0A7C8] truncate">{job.showTitle}</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#15121B] border border-[#382D42] text-[#AAA0B4] shrink-0">
+                      <span className="text-[11px] font-semibold text-[#FFD08A] truncate">{job.showTitle}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#0A0A0C] border border-[#2A2A30] text-[#B9B9C0] shrink-0">
                         {RADIO_STAGE_LABELS[job.stage]}
                       </span>
                     </div>
-                    <p className="text-xs font-bold text-[#F7F3FA] mt-1.5 line-clamp-1">{job.title}</p>
+                    <p className="text-xs font-bold text-[#F5F5F2] mt-1.5 line-clamp-1">{job.title}</p>
                     {job.hasUncertainFacts && (
                       <p className="text-[10px] text-amber-300 mt-1 flex items-center gap-1">
                         <AlertTriangle className="w-3 h-3" />
@@ -757,18 +757,18 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
 
             <div className="lg:col-span-8">
               {!selectedJob ? (
-                <div className="p-10 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+                <div className="p-10 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
                   یک پرونده تولید را انتخاب کنید تا مراحل هوشمند آن نمایش داده شود.
                 </div>
               ) : (
-                <div className="p-5 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#382D42] pb-3">
+                <div className="p-5 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#2A2A30] pb-3">
                     <div>
-                      <p className="text-[11px] text-[#F0A7C8] font-semibold">{selectedJob.showTitle}</p>
-                      <h3 className="text-sm font-extrabold text-[#F7F3FA] mt-0.5">{selectedJob.title}</h3>
-                      <p className="text-xs text-[#AAA0B4] mt-1">{selectedJob.topic}</p>
+                      <p className="text-[11px] text-[#FFD08A] font-semibold">{selectedJob.showTitle}</p>
+                      <h3 className="text-sm font-extrabold text-[#F5F5F2] mt-0.5">{selectedJob.title}</h3>
+                      <p className="text-xs text-[#B9B9C0] mt-1">{selectedJob.topic}</p>
                     </div>
-                    <span className="px-3 py-1 rounded-full bg-[#9B6BE0]/20 border border-[#9B6BE0]/40 text-xs font-bold text-[#F7F3FA]">
+                    <span className="px-3 py-1 rounded-full bg-[#F5B544]/20 border border-[#F5B544]/40 text-xs font-bold text-[#F5F5F2]">
                       {RADIO_STAGE_LABELS[selectedJob.stage]}
                     </span>
                   </div>
@@ -781,12 +781,12 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                         type="button"
                         disabled={busyId !== null}
                         onClick={() => handleRunAgent(selectedJob.id, btn.role)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] disabled:opacity-50 transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1F1F24] hover:bg-[#2A2A30] border border-[#2A2A30] text-xs font-semibold text-[#F5F5F2] disabled:opacity-50 transition cursor-pointer"
                       >
                         {busyId === `agent-${btn.role}` ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#9B6BE0]" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F5B544]" />
                         ) : (
-                          <Sparkles className="w-3.5 h-3.5 text-[#F0A7C8]" />
+                          <Sparkles className="w-3.5 h-3.5 text-[#FFD08A]" />
                         )}
                         <span>{btn.label}</span>
                       </button>
@@ -796,27 +796,27 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                   {/* Stage Outputs */}
                   <div className="space-y-3 text-xs">
                     {selectedJob.editorNotes && (
-                      <div className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
-                        <p className="font-bold text-[#F0A7C8] mb-1">طرح سردبیری</p>
-                        <p className="text-[#F7F3FA]/90 leading-6 whitespace-pre-line">{selectedJob.editorNotes}</p>
+                      <div className="p-3 rounded-xl bg-[#0A0A0C] border border-[#2A2A30]">
+                        <p className="font-bold text-[#FFD08A] mb-1">طرح سردبیری</p>
+                        <p className="text-[#F5F5F2]/90 leading-6 whitespace-pre-line">{selectedJob.editorNotes}</p>
                       </div>
                     )}
                     {selectedJob.researchSummary && (
-                      <div className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
-                        <p className="font-bold text-[#F0A7C8] mb-1">خلاصه پژوهش</p>
-                        <p className="text-[#F7F3FA]/90 leading-6 whitespace-pre-line">{selectedJob.researchSummary}</p>
+                      <div className="p-3 rounded-xl bg-[#0A0A0C] border border-[#2A2A30]">
+                        <p className="font-bold text-[#FFD08A] mb-1">خلاصه پژوهش</p>
+                        <p className="text-[#F5F5F2]/90 leading-6 whitespace-pre-line">{selectedJob.researchSummary}</p>
                       </div>
                     )}
                     {selectedJob.musicExpertNotes && (
-                      <div className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
-                        <p className="font-bold text-[#F0A7C8] mb-1">بررسی کارشناس موسیقی</p>
-                        <p className="text-[#F7F3FA]/90 leading-6 whitespace-pre-line">{selectedJob.musicExpertNotes}</p>
+                      <div className="p-3 rounded-xl bg-[#0A0A0C] border border-[#2A2A30]">
+                        <p className="font-bold text-[#FFD08A] mb-1">بررسی کارشناس موسیقی</p>
+                        <p className="text-[#F5F5F2]/90 leading-6 whitespace-pre-line">{selectedJob.musicExpertNotes}</p>
                       </div>
                     )}
                     {selectedJob.scriptText && (
-                      <div className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
-                        <p className="font-bold text-[#F0A7C8] mb-1">متن آماده گویندگی</p>
-                        <p className="text-[#F7F3FA]/90 leading-7 whitespace-pre-line max-h-60 overflow-y-auto">
+                      <div className="p-3 rounded-xl bg-[#0A0A0C] border border-[#2A2A30]">
+                        <p className="font-bold text-[#FFD08A] mb-1">متن آماده گویندگی</p>
+                        <p className="text-[#F5F5F2]/90 leading-7 whitespace-pre-line max-h-60 overflow-y-auto">
                           {selectedJob.scriptText}
                         </p>
                       </div>
@@ -824,9 +824,9 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                   </div>
 
                   {/* Audio Upload & License */}
-                  <div className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-xs text-[#AAA0B4]">
-                      <FileAudio className="w-4 h-4 text-[#9B6BE0]" />
+                  <div className="p-3.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs text-[#B9B9C0]">
+                      <FileAudio className="w-4 h-4 text-[#F5B544]" />
                       <span>
                         {selectedJob.audioUrl
                           ? `فایل صوتی متصل (${formatRadioDuration(selectedJob.durationSeconds)})`
@@ -843,7 +843,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                             'مجوز پرونده ذخیره شد.'
                           )
                         }
-                        className="rounded-lg bg-[#211B29] border border-[#382D42] px-2.5 py-1.5 text-[11px] text-[#F7F3FA]"
+                        className="rounded-lg bg-[#16161A] border border-[#2A2A30] px-2.5 py-1.5 text-[11px] text-[#F5F5F2]"
                       >
                         <option value="">انتخاب مجوز رسانه...</option>
                         {data.licenses.map((lic) => (
@@ -858,12 +858,12 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                         disabled={busyId !== null || !selectedJob.scriptText}
                         title={selectedJob.scriptText ? 'تولید صدای گویندگی فارسی از متن سناریو با TTS جمینای' : 'ابتدا متن سناریو را تولید کنید'}
                         onClick={() => handleGenerateTts(selectedJob)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-white cursor-pointer transition"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-[#0A0A0C] cursor-pointer transition"
                       >
                         <FileAudio className="w-3.5 h-3.5" />
                         <span>{busyId === `tts-${selectedJob.id}` ? 'در حال تولید صدا...' : 'تولید صدا با TTS'}</span>
                       </button>
-                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] cursor-pointer">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1F1F24] hover:bg-[#2A2A30] border border-[#2A2A30] text-xs font-semibold text-[#F5F5F2] cursor-pointer">
                         <Upload className="w-3.5 h-3.5" />
                         <span>{busyId === `upload-${selectedJob.id}` ? 'در حال آپلود...' : 'بارگذاری صوت'}</span>
                         <input
@@ -877,7 +877,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                   </div>
 
                   {/* Approval Gate & Publish */}
-                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#382D42]">
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#2A2A30]">
                     {selectedJob.stage !== 'approved' && selectedJob.stage !== 'published' && (
                       <button
                         type="button"
@@ -902,7 +902,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                         (selectedJob.stage !== 'approved' && selectedJob.stage !== 'published')
                       }
                       onClick={() => handlePublishEpisode(selectedJob)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-40 text-white text-xs font-bold transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-40 text-[#0A0A0C] text-xs font-bold transition cursor-pointer"
                     >
                       <Send className="w-4 h-4" />
                       <span>
@@ -921,11 +921,11 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
       {tab === 'schedule' && data && (
         <div className="space-y-4">
           {data.grid && (
-            <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+            <div className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h4 className="text-sm font-extrabold text-[#F7F3FA]">کنداکتور هفتگی رادیو</h4>
-                  <p className="text-[11px] text-[#AAA0B4] mt-1">
+                  <h4 className="text-sm font-extrabold text-[#F5F5F2]">کنداکتور هفتگی رادیو</h4>
+                  <p className="text-[11px] text-[#B9B9C0] mt-1">
                     شاعر هفته: {data.grid.poetOfWeek} · خانه کم‌محتوا: {data.grid.lowContentCount} از {data.grid.cells.length}
                     {data.grid.emptyCount > 0 ? ` · خانه خالی: ${data.grid.emptyCount}` : ''}
                     {data.grid.current ? ` · الان: ${data.grid.current.title}` : ''}
@@ -935,25 +935,25 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                   type="button"
                   onClick={handleDraftNextWeek}
                   disabled={busyId === 'grid-draft'}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-50 text-white text-xs font-bold px-3.5 py-2 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-[#0A0A0C] text-xs font-bold px-3.5 py-2 cursor-pointer"
                 >
                   {busyId === 'grid-draft' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                   <span>ساخت پیش‌نویس قسمت‌های هفته بعد</span>
                 </button>
               </div>
-              <p className="text-[11px] text-[#AAA0B4] leading-5">
+              <p className="text-[11px] text-[#B9B9C0] leading-5">
                 پیش‌نویس‌های قصه شب، خلاصه کتاب، شاعر هفته و آموزش با سناریو در صف بازبینی خط تولید ثبت می‌شوند و بدون تأیید شما منتشر نمی‌شوند.
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {data.grid.cells.filter((c) => c.lowContent).slice(0, 14).map((cell) => (
-                  <div key={`${cell.dayOfWeek}-${cell.blockId}`} className="p-3 rounded-xl bg-[#15121B] border border-amber-500/30 text-xs space-y-1">
-                    <p className="font-bold text-[#F7F3FA]">
+                  <div key={`${cell.dayOfWeek}-${cell.blockId}`} className="p-3 rounded-xl bg-[#0A0A0C] border border-amber-500/30 text-xs space-y-1">
+                    <p className="font-bold text-[#F5F5F2]">
                       {cell.dayLabel} · {cell.title}
                       <span className="text-[10px] text-amber-300 font-semibold">
                         {' '}({cell.fillSource === 'empty' ? 'خالی' : cell.fillSource === 'repeated' ? 'تکرار قسمت' : 'محتوای جایگزین'})
                       </span>
                     </p>
-                    <p className="text-[11px] text-[#AAA0B4]">
+                    <p className="text-[11px] text-[#B9B9C0]">
                       {formatScheduleTime(cell.startMinute)} تا {formatScheduleTime(cell.endMinute % 1440)}
                       {cell.contentTitle ? ` · ${cell.contentTitle}` : ' · بدون قسمت'}
                     </p>
@@ -967,12 +967,12 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
           )}
           <form
             onSubmit={handleAddSchedule}
-            className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3"
+            className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3"
           >
             <select
               value={schedShowId}
               onChange={(e) => setSchedShowId(e.target.value)}
-              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             >
               {data.shows.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -983,7 +983,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
             <select
               value={schedEpisodeId}
               onChange={(e) => setSchedEpisodeId(e.target.value)}
-              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             >
               <option value="">پخش خودکار جدیدترین قسمت</option>
               {data.episodes.map((ep) => (
@@ -995,7 +995,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
             <select
               value={schedDay}
               onChange={(e) => setSchedDay(Number(e.target.value))}
-              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             >
               {PERSIAN_WEEKDAYS.map((day, idx) => (
                 <option key={day} value={idx}>
@@ -1007,7 +1007,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
               type="time"
               value={schedTime}
               onChange={(e) => setSchedTime(e.target.value)}
-              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             />
             <input
               type="number"
@@ -1015,18 +1015,18 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
               max={240}
               value={schedDuration}
               onChange={(e) => setSchedDuration(Number(e.target.value) || 30)}
-              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
               placeholder="مدت (دقیقه)"
             />
             <button
               type="submit"
               disabled={busyId === 'add-sched'}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold px-3 py-2 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold px-3 py-2 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>افزودن نوبت</span>
             </button>
-            <label className="sm:col-span-2 lg:col-span-6 inline-flex items-center gap-2 text-[11px] text-[#AAA0B4] cursor-pointer">
+            <label className="sm:col-span-2 lg:col-span-6 inline-flex items-center gap-2 text-[11px] text-[#B9B9C0] cursor-pointer">
               <input
                 type="checkbox"
                 checked={schedIsLive}
@@ -1038,18 +1038,18 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
 
           <div className="space-y-2">
             {data.schedule.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+              <div className="p-8 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
                 هنوز نوبت پخشی ثبت نشده است.
               </div>
             ) : (
               data.schedule.map((slot) => (
                 <div
                   key={slot.id}
-                  className="p-3.5 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-3 text-xs"
+                  className="p-3.5 rounded-xl bg-[#16161A] border border-[#2A2A30] flex flex-wrap items-center justify-between gap-3 text-xs"
                 >
                   <div>
-                    <p className="font-bold text-[#F7F3FA]">{slot.showTitle}</p>
-                    <p className="text-[11px] text-[#AAA0B4] mt-0.5">
+                    <p className="font-bold text-[#F5F5F2]">{slot.showTitle}</p>
+                    <p className="text-[11px] text-[#B9B9C0] mt-0.5">
                       {PERSIAN_WEEKDAYS[slot.dayOfWeek]} · ساعت {formatScheduleTime(slot.startMinute)} ·{' '}
                       {slot.durationMinutes} دقیقه · {slot.isLive ? 'پخش زنده واقعی' : 'ضبط‌شده زمان‌بندی‌شده'}
                     </p>
@@ -1074,19 +1074,19 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
         <div className="space-y-4">
           <form
             onSubmit={handleAddLicense}
-            className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] grid grid-cols-1 md:grid-cols-2 gap-3"
+            className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] grid grid-cols-1 md:grid-cols-2 gap-3"
           >
             <input
               type="text"
               value={licTitle}
               onChange={(e) => setLicTitle(e.target.value)}
               placeholder="عنوان فایل یا موسیقی..."
-              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             />
             <select
               value={licScope}
               onChange={(e) => setLicScope(e.target.value as RadioLicenseScope)}
-              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             >
               {(Object.keys(RADIO_LICENSE_LABELS) as RadioLicenseScope[]).map((sc) => (
                 <option key={sc} value={sc}>
@@ -1099,24 +1099,24 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
               value={licSourceName}
               onChange={(e) => setLicSourceName(e.target.value)}
               placeholder="نام صاحب اثر یا مرجع..."
-              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             />
             <input
               type="url"
               value={licSourceUrl}
               onChange={(e) => setLicSourceUrl(e.target.value)}
               placeholder="نشانی منبع یا مجوز (اختیاری)"
-              className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             />
             <input
               type="text"
               value={licAttribution}
               onChange={(e) => setLicAttribution(e.target.value)}
               placeholder="متن ارجاع و ذکر نام در توضیحات..."
-              className="md:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="md:col-span-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             />
             <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-4 text-[11px] text-[#AAA0B4]">
+              <div className="flex flex-wrap gap-4 text-[11px] text-[#B9B9C0]">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input type="checkbox" checked={licSiteAllowed} onChange={(e) => setLicSiteAllowed(e.target.checked)} />
                   <span>مجاز برای پخش در سایت</span>
@@ -1137,7 +1137,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
               <button
                 type="submit"
                 disabled={busyId === 'add-lic'}
-                className="px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold cursor-pointer"
               >
                 ثبت مجوز
               </button>
@@ -1148,11 +1148,11 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
             {data.licenses.map((lic) => (
               <div
                 key={lic.id}
-                className="p-3.5 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-2 text-xs"
+                className="p-3.5 rounded-xl bg-[#16161A] border border-[#2A2A30] flex flex-wrap items-center justify-between gap-2 text-xs"
               >
                 <div>
-                  <p className="font-bold text-[#F7F3FA]">{lic.title}</p>
-                  <p className="text-[11px] text-[#AAA0B4] mt-0.5">
+                  <p className="font-bold text-[#F5F5F2]">{lic.title}</p>
+                  <p className="text-[11px] text-[#B9B9C0] mt-0.5">
                     {RADIO_LICENSE_LABELS[lic.scope]} · {lic.sourceName || 'منبع داخلی'}
                   </p>
                 </div>
@@ -1180,7 +1180,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
 
           <form
             onSubmit={handlePrepareYoutube}
-            className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] grid grid-cols-1 md:grid-cols-12 gap-3"
+            className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] grid grid-cols-1 md:grid-cols-12 gap-3"
           >
             <select
               value={ytTargetType}
@@ -1189,7 +1189,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                 setYtTargetType(next);
                 setYtTargetId(next === 'episode' ? data.episodes[0]?.id || '' : data.jobs[0]?.id || '');
               }}
-              className="md:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="md:col-span-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             >
               <option value="episode">قسمت منتشرشده</option>
               <option value="job">پرونده تولید</option>
@@ -1197,7 +1197,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
             <select
               value={ytTargetId}
               onChange={(e) => setYtTargetId(e.target.value)}
-              className="md:col-span-4 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="md:col-span-4 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             >
               {ytTargetType === 'episode'
                 ? data.episodes.map((ep) => (
@@ -1214,7 +1214,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
             <select
               value={ytPrivacy}
               onChange={(e) => setYtPrivacy(e.target.value as YoutubePrivacyStatus)}
-              className="md:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="md:col-span-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             >
               <option value="private">خصوصی</option>
               <option value="unlisted">فقط با پیوند</option>
@@ -1224,12 +1224,12 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
               type="date"
               value={ytSchedule}
               onChange={(e) => setYtSchedule(e.target.value)}
-              className="md:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
+              className="md:col-span-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
             />
             <button
               type="submit"
               disabled={busyId === 'prep-yt' || !ytTargetId}
-              className="md:col-span-2 rounded-xl bg-[#D66BA6] hover:bg-[#c55994] disabled:opacity-40 text-white text-xs font-bold px-3 py-2 cursor-pointer"
+              className="md:col-span-2 rounded-xl bg-[#F5B544] hover:bg-[#c55994] disabled:opacity-40 text-[#0A0A0C] text-xs font-bold px-3 py-2 cursor-pointer"
             >
               آماده‌سازی بسته
             </button>
@@ -1237,16 +1237,16 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
 
           <div className="space-y-3">
             {data.youtubePublications.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+              <div className="p-8 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
                 هنوز بسته‌ای برای یوتوب آماده نشده است.
               </div>
             ) : (
               data.youtubePublications.map((pub) => (
-                <div key={pub.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3 text-xs">
+                <div key={pub.id} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3 text-xs">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <p className="font-bold text-[#F7F3FA]">{pub.title}</p>
-                      <p className="text-[11px] text-[#AAA0B4] mt-1">
+                      <p className="font-bold text-[#F5F5F2]">{pub.title}</p>
+                      <p className="text-[11px] text-[#B9B9C0] mt-1">
                         وضعیت: {pub.status === 'uploaded' ? 'منتشرشده' : pub.status === 'ready' ? 'آماده انتشار' : 'نیازمند بررسی'} · نمایش: {pub.privacyStatus}
                       </p>
                     </div>
@@ -1255,7 +1255,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                         <button
                           type="button"
                           onClick={() => downloadText(`${pub.id}-fa.srt`, pub.srtCaptions)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#292131] border border-[#382D42] text-[#F7F3FA] cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1F1F24] border border-[#2A2A30] text-[#F5F5F2] cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span>زیرنویس</span>
@@ -1269,7 +1269,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                             `عنوان:\n${pub.title}\n\nتوضیحات:\n${pub.description}\n\nبرچسب‌ها:\n${pub.tags.join(', ')}`
                           )
                         }
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#292131] border border-[#382D42] text-[#F7F3FA] cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1F1F24] border border-[#2A2A30] text-[#F5F5F2] cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>متادیتا</span>
@@ -1297,24 +1297,24 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
       {tab === 'suggestions' && data && (
         <div className="space-y-2.5">
           {data.suggestions.length === 0 ? (
-            <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
+            <div className="p-8 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
               هنوز پیشنهادی از شنوندگان دریافت نشده است.
             </div>
           ) : (
             data.suggestions.map((sug) => (
               <div
                 key={sug.id}
-                className="p-4 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-3 text-xs"
+                className="p-4 rounded-xl bg-[#16161A] border border-[#2A2A30] flex flex-wrap items-center justify-between gap-3 text-xs"
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 text-[11px]">
-                    <span className="font-bold text-[#F0A7C8]">{sug.senderName}</span>
-                    <span className="text-[#AAA0B4]">
+                    <span className="font-bold text-[#FFD08A]">{sug.senderName}</span>
+                    <span className="text-[#B9B9C0]">
                       {sug.kind === 'question' ? 'پرسش از مجری' : 'پیشنهاد موضوع'}
                     </span>
-                    {sug.showTitle && <span className="text-[#9B6BE0]">{sug.showTitle}</span>}
+                    {sug.showTitle && <span className="text-[#F5B544]">{sug.showTitle}</span>}
                   </div>
-                  <p className="text-[#F7F3FA]/90 leading-6">{sug.message}</p>
+                  <p className="text-[#F5F5F2]/90 leading-6">{sug.message}</p>
                 </div>
                 {sug.status === 'converted' ? (
                   <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-semibold">
@@ -1325,7 +1325,7 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
                     type="button"
                     disabled={busyId === `sug-${sug.id}`}
                     onClick={() => handleConvertSuggestion(sug.id)}
-                    className="px-3 py-1.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white font-bold cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] font-bold cursor-pointer"
                   >
                     تبدیل به پیش‌نویس برنامه
                   </button>

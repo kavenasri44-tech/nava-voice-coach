@@ -151,7 +151,7 @@ export default function AvatarShareModal({
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.18 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-[#221729] border border-white/15 rounded-2xl p-5 sm:p-6 space-y-4 text-right shadow-2xl max-h-[92vh] overflow-y-auto"
+            className="w-full max-w-md bg-[#17171B] border border-white/15 rounded-2xl p-5 sm:p-6 space-y-4 text-right shadow-2xl max-h-[92vh] overflow-y-auto"
           >
             <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
               <div className="space-y-0.5">
@@ -159,7 +159,7 @@ export default function AvatarShareModal({
                   id="avatar-share-title"
                   className="text-base font-extrabold text-white flex items-center gap-2"
                 >
-                  <Sparkles className="w-4 h-4 text-[#E9BE82] shrink-0" />
+                  <Sparkles className="w-4 h-4 text-[#F5B544] shrink-0" />
                   <span>کارت اشتراک‌گذاری {avatar.name}</span>
                 </h2>
                 <p className="text-[11px] text-slate-400">
@@ -176,10 +176,10 @@ export default function AvatarShareModal({
               </button>
             </div>
 
-            <div className="w-full aspect-[4/5] max-w-[300px] mx-auto rounded-2xl overflow-hidden bg-[#160F1C] border border-[#E9BE82]/25 flex items-center justify-center">
+            <div className="w-full aspect-[4/5] max-w-[300px] mx-auto rounded-2xl overflow-hidden bg-[#101013] border border-[#F5B544]/25 flex items-center justify-center">
               {isLoading ? (
                 <div className="flex flex-col items-center gap-2 text-xs text-slate-400">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#E9BE82]" />
+                  <Loader2 className="w-6 h-6 animate-spin text-[#F5B544]" />
                   <span>در حال ساخت کارت هنری...</span>
                 </div>
               ) : error ? (
@@ -200,7 +200,7 @@ export default function AvatarShareModal({
                 type="button"
                 disabled={!card}
                 onClick={handleNativeShare}
-                className="py-2.5 px-3 rounded-xl bg-[#B84A69] hover:bg-[#A03A58] disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                className="py-2.5 px-3 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-[#0A0A0C] text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5 shrink-0" />
                 <span>اشتراک‌گذاری سریع</span>
@@ -209,7 +209,7 @@ export default function AvatarShareModal({
                 type="button"
                 disabled={!card}
                 onClick={handleDownload}
-                className="py-2.5 px-3 rounded-xl bg-[#160F1C] hover:bg-white/10 disabled:opacity-50 border border-[#E9BE82]/40 text-[#E9BE82] text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                className="py-2.5 px-3 rounded-xl bg-[#101013] hover:bg-white/10 disabled:opacity-50 border border-[#F5B544]/40 text-[#F5B544] text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" />
                 <span>دانلود برای استوری</span>

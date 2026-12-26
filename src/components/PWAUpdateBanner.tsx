@@ -43,9 +43,9 @@ export default function PWAUpdateBanner() {
           transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 bg-[#221729]/95 backdrop-blur-md border border-[#E9BE82]/50 text-[#FAF3EA] rounded-2xl px-4 py-3 shadow-2xl shadow-black/40 flex items-center gap-3 max-w-sm"
+          className="fixed bottom-5 right-5 z-50 bg-[#17171B]/95 backdrop-blur-md border border-[#F5B544]/50 text-[#F5F5F2] rounded-2xl px-4 py-3 shadow-2xl shadow-black/40 flex items-center gap-3 max-w-sm"
         >
-          <RefreshCw className="w-4 h-4 text-[#E9BE82] shrink-0" />
+          <RefreshCw className="w-4 h-4 text-[#F5B544] shrink-0" />
           <div className="text-right min-w-0">
             <p className="text-xs font-bold leading-snug">نسخه جدید نوا آماده است</p>
             <p className="text-[11px] text-[#C9B9C8] leading-snug">
@@ -55,7 +55,7 @@ export default function PWAUpdateBanner() {
           <button
             type="button"
             onClick={() => updateServiceWorker(true)}
-            className="px-3.5 py-1.5 rounded-full bg-gradient-to-l from-[#B84A69] to-[#9E3B59] hover:from-[#CF627F] hover:to-[#B84A69] text-[#FAF3EA] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
+            className="px-3.5 py-1.5 rounded-full bg-gradient-to-l from-[#F5B544] to-[#C9852A] hover:from-[#F5B544] hover:to-[#F5B544] text-[#F5F5F2] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
           >
             به‌روزرسانی
           </button>
@@ -63,7 +63,7 @@ export default function PWAUpdateBanner() {
             type="button"
             onClick={() => setNeedRefresh(false)}
             aria-label="بستن اعلان به‌روزرسانی"
-            className="p-1 text-[#B9A7B8] hover:text-[#FAF3EA] rounded-full transition cursor-pointer shrink-0"
+            className="p-1 text-[#C2C2C9] hover:text-[#F5F5F2] rounded-full transition cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>

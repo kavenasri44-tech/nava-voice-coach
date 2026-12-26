@@ -58,11 +58,11 @@ export default function AnalysisDashboard({
 
   if (isLoading) {
     return (
-      <div className="bg-[#221729] border border-white/10 rounded-2xl p-8 flex flex-col items-center justify-center text-center space-y-6 min-h-[400px]">
+      <div className="bg-[#17171B] border border-white/10 rounded-2xl p-8 flex flex-col items-center justify-center text-center space-y-6 min-h-[400px]">
         <div className="relative flex items-center justify-center">
-          <div className="w-16 h-16 bg-[#B84A69]/20 rounded-full animate-ping absolute"></div>
-          <div className="w-12 h-12 bg-[#B84A69]/30 rounded-full absolute"></div>
-          <div className="w-8 h-8 bg-[#B84A69] rounded-full flex items-center justify-center relative">
+          <div className="w-16 h-16 bg-[#F5B544]/20 rounded-full animate-ping absolute"></div>
+          <div className="w-12 h-12 bg-[#F5B544]/30 rounded-full absolute"></div>
+          <div className="w-8 h-8 bg-[#F5B544] rounded-full flex items-center justify-center relative">
             <Activity className="w-4 h-4 text-white animate-bounce" />
           </div>
         </div>
@@ -74,8 +74,8 @@ export default function AnalysisDashboard({
           </p>
         </div>
 
-        <div className="bg-[#160F1C] px-4 py-3 rounded-xl border border-white/10 max-w-sm text-right">
-          <span className="text-[11px] font-bold text-[#F0B6C2] block mb-1">نکته مربی:</span>
+        <div className="bg-[#101013] px-4 py-3 rounded-xl border border-white/10 max-w-sm text-right">
+          <span className="text-[11px] font-bold text-[#FFD9A0] block mb-1">نکته مربی:</span>
           <p className="text-xs text-slate-400 leading-relaxed">
             قبل از خواندن شعر سنتی یا دکلمه، همواره فک پایینی خود را ماساژ دهید تا از تنش صدا کاسته شده و رزونانس بهتری داشته باشید.
           </p>
@@ -170,14 +170,14 @@ export default function AnalysisDashboard({
 
       {/* LEFT COLUMN: Overview Circular score and stats */}
       <div className="lg:col-span-1 flex flex-col space-y-6">
-        <div className="bg-[#221729] border border-white/10 rounded-2xl p-6 relative overflow-hidden flex flex-col items-center">
-          <span className="text-xs font-semibold text-[#F0B6C2] mb-4">
+        <div className="bg-[#17171B] border border-white/10 rounded-2xl p-6 relative overflow-hidden flex flex-col items-center">
+          <span className="text-xs font-semibold text-[#FFD9A0] mb-4">
             {isInstrumentMode ? 'نتیجه ارزیابی تخصصی نوازندگی' : 'نتیجه ارزیابی کلی صدا'}
           </span>
 
           <div className="relative w-36 h-36 flex items-center justify-center">
             <svg className="w-full h-full transform -rotate-90">
-              <circle cx="72" cy="72" r="60" stroke="#33243B" strokeWidth="10" fill="transparent" />
+              <circle cx="72" cy="72" r="60" stroke="#26262C" strokeWidth="10" fill="transparent" />
               <circle
                 cx="72"
                 cy="72"
@@ -215,14 +215,14 @@ export default function AnalysisDashboard({
             </h4>
             {selectedText?.title && (
               <p className="text-xs text-slate-400 mt-1">
-                متن: <span className="font-semibold text-[#F0B6C2]">{selectedText.title}</span>
+                متن: <span className="font-semibold text-[#FFD9A0]">{selectedText.title}</span>
               </p>
             )}
           </div>
 
           <div className="grid grid-cols-2 gap-3 w-full mt-6 border-t border-white/10 pt-5">
             {metrics.map((m, idx) => (
-              <div key={idx} className="bg-[#160F1C] p-3 rounded-xl border border-white/10 text-center">
+              <div key={idx} className="bg-[#101013] p-3 rounded-xl border border-white/10 text-center">
                 <span className="text-[11px] text-slate-400 block mb-1 truncate">{m.title}</span>
                 <span className={`text-base font-bold tabular-nums ${getMetricColor(m.value)}`}>
                   {m.value}%
@@ -234,21 +234,21 @@ export default function AnalysisDashboard({
           <button
             type="button"
             onClick={onRetake}
-            className="w-full mt-5 bg-[#160F1C] hover:bg-white/5 border border-white/15 text-white py-2.5 rounded-full text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full mt-5 bg-[#101013] hover:bg-white/5 border border-white/15 text-white py-2.5 rounded-full text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <span>ضبط و ارزیابی مجدد</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="bg-[#221729] border border-white/10 rounded-2xl p-5">
+        <div className="bg-[#17171B] border border-white/10 rounded-2xl p-5">
           <h4 className="text-sm font-bold text-white mb-3 flex items-center gap-1.5">
-            <Volume2 className="w-4 h-4 text-[#F0B6C2]" />
+            <Volume2 className="w-4 h-4 text-[#FFD9A0]" />
             <span>
               {isInstrumentMode ? 'گزارش شنیداری ساز از اجرا:' : 'متن پیاده‌شده از صدای شما:'}
             </span>
           </h4>
-          <div className="bg-[#160F1C] p-3.5 rounded-xl border border-white/10 text-xs text-slate-300 leading-relaxed text-right min-h-[60px]">
+          <div className="bg-[#101013] p-3.5 rounded-xl border border-white/10 text-xs text-slate-300 leading-relaxed text-right min-h-[60px]">
             {analysis.transcription
               ? `« ${analysis.transcription} »`
               : isInstrumentMode
@@ -264,11 +264,11 @@ export default function AnalysisDashboard({
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-gradient-to-br from-[#231538] to-[#221729] border border-[#B84A69]/60 rounded-2xl p-6 space-y-4"
+            className="bg-gradient-to-br from-[#231538] to-[#17171B] border border-[#F5B544]/60 rounded-2xl p-6 space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3 text-right">
-                <div className="w-11 h-11 rounded-xl bg-[#B84A69] text-white flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-xl bg-[#F5B544] text-[#0A0A0C] flex items-center justify-center shrink-0">
                   <Radio className="w-5 h-5" />
                 </div>
                 <div className="space-y-1">
@@ -283,7 +283,7 @@ export default function AnalysisDashboard({
             </div>
 
             {submittedTrack ? (
-              <div className="bg-[#160F1C] border border-emerald-500/40 rounded-xl p-4 space-y-3">
+              <div className="bg-[#101013] border border-emerald-500/40 rounded-xl p-4 space-y-3">
                 <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
@@ -314,7 +314,7 @@ export default function AnalysisDashboard({
                     <button
                       type="button"
                       onClick={onOpenRadio}
-                      className="px-5 py-2 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer"
+                      className="px-5 py-2 rounded-full bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       شنیدن در رادیو نوا
                     </button>
@@ -329,12 +329,12 @@ export default function AnalysisDashboard({
                   onChange={(e) => setPerformerName(e.target.value)}
                   maxLength={60}
                   placeholder="نام و نام‌خانوادگی یا نام هنری (مثلاً: سارا رجبی - شیراز)"
-                  className="flex-1 bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-full px-4 py-2.5 text-xs text-white placeholder-slate-500 outline-none"
+                  className="flex-1 bg-[#101013] border border-white/15 focus:border-[#F5B544] rounded-full px-4 py-2.5 text-xs text-white placeholder-slate-500 outline-none"
                 />
                 <button
                   type="submit"
                   disabled={isSubmittingRadio}
-                  className="px-6 py-2.5 rounded-full bg-[#B84A69] hover:bg-[#A03A58] disabled:opacity-50 text-white text-xs font-bold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-6 py-2.5 rounded-full bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-[#0A0A0C] text-xs font-bold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {isSubmittingRadio ? (
                     <>
@@ -359,8 +359,8 @@ export default function AnalysisDashboard({
             )}
           </motion.div>
         ) : analysis.score_overall >= 90 ? (
-          <div className="bg-[#221729] border border-[#B84A69]/30 rounded-2xl p-4 text-xs text-slate-300 flex items-center gap-2.5">
-            <Radio className="w-4 h-4 text-[#F0B6C2] shrink-0" />
+          <div className="bg-[#17171B] border border-[#F5B544]/30 rounded-2xl p-4 text-xs text-slate-300 flex items-center gap-2.5">
+            <Radio className="w-4 h-4 text-[#FFD9A0] shrink-0" />
             <span>
               {!analysis.radioEligible
                 ? 'امتیاز عالی! برای قرار گرفتن در نوبت پخش رادیو نوا، یکی از متون شعر و آواز (دارای نشان رادیو +۹۰)، تک‌نوازی ساز یا شعر دلخواه ادبی خود را انتخاب و اجرا کنید.'
@@ -378,13 +378,13 @@ export default function AnalysisDashboard({
         ) : null}
 
         {/* Core Review Card */}
-        <div className="bg-[#221729] border border-white/10 rounded-2xl p-6 flex flex-col space-y-6">
+        <div className="bg-[#17171B] border border-white/10 rounded-2xl p-6 flex flex-col space-y-6">
           <div>
             <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-[#F0B6C2]" />
+              <Sparkles className="w-5 h-5 text-[#FFD9A0]" />
               <span>آنالیز و ارزیابی تخصصی مربی:</span>
             </h3>
-            <p className="text-xs text-slate-300 mt-3 leading-relaxed text-right whitespace-pre-line bg-[#160F1C] border border-white/10 p-4 rounded-xl">
+            <p className="text-xs text-slate-300 mt-3 leading-relaxed text-right whitespace-pre-line bg-[#101013] border border-white/10 p-4 rounded-xl">
               {analysis.feedback_farsi}
             </p>
           </div>
@@ -423,7 +423,7 @@ export default function AnalysisDashboard({
 
           <div className="border-t border-white/10 pt-5">
             <h4 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
-              <Star className="w-4 h-4 text-[#F0B6C2]" />
+              <Star className="w-4 h-4 text-[#FFD9A0]" />
               <span>برنامه گام‌به‌گام مربی برای تمرین بعدی:</span>
             </h4>
             <p className="text-xs text-slate-400 mb-4 text-right">
@@ -440,13 +440,13 @@ export default function AnalysisDashboard({
                     onClick={() => toggleStep(idx)}
                     className={`w-full cursor-pointer border p-3.5 rounded-xl transition flex items-start gap-3 text-right ${
                       isDone
-                        ? 'bg-[#B84A69]/10 border-[#B84A69]/40 text-slate-400'
-                        : 'bg-[#160F1C] border-white/10 hover:border-white/25 text-slate-200'
+                        ? 'bg-[#F5B544]/10 border-[#F5B544]/40 text-slate-400'
+                        : 'bg-[#101013] border-white/10 hover:border-white/25 text-slate-200'
                     }`}
                   >
                     <div
                       className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                        isDone ? 'bg-[#B84A69] border-[#B84A69]' : 'border-slate-500'
+                        isDone ? 'bg-[#F5B544] border-[#F5B544]' : 'border-slate-500'
                       }`}
                     >
                       {isDone && <Check className="w-3 h-3 text-white stroke-[3px]" />}
@@ -455,7 +455,7 @@ export default function AnalysisDashboard({
                     <div className="space-y-1">
                       <span
                         className={`text-xs font-bold block ${
-                          isDone ? 'text-[#F0B6C2]/60 line-through' : 'text-[#F0B6C2]'
+                          isDone ? 'text-[#FFD9A0]/60 line-through' : 'text-[#FFD9A0]'
                         }`}
                       >
                         گام {idx + 1}:

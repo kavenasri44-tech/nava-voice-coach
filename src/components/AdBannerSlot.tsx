@@ -38,7 +38,7 @@ export default function AdBannerSlot({
       <aside
         id={slotId}
         aria-label="بنر حامی نوا"
-        className={`bg-gradient-to-l from-[#221729] via-[#1C1628] to-[#221729] border border-[#B84A69]/35 rounded-2xl ${
+        className={`bg-gradient-to-l from-[#17171B] via-[#1C1628] to-[#17171B] border border-[#F5B544]/35 rounded-2xl ${
           isCompact ? 'p-4' : 'px-5 py-4 sm:px-6'
         } flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
       >
@@ -51,7 +51,7 @@ export default function AdBannerSlot({
             className="w-16 h-12 rounded-xl object-cover border border-white/15 shrink-0"
           />
           <div className="space-y-0.5 min-w-0">
-            <p className="text-[11px] font-bold text-[#F0B6C2]">حامی نوا</p>
+            <p className="text-[11px] font-bold text-[#FFD9A0]">حامی نوا</p>
             <p className="text-xs sm:text-sm font-bold text-white leading-relaxed">{bannerText}</p>
           </div>
         </div>
@@ -59,7 +59,7 @@ export default function AdBannerSlot({
           href={supportUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="px-5 py-2.5 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-center"
+          className="px-5 py-2.5 rounded-full bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-center"
         >
           <Send className="w-3.5 h-3.5" />
           <span>پشتیبانی تلگرام</span>
@@ -75,7 +75,7 @@ export default function AdBannerSlot({
     <aside
       id={slotId}
       aria-label="دعوت به کانال تلگرام و رادیو نوا"
-      className={`bg-gradient-to-l from-[#221729] via-[#1C1628] to-[#221729] border border-[#229ED9]/30 rounded-2xl ${
+      className={`bg-gradient-to-l from-[#17171B] via-[#1C1628] to-[#17171B] border border-[#229ED9]/30 rounded-2xl ${
         isCompact ? 'p-4' : 'px-5 py-4 sm:px-6'
       } flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
     >
@@ -95,7 +95,7 @@ export default function AdBannerSlot({
               target="_blank"
               rel="noopener noreferrer"
               dir="ltr"
-              className="font-mono text-[#E9BE82] hover:underline"
+              className="font-mono text-[#F5B544] hover:underline"
             >
               {supportHandle}
             </a>{' '}
