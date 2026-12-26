@@ -108,7 +108,10 @@ import {
   XpActivityType,
 } from './shared/streak.ts';
 import {
+  buildContinuousRadioSchedule,
+  buildNextWeekDraftPlan,
   buildSrtSubtitlesFromScript,
+  buildWeeklyGrid,
   buildYouTubeMetadataPackage,
   INITIAL_RADIO_SHOWS,
   isValidRadioAudioMime,
@@ -4080,11 +4083,13 @@ ${sectionList.join('\n')}
           episodeAudioUrl: ep?.audioUrl || slot.episodeAudioUrl || null,
         };
       });
-      const resolved = resolveCurrentSchedulePlayback(schedule, episodes, new Date());
+      const effectiveSchedule = buildContinuousRadioSchedule({ schedule, shows, episodes });
+      const resolved = resolveCurrentSchedulePlayback(effectiveSchedule, episodes, new Date(), shows);
       res.json({
         shows,
         episodes,
-        schedule,
+        schedule: effectiveSchedule,
+        grid: buildWeeklyGrid({ episodes, schedule, tracks: [] }),
         categories: RADIO_CATEGORIES,
         mode: resolved.mode,
         nowPlaying: resolved.nowPlaying,
@@ -4341,6 +4346,11 @@ ${sectionList.join('\n')}
           process.env.YOUTUBE_REFRESH_TOKEN
       );
       res.json({
+        grid: buildWeeklyGrid({
+          episodes: episodes.filter((e) => e.status === 'published'),
+          schedule: store.schedule,
+          tracks: [],
+        }),
         shows,
         jobs,
         episodes,
@@ -4355,6 +4365,94 @@ ${sectionList.join('\n')}
       });
     } catch {
       res.status(500).json({ error: 'خطا در بارگذاری استودیو رادیو.' });
+    }
+  });
+
+
+  app.post('/api/admin/radio2/grid/draft-next-week', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const plan = buildNextWeekDraftPlan(new Date());
+      const created: Array<{ id: string; title: string; scriptReady: boolean }> = [];
+      const skipped: string[] = [];
+      const scriptFailed: string[] = [];
+      for (const item of plan.items) {
+        const marker = `[${item.key}]`;
+        if (store.jobs.some((j) => j.topic.includes(marker))) { skipped.push(item.title); continue; }
+        let script = '';
+        let scriptError = '';
+        if (process.env.GEMINI_API_KEY) {
+          try {
+            const aiResponse = await generateContentWithFallback({
+              contents: item.prompt,
+              config: { temperature: 0.7, maxOutputTokens: 1600 },
+            });
+            const text = String(aiResponse?.text || '').trim();
+            if (text.length >= 200) script = text.slice(0, 6000);
+            else scriptError = 'تولید سناریو با جمینای ناموفق بود؛ موضوع ثبت شد تا مدیر دستی ادامه دهد.';
+          } catch {
+            scriptError = 'تولید سناریو با جمینای ناموفق بود؛ موضوع ثبت شد تا مدیر دستی ادامه دهد.';
+          }
+        } else {
+          scriptError = 'کلید جمینای ثبت نشده؛ موضوع ثبت شد تا مدیر دستی ادامه دهد.';
+        }
+        const now = new Date().toISOString();
+        const show = store.shows.find((sh) => sh.id === item.showId);
+        const job: RadioContentJob = {
+          id: `job_grid_${crypto.randomUUID().slice(0, 10)}`,
+          showId: item.showId,
+          showTitle: show?.title || '',
+          title: item.title,
+          topic: `${marker} ${item.topic.replace(/^\[grid-[^\]]+\]\s*/, '')}`,
+          targetAudience: 'شنوندگان رادیو نوا',
+          stage: 'review',
+          editorNotes: script
+            ? 'پیش‌نویس کنداکتور هفتگی؛ پیش از تولید صدا و انتشار، بازبینی مدیر لازم است.'
+            : scriptError,
+          researchSummary: '',
+          scriptText: script,
+          musicExpertNotes: '',
+          presenterNotes: '',
+          presenterDualHost: false,
+          producerNotes: '',
+          publisherTitle: item.title,
+          publisherDescription: '',
+          publisherTags: [show?.title || 'رادیو نوا', 'رادیو نوا'],
+          shortClips: [],
+          hasUncertainFacts: false,
+          audioUrl: null,
+          audioMimeType: null,
+          audioByteSize: 0,
+          durationSeconds: 0,
+          licenseId: null,
+          publishedEpisodeId: null,
+          aiDisclosureRequired: true,
+          lastError: null,
+          sources: [],
+          createdAt: now,
+          updatedAt: now,
+        };
+        store.jobs.unshift(job);
+        created.push({ id: job.id, title: job.title, scriptReady: Boolean(script) });
+        if (!script) scriptFailed.push(item.title);
+      }
+      await writeRadio2Store(store);
+      res.json({
+        ok: true,
+        weekKey: plan.weekKey,
+        poet: plan.poet,
+        created,
+        skipped,
+        scriptFailed,
+        message: created.length > 0
+          ? `${created.length} پیش‌نویس قسمت هفته بعد در صف بازبینی مدیر ثبت شد (شاعر هفته: ${plan.poet}). هیچ قسمتی منتشر نشد.`
+          : 'پیش‌نویس‌های هفته بعد قبلاً ساخته شده‌اند؛ مورد تازه‌ای ثبت نشد.',
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در ساخت پیش‌نویس‌های هفته بعد.' });
     }
   });
 

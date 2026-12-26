@@ -103,6 +103,10 @@ export interface RadioScheduleSlot {
   isLive: boolean;
   isActive: boolean;
   sortOrder: number;
+  gridBlockId?: string;
+  gridTitle?: string;
+  gridDescription?: string;
+  fillSource?: 'stored' | 'category' | 'fallback' | 'repeated' | 'empty';
 }
 
 export interface PodcastComment {
@@ -237,6 +241,7 @@ export interface Radio2OverviewResponse {
     episode: RadioEpisode | null;
   };
   storageMode: 'r2' | 'd1-chunks' | 'local';
+  grid?: RadioWeeklyGrid;
 }
 
 export const RADIO_JOB_STAGES: readonly { id: RadioJobStage; label: string }[] = [
@@ -386,6 +391,51 @@ export const INITIAL_RADIO_SHOWS: Omit<RadioShow, 'episodesCount' | 'totalPlays'
     sortOrder: 7,
   },
   {
+    id: 'show-night-story',
+    slug: 'ghesseh-shab',
+    title: 'قصه شب',
+    subtitle: 'قصه کوتاه اصیل و حکایت کلاسیک با ذکر منبع',
+    description: 'هر شب یک قصه آرام برای پایان روز؛ قصه اصیل کوتاه یا حکایت کلاسیک با ذکر منبع، بدون بازنشر متن کتاب.',
+    hostName: 'راوی شب نوا',
+    hostPersona: 'بسیار آرام، شمرده و قصه‌گو',
+    categorySlug: 'night',
+    categoryLabel: 'شبانه و آرامش',
+    scheduleLabel: 'شبانه · ۲۱:۰۰ تا ۰۰:۰۰ در شب نوا',
+    coverTone: 'from-[#292131] via-[#15121B] to-[#7B52C7]/30',
+    isActive: true,
+    sortOrder: 8,
+  },
+  {
+    id: 'show-book-summary',
+    slug: 'kholaseh-ketab',
+    title: 'خلاصه کتاب',
+    subtitle: 'معرفی و خلاصه شنیدنی کتاب‌های ماندگار',
+    description: 'خلاصه و معرفی کتاب، نه بازنشر متن آن؛ ایده اصلی، چرا خواندنی است و برای چه کسی مناسب است.',
+    hostName: 'راوی شب نوا',
+    hostPersona: 'آرام، دقیق و کتاب‌دوست',
+    categorySlug: 'stories',
+    categoryLabel: 'قصه و تاریخ موسیقی',
+    scheduleLabel: 'شبانه · در شب نوا',
+    coverTone: 'from-[#382D42] via-[#211B29] to-[#D66BA6]/25',
+    isActive: true,
+    sortOrder: 9,
+  },
+  {
+    id: 'show-poet-week',
+    slug: 'shaer-hafteh',
+    title: 'شاعر هفته',
+    subtitle: 'هر هفته یک شاعر؛ زندگی، جهان شعری و آثارش',
+    description: 'معرفی شاعر هفته با اطلاعات درست و بدون جعل شعر؛ دوشنبه‌ها در گفتگو و داستان و تکرار جمعه.',
+    hostName: 'راوی هوشمند موسیقی',
+    hostPersona: 'روایت‌گر دقیق، شاعرانه و مستند',
+    categorySlug: 'stories',
+    categoryLabel: 'قصه و تاریخ موسیقی',
+    scheduleLabel: 'دوشنبه‌ها · ۱۵:۰۰ تا ۱۸:۰۰ و تکرار جمعه',
+    coverTone: 'from-[#D66BA6]/30 via-[#292131] to-[#9B6BE0]/25',
+    isActive: true,
+    sortOrder: 10,
+  },
+  {
     id: 'show-talents',
     slug: 'estedadhaye-nava',
     title: 'استعدادهای نوا',
@@ -399,7 +449,7 @@ export const INITIAL_RADIO_SHOWS: Omit<RadioShow, 'episodesCount' | 'totalPlays'
     coverTone: 'from-[#D66BA6]/25 via-[#211B29] to-[#F0A7C8]/20',
     isActive: true,
     isFutureSlot: true,
-    sortOrder: 8,
+    sortOrder: 11,
   },
 ];
 
@@ -584,19 +634,38 @@ export function buildContinuousRadioSchedule(params: {
   );
   const showById = new Map(showPool.map((s) => [s.id, s]));
 
-  const pickEpisode = (showId: string, seed: number): RadioEpisode | null => {
+  // 7-day anti-repeat: an episode is not replayed while fresh alternatives
+  // exist; when the pool is exhausted the least-recently-played returns.
+  const lastPlayedSeq = new Map<string, number>();
+  let playSeq = 0;
+  const pickFromPool = (pool: RadioEpisode[]): { episode: RadioEpisode; repeated: boolean } | null => {
+    if (pool.length === 0) return null;
+    const fresh = pool.filter((e) => !lastPlayedSeq.has(e.id));
+    if (fresh.length > 0) return { episode: fresh[0], repeated: false };
+    const lru = [...pool].sort(
+      (a, b) => (lastPlayedSeq.get(a.id) ?? -1) - (lastPlayedSeq.get(b.id) ?? -1)
+    )[0];
+    return { episode: lru, repeated: true };
+  };
+  const pickEpisode = (showId: string, _seed: number): RadioEpisode | null => {
     if (published.length === 0) return null;
     const own = published.filter((e) => e.showId === showId);
-    const pool = own.length > 0 ? own : published;
-    return pool[Math.abs(seed) % pool.length];
+    const picked = pickFromPool(own.length > 0 ? own : published);
+    if (picked) { playSeq += 1; lastPlayedSeq.set(picked.episode.id, playSeq); }
+    return picked?.episode || null;
   };
 
   const enrich = (slot: RadioScheduleSlot, seed: number): RadioScheduleSlot => {
     const show = showById.get(slot.showId);
     let episode = slot.episodeId ? episodeById.get(slot.episodeId) || null : null;
     if (!episode || !episode.audioUrl) episode = pickEpisode(slot.showId, seed);
+    const { block, program } = resolveGridCell(slot.dayOfWeek, slot.startMinute);
     return {
       ...slot,
+      gridBlockId: block.id,
+      gridTitle: program.title,
+      gridDescription: program.description,
+      fillSource: 'stored' as const,
       showTitle: slot.showTitle || show?.title || episode?.showTitle || 'رادیو نوا',
       episodeId: episode?.id || null,
       episodeTitle: episode?.title || null,
@@ -606,16 +675,28 @@ export function buildContinuousRadioSchedule(params: {
   };
 
   const filler = (day: number, start: number, end: number): RadioScheduleSlot => {
-    const category = preferredCategoryForMinute(start);
-    const candidates = showPool.filter((s) => s.categorySlug === category);
-    const pool = candidates.length > 0 ? candidates : showPool;
-    const show = pool.length > 0 ? pool[(day + Math.floor(start / 60)) % pool.length] : null;
-    const seed = day * 24 + Math.floor(start / 60);
-    const episode = show ? pickEpisode(show.id, seed) : pickEpisode('', seed);
+    // Gap filling follows the weekly grid (کنداکتور): the block owning this
+    // Tehran minute decides the program title and content categories.
+    const { block, program } = resolveGridCell(day, start);
+    const byShow = published.filter((e) => program.showIds.includes(e.showId));
+    const byCategory = published.filter(
+      (e) => program.categories.includes(e.categorySlug) && !byShow.includes(e)
+    );
+    let picked = pickFromPool([...byShow, ...byCategory]);
+    let fillSource: RadioScheduleSlot['fillSource'] = picked ? (picked.repeated ? 'repeated' : 'category') : 'empty';
+    if (!picked) {
+      picked = pickFromPool(published.filter((e) => program.fallbackCategories.includes(e.categorySlug))) ||
+        pickFromPool(published);
+      fillSource = picked ? (picked.repeated ? 'repeated' : 'fallback') : 'empty';
+    }
+    const episode = picked?.episode || null;
+    if (episode) { playSeq += 1; lastPlayedSeq.set(episode.id, playSeq); }
+    const show = showPool.find((sh) => sh.id === episode?.showId) ||
+      showPool.find((sh) => program.showIds.includes(sh.id));
     return {
       id: `auto-24-7-${day}-${start}`,
-      showId: show?.id || episode?.showId || 'radio-nava',
-      showTitle: show?.title || episode?.showTitle || 'رادیو نوا',
+      showId: episode?.showId || show?.id || 'radio-nava',
+      showTitle: program.title,
       episodeId: episode?.id || null,
       episodeTitle: episode?.title || null,
       episodeAudioUrl: episode?.audioUrl || null,
@@ -626,6 +707,10 @@ export function buildContinuousRadioSchedule(params: {
       isLive: false,
       isActive: true,
       sortOrder: day * 1440 + start,
+      gridBlockId: block.id,
+      gridTitle: program.title,
+      gridDescription: program.description,
+      fillSource,
     };
   };
 
@@ -691,6 +776,427 @@ export function resolveCurrentSchedulePlayback(
     nowPlaying: { slot, episode },
     nextUp: { slot: nextSlot, episode: nextEpisode },
   };
+}
+
+// ============================================================================
+// WEEKLY GRID (کنداکتور هفتگی) — fixed daily skeleton, day themes, auto-fill
+// ============================================================================
+
+export type RadioGridBlockId =
+  | 'morning'
+  | 'education'
+  | 'music'
+  | 'talk'
+  | 'challenge'
+  | 'night'
+  | 'dawn';
+
+export interface RadioGridBlock {
+  id: RadioGridBlockId;
+  title: string;
+  startMinute: number; // Tehran
+  endMinute: number; // exclusive; 1440 = midnight
+  description: string;
+  /** Episode categories that belong in this block, best first. */
+  categories: string[];
+  /** Nearest categories used when the block has no matching content. */
+  fallbackCategories: string[];
+  showIds: string[];
+  /** Spoken blocks get fresh draft episodes in the weekly production queue. */
+  spoken: boolean;
+  /** User performances (approved tracks) outrank archive episodes here. */
+  preferUserTracks: boolean;
+}
+
+export const RADIO_GRID_BLOCKS: readonly RadioGridBlock[] = [
+  {
+    id: 'morning', title: 'صبح نوا', startMinute: 360, endMinute: 540,
+    description: 'تمرین صدا، شعر صبحگاهی و شروع پرانرژی روز',
+    categories: ['morning', 'vocal'], fallbackCategories: ['talk', 'stories'],
+    showIds: ['show-morning', 'show-better-voice'], spoken: true, preferUserTracks: false,
+  },
+  {
+    id: 'education', title: 'آموزش نوا', startMinute: 540, endMinute: 720,
+    description: 'تکنیک آواز، ریتم و سازشناسی',
+    categories: ['vocal', 'instruments'], fallbackCategories: ['morning', 'talk'],
+    showIds: ['show-better-voice', 'show-instruments'], spoken: true, preferUserTracks: false,
+  },
+  {
+    id: 'music', title: 'موسیقی و اجرا', startMinute: 720, endMinute: 900,
+    description: 'قطعه‌های آرشیو و اجراهای کاربران؛ اولویت با صدای شما',
+    categories: ['community'], fallbackCategories: ['morning', 'stories', 'talk', 'night'],
+    showIds: ['show-talents'], spoken: false, preferUserTracks: true,
+  },
+  {
+    id: 'talk', title: 'گفتگو و داستان', startMinute: 900, endMinute: 1080,
+    description: 'تاریخ موسیقی، قصه و گفتگو',
+    categories: ['stories', 'talk'], fallbackCategories: ['instruments', 'night'],
+    showIds: ['show-song-story', 'show-music-talk', 'show-poet-week'], spoken: true, preferUserTracks: false,
+  },
+  {
+    id: 'challenge', title: 'چالش و تعامل', startMinute: 1080, endMinute: 1260,
+    description: 'چالش هفته، فال حافظ و کارت صدا',
+    categories: ['challenge'], fallbackCategories: ['talk', 'morning', 'community'],
+    showIds: ['show-listening-challenge'], spoken: false, preferUserTracks: false,
+  },
+  {
+    id: 'night', title: 'شب نوا', startMinute: 1260, endMinute: 1440,
+    description: 'قصه شب، خلاصه کتاب و دکلمه آرام',
+    categories: ['night', 'stories'], fallbackCategories: ['talk', 'morning'],
+    showIds: ['show-night-story', 'show-book-summary', 'show-night'], spoken: true, preferUserTracks: false,
+  },
+  {
+    id: 'dawn', title: 'بامداد نوا', startMinute: 0, endMinute: 360,
+    description: 'بهترین‌های روز و موسیقی بی‌کلام',
+    categories: ['night'], fallbackCategories: ['stories', 'morning', 'talk'],
+    showIds: ['show-night'], spoken: false, preferUserTracks: false,
+  },
+];
+
+/** Day theme by JS weekday (0=Sunday .. 6=Saturday), Persian week order. */
+export const RADIO_GRID_DAY_THEMES: Record<number, { title: string; description: string }> = {
+  6: { title: 'چالش تازه هفته', description: 'شنبه با چالش شنیداری تازه هفته شروع می‌شود.' },
+  0: { title: 'سازشناسی', description: 'یکشنبه روز آشنایی با یک ساز و صدای آن است.' },
+  1: { title: 'شاعر هفته', description: 'دوشنبه در گفتگو و داستان، شاعر هفته معرفی می‌شود.' },
+  2: { title: 'تکنیک آواز', description: 'سه‌شنبه آموزش نوا روی تکنیک آواز تمرکز دارد.' },
+  3: { title: 'داستان موسیقی', description: 'چهارشنبه قصه و تاریخ موسیقی در گفتگو و داستان.' },
+  4: { title: 'فال حافظ و شب شعر', description: 'پنجشنبه شب شعر و فال حافظ در شب نوا.' },
+  5: { title: 'بهترین‌های هفته', description: 'جمعه تکرار شاعر هفته و بهترین‌های هفته و اجراهای کاربران.' },
+};
+
+export const RADIO_POETS_OF_WEEK: readonly string[] = [
+  'حافظ', 'سعدی', 'مولانا', 'فردوسی', 'خیام', 'عطار', 'نظامی', 'رودکی',
+  'فروغ فرخزاد', 'احمد شاملو', 'سهراب سپهری', 'پروین اعتصامی',
+];
+
+/** Tehran calendar date parts for a Date, host-timezone independent. */
+export function getTehranDateParts(now: Date = new Date()): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: RADIO_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value || 0);
+  return { year: get('year'), month: get('month'), day: get('day') };
+}
+
+/** Whole weeks since epoch for the Tehran date — stable poet rotation key. */
+export function tehranWeekIndex(now: Date = new Date()): number {
+  const { year, month, day } = getTehranDateParts(now);
+  const days = Math.floor(Date.UTC(year, month - 1, day) / 86400000);
+  return Math.floor(days / 7);
+}
+
+export function poetOfWeek(now: Date = new Date()): string {
+  const idx = ((tehranWeekIndex(now) % RADIO_POETS_OF_WEEK.length) + RADIO_POETS_OF_WEEK.length) %
+    RADIO_POETS_OF_WEEK.length;
+  return RADIO_POETS_OF_WEEK[idx];
+}
+
+export interface RadioGridCellProgram {
+  blockId: RadioGridBlockId;
+  title: string;
+  description: string;
+  categories: string[];
+  fallbackCategories: string[];
+  showIds: string[];
+  spoken: boolean;
+  preferUserTracks: boolean;
+}
+
+/**
+ * The program that owns a grid cell. Day themes reshape specific blocks:
+ * Monday talk = شاعر هفته, Friday talk = تکرار شاعر هفته + بهترین‌ها,
+ * Thursday night = فال حافظ و شب شعر, other nights alternate قصه شب /
+ * خلاصه کتاب so both chosen programs appear every week.
+ */
+export function gridCellProgram(dayOfWeek: number, block: RadioGridBlock, now: Date = new Date()): RadioGridCellProgram {
+  const base: RadioGridCellProgram = {
+    blockId: block.id, title: block.title, description: block.description,
+    categories: [...block.categories], fallbackCategories: [...block.fallbackCategories],
+    showIds: [...block.showIds], spoken: block.spoken, preferUserTracks: block.preferUserTracks,
+  };
+  if (block.id === 'talk' && dayOfWeek === 1) {
+    return { ...base, title: 'شاعر هفته', description: `معرفی ${poetOfWeek(now)}؛ زندگی، جهان شعری و آثارش`, showIds: ['show-poet-week', ...base.showIds] };
+  }
+  if (block.id === 'talk' && dayOfWeek === 5) {
+    return { ...base, title: 'بهترین‌های هفته', description: `تکرار شاعر هفته (${poetOfWeek(now)}) و بهترین‌های هفته`, showIds: ['show-poet-week', ...base.showIds], preferUserTracks: true };
+  }
+  if (block.id === 'night' && dayOfWeek === 4) {
+    return { ...base, title: 'شب نوا — فال حافظ و شب شعر', description: 'فال حافظ، شب شعر و دکلمه آرام پنجشنبه' };
+  }
+  if (block.id === 'night') {
+    // Persian week order Sat..Fri; alternate the two chosen night programs.
+    const persianOrder = [6, 0, 1, 2, 3, 5]; // Thursday handled above
+    const pos = persianOrder.indexOf(dayOfWeek);
+    if (pos % 2 === 0) {
+      return { ...base, title: 'شب نوا — قصه شب', description: 'قصه کوتاه اصیل یا حکایت کلاسیک با ذکر منبع، و دکلمه آرام', showIds: ['show-night-story', 'show-night', 'show-book-summary'] };
+    }
+    return { ...base, title: 'شب نوا — خلاصه کتاب', description: 'معرفی و خلاصه یک کتاب ماندگار، و دکلمه آرام', showIds: ['show-book-summary', 'show-night', 'show-night-story'] };
+  }
+  if (block.id === 'challenge' && dayOfWeek === 6) {
+    return { ...base, title: 'چالش تازه هفته', description: 'چالش شنیداری تازه هفته، فال حافظ و کارت صدا' };
+  }
+  if (block.id === 'education' && dayOfWeek === 0) {
+    return { ...base, title: 'آموزش نوا — سازشناسی', description: 'آشنایی با یک ساز، صدا و کاربرد آن', categories: ['instruments', 'vocal'], showIds: ['show-instruments', 'show-better-voice'] };
+  }
+  if (block.id === 'education' && dayOfWeek === 2) {
+    return { ...base, title: 'آموزش نوا — تکنیک آواز', description: 'تمرین و تکنیک کاربردی آواز و صداسازی', categories: ['vocal', 'instruments'], showIds: ['show-better-voice', 'show-instruments'] };
+  }
+  if (block.id === 'talk' && dayOfWeek === 3) {
+    return { ...base, title: 'داستان موسیقی', description: 'قصه و تاریخ موسیقی و آثار ماندگار' };
+  }
+  return base;
+}
+
+/** Grid cell (block + day program) owning a Tehran minute. */
+export function resolveGridCell(dayOfWeek: number, minuteOfDay: number, now: Date = new Date()):
+  { block: RadioGridBlock; program: RadioGridCellProgram } {
+  const minute = ((Math.floor(minuteOfDay) % 1440) + 1440) % 1440;
+  const block = RADIO_GRID_BLOCKS.find((b) => minute >= b.startMinute && minute < b.endMinute) || RADIO_GRID_BLOCKS[6];
+  return { block, program: gridCellProgram(dayOfWeek, block, now) };
+}
+
+export interface RadioGridTrack {
+  id: string;
+  title: string;
+  performerName: string;
+  category?: string;
+  audioUrl: string;
+  durationSeconds?: number;
+}
+
+export type RadioGridFillSource = 'stored' | 'user' | 'category' | 'fallback' | 'repeated' | 'empty';
+
+export interface RadioGridCell {
+  dayOfWeek: number;
+  dayLabel: string;
+  dayTheme: string;
+  blockId: RadioGridBlockId;
+  title: string;
+  description: string;
+  startMinute: number;
+  endMinute: number;
+  spoken: boolean;
+  contentKind: 'episode' | 'track' | null;
+  contentId: string | null;
+  contentTitle: string | null;
+  contentAudioUrl: string | null;
+  fillSource: RadioGridFillSource;
+  /** True when the cell has no matching fresh content and needs production. */
+  lowContent: boolean;
+}
+
+export interface RadioWeeklyGrid {
+  poetOfWeek: string;
+  cells: RadioGridCell[];
+  current: RadioGridCell | null;
+  next: RadioGridCell | null;
+  lowContentCount: number;
+  emptyCount: number;
+}
+
+/**
+ * Fill the 7×7 weekly grid. Stored schedule slots win; then user tracks
+ * where preferred; then episodes matching the cell categories; then the
+ * nearest fallback categories. An episode/track is not reused within the
+ * week while fresh alternatives exist (7-day anti-repeat); when the pool
+ * is exhausted the least-recently-used item returns and the cell is
+ * honestly marked 'repeated'. Cells stay 'empty' only with no audio at all.
+ */
+export function buildWeeklyGrid(params: {
+  episodes: RadioEpisode[];
+  tracks?: RadioGridTrack[];
+  schedule?: RadioScheduleSlot[];
+  now?: Date;
+}): RadioWeeklyGrid {
+  const now = params.now || new Date();
+  const published = params.episodes.filter((e) => e.status === 'published' && e.audioUrl);
+  const tracks = params.tracks || [];
+  const stored = (params.schedule || []).filter((s) => s.isActive && s.episodeId);
+  const episodeById = new Map(published.map((e) => [e.id, e]));
+
+  // Week order starts Saturday (Persian week) so anti-repeat LRU is stable.
+  const dayOrder = [6, 0, 1, 2, 3, 4, 5];
+  const lastUsedAt = new Map<string, number>(); // content key -> cell sequence
+  let seq = 0;
+  const cells: RadioGridCell[] = [];
+
+  const pickFresh = <T extends { id: string }>(pool: T[], kind: string): { item: T; repeated: boolean } | null => {
+    if (pool.length === 0) return null;
+    const fresh = pool.filter((i) => !lastUsedAt.has(`${kind}:${i.id}`));
+    if (fresh.length > 0) return { item: fresh[0], repeated: false };
+    const lru = [...pool].sort(
+      (a, b) => (lastUsedAt.get(`${kind}:${a.id}`) ?? -1) - (lastUsedAt.get(`${kind}:${b.id}`) ?? -1)
+    )[0];
+    return { item: lru, repeated: true };
+  };
+
+  for (const day of dayOrder) {
+    for (const block of [...RADIO_GRID_BLOCKS].sort((a, b) => a.startMinute - b.startMinute)) {
+      seq += 1;
+      const program = gridCellProgram(day, block, now);
+      let contentKind: RadioGridCell['contentKind'] = null;
+      let contentId: string | null = null;
+      let contentTitle: string | null = null;
+      let contentAudioUrl: string | null = null;
+      let fillSource: RadioGridFillSource = 'empty';
+
+      const storedSlot = stored.find(
+        (s) => s.dayOfWeek === day && s.startMinute >= block.startMinute && s.startMinute < block.endMinute &&
+          episodeById.has(s.episodeId as string)
+      );
+      if (storedSlot) {
+        const ep = episodeById.get(storedSlot.episodeId as string) as RadioEpisode;
+        contentKind = 'episode'; contentId = ep.id; contentTitle = ep.title;
+        contentAudioUrl = ep.audioUrl; fillSource = 'stored';
+      } else if (program.preferUserTracks && tracks.length > 0) {
+        const picked = pickFresh(tracks, 'track');
+        if (picked) {
+          contentKind = 'track'; contentId = picked.item.id;
+          contentTitle = `${picked.item.title} — ${picked.item.performerName}`;
+          contentAudioUrl = picked.item.audioUrl;
+          fillSource = picked.repeated ? 'repeated' : 'user';
+        }
+      }
+      if (!contentId) {
+        const byShow = published.filter((e) => program.showIds.includes(e.showId));
+        const byCategory = published.filter(
+          (e) => program.categories.includes(e.categorySlug) && !byShow.includes(e)
+        );
+        const matching = [...byShow, ...byCategory];
+        const picked = pickFresh(matching, 'episode');
+        if (picked) {
+          contentKind = 'episode'; contentId = picked.item.id; contentTitle = picked.item.title;
+          contentAudioUrl = picked.item.audioUrl;
+          fillSource = picked.repeated ? 'repeated' : 'category';
+        }
+      }
+      if (!contentId) {
+        const fallbackPool = published.filter((e) => program.fallbackCategories.includes(e.categorySlug));
+        const picked = pickFresh(fallbackPool, 'episode') || pickFresh(published, 'episode');
+        if (picked) {
+          contentKind = 'episode'; contentId = picked.item.id; contentTitle = picked.item.title;
+          contentAudioUrl = picked.item.audioUrl;
+          fillSource = picked.repeated ? 'repeated' : 'fallback';
+        } else if (tracks.length > 0) {
+          const picked = pickFresh(tracks, 'track');
+          if (picked) {
+            contentKind = 'track'; contentId = picked.item.id;
+            contentTitle = `${picked.item.title} — ${picked.item.performerName}`;
+            contentAudioUrl = picked.item.audioUrl;
+            fillSource = picked.repeated ? 'repeated' : 'fallback';
+          }
+        }
+      }
+      if (contentId && contentKind) lastUsedAt.set(`${contentKind}:${contentId}`, seq);
+
+      cells.push({
+        dayOfWeek: day,
+        dayLabel: PERSIAN_WEEKDAYS[day],
+        dayTheme: RADIO_GRID_DAY_THEMES[day]?.title || '',
+        blockId: block.id,
+        title: program.title,
+        description: program.description,
+        startMinute: block.startMinute,
+        endMinute: block.endMinute,
+        spoken: program.spoken,
+        contentKind, contentId, contentTitle, contentAudioUrl, fillSource,
+        lowContent: fillSource === 'empty' || fillSource === 'fallback' || fillSource === 'repeated',
+      });
+    }
+  }
+
+  const { dayOfWeek, minuteOfDay } = getTehranNowParts(now);
+  const current =
+    cells.find((c) => c.dayOfWeek === dayOfWeek && minuteOfDay >= c.startMinute && minuteOfDay < c.endMinute) || null;
+  let next: RadioGridCell | null = null;
+  if (current) {
+    const idx = cells.indexOf(current);
+    next = cells[(idx + 1) % cells.length] || null;
+  }
+  return {
+    poetOfWeek: poetOfWeek(now),
+    cells,
+    current,
+    next,
+    lowContentCount: cells.filter((c) => c.lowContent).length,
+    emptyCount: cells.filter((c) => c.fillSource === 'empty').length,
+  };
+}
+
+// ---- Weekly spoken-content production plan (drafts only, admin approves) ----
+
+export type RadioGridDraftKind = 'night-story' | 'book-summary' | 'poet-week' | 'education';
+
+export interface RadioGridDraftItem {
+  key: string;
+  kind: RadioGridDraftKind;
+  showId: string;
+  title: string;
+  topic: string;
+  prompt: string;
+}
+
+const NIGHT_STORY_THEMES = [
+  'حکایتی کلاسیک از گلستان سعدی با ذکر منبع و پیام آن برای امروز',
+  'قصه‌ای اصیل و کوتاه درباره یک نوازنده پیر و شاگرد جوانش',
+  'حکایتی از مثنوی مولانا با ذکر منبع، به زبان ساده و آرام',
+];
+const BOOK_SUMMARY_THEMES = [
+  'معرفی و خلاصه «شازده کوچولو» اثر آنتوان دو سنت‌اگزوپری',
+  'معرفی و خلاصه «کیمیاگر» اثر پائولو کوئیلو',
+];
+const EDUCATION_THEMES = [
+  'یک دقیقه تکنیک: تنفس درست پیش از خواندن، تمرین گام‌به‌گام',
+  'غلط رایج خوانندگی: فشار به گلو و راه اصلاح آن',
+];
+
+/**
+ * Draft episodes for next week's spoken cells. Scripts are prepared by
+ * Gemini and land in the admin review queue — never auto-published.
+ * Book summaries are introduction/summary only; night stories are original
+ * or classic tales with source; poet-of-week must not fabricate verses.
+ */
+export function buildNextWeekDraftPlan(now: Date = new Date()): { weekKey: string; poet: string; items: RadioGridDraftItem[] } {
+  const nextWeek = new Date(now.getTime() + 7 * 86400000);
+  const weekKey = `grid-${tehranWeekIndex(nextWeek)}`;
+  const poet = poetOfWeek(nextWeek);
+  const rotate = <T,>(arr: T[], offset: number): T => arr[Math.abs(offset) % arr.length];
+  const wk = tehranWeekIndex(nextWeek);
+  const items: RadioGridDraftItem[] = [];
+  for (let i = 0; i < 3; i += 1) {
+    const theme = rotate(NIGHT_STORY_THEMES, wk + i);
+    items.push({
+      key: `${weekKey}:night-story:${i}`, kind: 'night-story', showId: 'show-night-story',
+      title: `قصه شب — قسمت ${i + 1} هفته آینده`,
+      topic: `[${weekKey}] ${theme}`,
+      prompt: `تو قصه‌گوی آرام «قصه شب» رادیو نوا هستی. یک متن گویندگی فارسی آرام و آماده اجرا بنویس (حدود ۳ تا ۴ دقیقه خواندن) با موضوع: ${theme}. اگر حکایت کلاسیک است منبع را در آغاز یا پایان ذکر کن و متن را به زبان خودت بازگو کن؛ متن کتاب یا اثر دارای حق نشر را بازنشر نکن. قصه اصیل باید ساخته خودت باشد. بدون ادعای پخش زنده. فقط متن گویندگی را برگردان.`,
+    });
+  }
+  for (let i = 0; i < 2; i += 1) {
+    const theme = rotate(BOOK_SUMMARY_THEMES, wk + i);
+    items.push({
+      key: `${weekKey}:book-summary:${i}`, kind: 'book-summary', showId: 'show-book-summary',
+      title: `خلاصه کتاب — قسمت ${i + 1} هفته آینده`,
+      topic: `[${weekKey}] ${theme}`,
+      prompt: `تو مجری «خلاصه کتاب» رادیو نوا هستی. یک متن گویندگی فارسی آرام و آماده اجرا بنویس (حدود ۳ دقیقه) برای ${theme}. فقط معرفی و خلاصه با زبان خودت: ایده اصلی، چرا خواندنی است، برای چه کسی مناسب است. هیچ جمله‌ای از متن کتاب نقل نکن و پایان داستان را لو نده. فقط متن گویندگی را برگردان.`,
+    });
+  }
+  items.push({
+    key: `${weekKey}:poet-week:0`, kind: 'poet-week', showId: 'show-poet-week',
+    title: `شاعر هفته — ${poet}`,
+    topic: `[${weekKey}] معرفی ${poet}؛ زندگی، جهان شعری و آثارش`,
+    prompt: `تو مجری «شاعر هفته» رادیو نوا هستی. یک متن گویندگی فارسی آماده اجرا بنویس (حدود ۴ دقیقه) درباره ${poet}: زندگی، جهان شعری، جایگاه در ادبیات فارسی و معرفی آثارش. اطلاعات باید درست و مشهور باشد؛ اگر از نکته‌ای مطمئن نیستی آن را نیاور. هیچ بیتی جعل نکن و شعر تازه‌ای به نام او نساز؛ اگر بیت می‌آوری فقط بیت بسیار مشهور با انتساب درست باشد و اگر مطمئن نیستی اصلاً بیت نیاور. فقط متن گویندگی را برگردان.`,
+  });
+  for (let i = 0; i < 2; i += 1) {
+    const theme = rotate(EDUCATION_THEMES, wk + i);
+    items.push({
+      key: `${weekKey}:education:${i}`, kind: 'education', showId: 'show-better-voice',
+      title: `آموزش نوا — قسمت ${i + 1} هفته آینده`,
+      topic: `[${weekKey}] ${theme}`,
+      prompt: `تو مربی صدای «آموزش نوا» هستی. یک متن گویندگی فارسی کاربردی و آماده اجرا بنویس (حدود ۳ دقیقه) با موضوع: ${theme}. تمرین باید ایمن و گام‌به‌گام باشد و هشدار بده اگر درد یا گرفتگی صدا هست تمرین متوقف شود. ادعای پزشکی قطعی نکن. فقط متن گویندگی را برگردان.`,
+    });
+  }
+  return { weekKey, poet, items };
 }
 
 // ============================================================================

@@ -129,6 +129,8 @@ import {
 import { HAFEZ_FALS } from "./src/data/hafezData.ts";
 import {
   buildContinuousRadioSchedule,
+  buildNextWeekDraftPlan,
+  buildWeeklyGrid,
   buildSrtSubtitlesFromScript,
   buildYouTubeMetadataPackage,
   INITIAL_RADIO_SHOWS,
@@ -305,7 +307,7 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
 }
 
 // Bump when the DDL below changes so existing databases re-run setup once.
-const RADIO_SCHEMA_VERSION = "2026-12-26-telegram-bot-phase1";
+const RADIO_SCHEMA_VERSION = "2026-12-26-radio-weekly-grid";
 let radioSchemaReady: Promise<void> | null = null;
 
 async function ensureRadioSchema(db: D1Database) {
@@ -6037,6 +6039,7 @@ ${sectionList.join("\n")}
           shows: fallbackShows,
           episodes: [],
           schedule: fallbackSchedule,
+          grid: buildWeeklyGrid({ episodes: [], tracks: [], schedule: [] }),
           categories: [...RADIO_CATEGORIES],
           mode: fallbackResolved.mode,
           nowPlaying: fallbackResolved.nowPlaying,
@@ -6048,7 +6051,7 @@ ${sectionList.join("\n")}
         await ensureRadioSchema(env.RADIO_DB);
         const userId = await getRequestUserId(request, env);
 
-        const [showsRes, epsRes, schedRes, catRes, licRes, votesRes] = await Promise.all([
+        const [showsRes, epsRes, schedRes, catRes, licRes, votesRes, tracksRes] = await Promise.all([
           env.RADIO_DB.prepare(`SELECT * FROM radio_shows ORDER BY sort_order ASC`).all<Record<string, unknown>>(),
           env.RADIO_DB.prepare(
             `SELECT * FROM radio_episodes WHERE status = 'published' ORDER BY published_at DESC LIMIT 60`
@@ -6068,6 +6071,10 @@ ${sectionList.join("\n")}
           env.RADIO_DB.prepare(
             `SELECT episode_id, option_id, COUNT(*) as cnt FROM podcast_poll_votes GROUP BY episode_id, option_id`
           ).all<{ episode_id: string; option_id: string; cnt: number }>(),
+          env.RADIO_DB.prepare(
+            `SELECT id, performer_name, title, category, farsi_category, duration_seconds FROM radio_tracks
+             WHERE status = 'approved' ORDER BY score_overall DESC, created_at DESC LIMIT 30`
+          ).all<Record<string, unknown>>().catch(() => ({ results: [] as Record<string, unknown>[] })),
         ]);
 
         const likedSet = new Set<string>();
@@ -6174,6 +6181,18 @@ ${sectionList.join("\n")}
           shows,
           episodes,
           schedule: effectiveSchedule,
+          grid: buildWeeklyGrid({
+            episodes,
+            schedule,
+            tracks: (tracksRes.results || []).map((t) => ({
+              id: String(t.id),
+              title: String(t.title || ""),
+              performerName: String(t.performer_name || ""),
+              category: String(t.category || t.farsi_category || ""),
+              audioUrl: `/api/radio/audio/${String(t.id)}`,
+              durationSeconds: Number(t.duration_seconds || 0),
+            })),
+          }),
           categories: catRes.results || [...RADIO_CATEGORIES],
           mode: resolved.mode,
           nowPlaying: resolved.nowPlaying,
@@ -6652,7 +6671,30 @@ ${sectionList.join("\n")}
           updatedAt: String(y.updated_at || ""),
         }));
 
+        const gridTracksRes = await env.RADIO_DB.prepare(
+          `SELECT id, performer_name, title, category, farsi_category, duration_seconds FROM radio_tracks
+           WHERE status = 'approved' ORDER BY score_overall DESC, created_at DESC LIMIT 30`
+        ).all<Record<string, unknown>>().catch(() => ({ results: [] as Record<string, unknown>[] }));
+        const grid = buildWeeklyGrid({
+          episodes,
+          schedule: (schedRes.results || []).map((r) => ({
+            id: String(r.id), showId: String(r.show_id || ""), showTitle: "",
+            episodeId: r.episode_id ? String(r.episode_id) : null, hostName: "",
+            dayOfWeek: Number(r.day_of_week || 0), startMinute: Number(r.start_minute || 480),
+            durationMinutes: Number(r.duration_minutes || 30),
+            isLive: Number(r.is_live || 0) === 1, isActive: Number(r.is_active ?? 1) === 1,
+            sortOrder: Number(r.sort_order || 0),
+          })),
+          tracks: (gridTracksRes.results || []).map((t) => ({
+            id: String(t.id), title: String(t.title || ""),
+            performerName: String(t.performer_name || ""),
+            category: String(t.category || t.farsi_category || ""),
+            audioUrl: `/api/radio/audio/${String(t.id)}`,
+            durationSeconds: Number(t.duration_seconds || 0),
+          })),
+        });
         return Response.json({
+          grid,
           shows: (showsRes.results || []).map((s) => ({
             id: String(s.id),
             slug: String(s.slug),
@@ -6733,6 +6775,69 @@ ${sectionList.join("\n")}
       } catch (err) {
         console.error("Worker admin radio2 dashboard failed:", err);
         return Response.json({ error: "خطا در دریافت داشبورد استودیو رادیو." }, { status: 500 });
+      }
+    }
+
+
+    // POST /api/admin/radio2/grid/draft-next-week — weekly spoken-content
+    // drafts (قصه شب / خلاصه کتاب / شاعر هفته / آموزش) into the admin review
+    // queue. Scripts via Gemini; NEVER auto-published.
+    if (url.pathname === "/api/admin/radio2/grid/draft-next-week" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const plan = buildNextWeekDraftPlan(new Date());
+        const created: Array<{ id: string; title: string; scriptReady: boolean }> = [];
+        const skipped: string[] = [];
+        const failed: string[] = [];
+        for (const item of plan.items) {
+          const marker = `[${item.key}]`;
+          const existing = await env.RADIO_DB.prepare(
+            `SELECT id FROM content_jobs WHERE topic LIKE ? LIMIT 1`
+          ).bind(`%${marker}%`).first<{ id: string }>();
+          if (existing) { skipped.push(item.title); continue; }
+          let script = "";
+          let scriptError = "";
+          if (env.GEMINI_API_KEY?.trim()) {
+            const aiRes = await callGeminiRest(
+              env.GEMINI_API_KEY,
+              { contents: [{ role: "user", parts: [{ text: item.prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 1600 } },
+              30000
+            );
+            if (aiRes.ok && aiRes.text.trim().length >= 200) script = aiRes.text.trim().slice(0, 6000);
+            else scriptError = "تولید سناریو با جمینای ناموفق بود؛ موضوع ثبت شد تا مدیر دستی ادامه دهد.";
+          } else {
+            scriptError = "کلید جمینای ثبت نشده؛ موضوع ثبت شد تا مدیر دستی ادامه دهد.";
+          }
+          const id = `job-grid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+          const now = new Date().toISOString();
+          await env.RADIO_DB.prepare(
+            `INSERT INTO content_jobs (id, show_id, title, topic, target_audience, stage, script_text, editor_notes, presenter_dual_host, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 'review', ?, ?, 0, ?, ?)`
+          ).bind(
+            id, item.showId, item.title, `${marker} ${item.topic.replace(/^\[grid-[^\]]+\]\s*/, "")}`,
+            "شنوندگان رادیو نوا", script,
+            script ? "پیش‌نویس کنداکتور هفتگی؛ پیش از تولید صدا و انتشار، بازبینی مدیر لازم است." : scriptError,
+            now, now
+          ).run();
+          created.push({ id, title: item.title, scriptReady: Boolean(script) });
+          if (!script) failed.push(item.title);
+        }
+        return Response.json({
+          ok: true,
+          weekKey: plan.weekKey,
+          poet: plan.poet,
+          created,
+          skipped,
+          scriptFailed: failed,
+          message: created.length > 0
+            ? `${created.length} پیش‌نویس قسمت هفته بعد در صف بازبینی مدیر ثبت شد (شاعر هفته: ${plan.poet}). هیچ قسمتی منتشر نشد.`
+            : "پیش‌نویس‌های هفته بعد قبلاً ساخته شده‌اند؛ مورد تازه‌ای ثبت نشد.",
+        });
+      } catch (err) {
+        console.error("Worker grid draft-next-week failed:", err);
+        return Response.json({ error: "خطا در ساخت پیش‌نویس‌های هفته بعد." }, { status: 500 });
       }
     }
 

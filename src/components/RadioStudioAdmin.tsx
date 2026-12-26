@@ -37,6 +37,7 @@ import {
   RadioScheduleSlot,
   RadioShow,
   RadioSuggestion,
+  RadioWeeklyGrid,
   YoutubePrivacyStatus,
   YoutubePublicationRecord,
 } from '../../shared/radio2';
@@ -44,6 +45,7 @@ import {
 type StudioTab = 'overview' | 'pipeline' | 'schedule' | 'licenses' | 'youtube' | 'suggestions';
 
 interface DashboardData {
+  grid?: RadioWeeklyGrid;
   shows: RadioShow[];
   jobs: RadioContentJob[];
   episodes: RadioEpisode[];
@@ -359,6 +361,35 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
       setNotice('نوبت پخش حذف شد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در حذف نوبت پخش.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+
+  const handleDraftNextWeek = async () => {
+    setBusyId('grid-draft');
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/radio2/grid/draft-next-week', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'ساخت پیش‌نویس‌های هفته بعد ناموفق بود.');
+      setNotice(
+        `${json.message || 'پیش‌نویس‌ها ثبت شدند.'}${
+          Array.isArray(json.scriptFailed) && json.scriptFailed.length > 0
+            ? ` سناریوی ${json.scriptFailed.length} قسمت ساخته نشد و موضوعشان برای ادامه دستی ثبت شد.`
+            : ''
+        }`
+      );
+      await loadDashboard();
+      setTab('pipeline');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در ساخت پیش‌نویس‌های هفته بعد.');
     } finally {
       setBusyId(null);
     }
@@ -889,6 +920,51 @@ export default function RadioStudioAdmin({ adminToken }: { adminToken: string })
       {/* TAB: SCHEDULE */}
       {tab === 'schedule' && data && (
         <div className="space-y-4">
+          {data.grid && (
+            <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-extrabold text-[#F7F3FA]">کنداکتور هفتگی رادیو</h4>
+                  <p className="text-[11px] text-[#AAA0B4] mt-1">
+                    شاعر هفته: {data.grid.poetOfWeek} · خانه کم‌محتوا: {data.grid.lowContentCount} از {data.grid.cells.length}
+                    {data.grid.emptyCount > 0 ? ` · خانه خالی: ${data.grid.emptyCount}` : ''}
+                    {data.grid.current ? ` · الان: ${data.grid.current.title}` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDraftNextWeek}
+                  disabled={busyId === 'grid-draft'}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-50 text-white text-xs font-bold px-3.5 py-2 cursor-pointer"
+                >
+                  {busyId === 'grid-draft' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                  <span>ساخت پیش‌نویس قسمت‌های هفته بعد</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-[#AAA0B4] leading-5">
+                پیش‌نویس‌های قصه شب، خلاصه کتاب، شاعر هفته و آموزش با سناریو در صف بازبینی خط تولید ثبت می‌شوند و بدون تأیید شما منتشر نمی‌شوند.
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {data.grid.cells.filter((c) => c.lowContent).slice(0, 14).map((cell) => (
+                  <div key={`${cell.dayOfWeek}-${cell.blockId}`} className="p-3 rounded-xl bg-[#15121B] border border-amber-500/30 text-xs space-y-1">
+                    <p className="font-bold text-[#F7F3FA]">
+                      {cell.dayLabel} · {cell.title}
+                      <span className="text-[10px] text-amber-300 font-semibold">
+                        {' '}({cell.fillSource === 'empty' ? 'خالی' : cell.fillSource === 'repeated' ? 'تکرار قسمت' : 'محتوای جایگزین'})
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-[#AAA0B4]">
+                      {formatScheduleTime(cell.startMinute)} تا {formatScheduleTime(cell.endMinute % 1440)}
+                      {cell.contentTitle ? ` · ${cell.contentTitle}` : ' · بدون قسمت'}
+                    </p>
+                  </div>
+                ))}
+                {data.grid.lowContentCount === 0 && (
+                  <p className="text-[11px] text-emerald-300">همه خانه‌های کنداکتور محتوای متناسب و تازه دارند.</p>
+                )}
+              </div>
+            </div>
+          )}
           <form
             onSubmit={handleAddSchedule}
             className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3"

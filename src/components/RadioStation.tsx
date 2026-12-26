@@ -127,6 +127,7 @@ export default function RadioStation({
   const [radio2Mode, setRadio2Mode] = useState<'online' | 'shows' | 'podcasts' | 'broadcasts'>('online');
   const [radio2, setRadio2] = useState<Radio2OverviewResponse | null>(null);
   const [radio2Loading, setRadio2Loading] = useState(true);
+  const [gridDay, setGridDay] = useState<number | null>(null);
   const [radioLoadError, setRadioLoadError] = useState<string | null>(null);
   const [podcastQuery, setPodcastQuery] = useState('');
   const [podcastCategory, setPodcastCategory] = useState('all');
@@ -1241,7 +1242,10 @@ export default function RadioStation({
               ) : nowEp ? (
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <p className="text-xs font-semibold text-[#9B6BE0]">{nowEp.showTitle || 'رادیو نوا'}</p>
+                    <p className="text-xs font-semibold text-[#9B6BE0]">
+                      الان در حال پخش: {radio2?.grid?.current?.title || nowSlot?.gridTitle || nowEp.showTitle || 'رادیو نوا'}
+                      {radio2?.grid?.current?.description ? ` · ${radio2.grid.current.description}` : ''}
+                    </p>
                     <h3 className="text-xl font-extrabold text-[#F7F3FA] leading-snug">{nowEp.title}</h3>
                     <p className="text-xs text-[#AAA0B4] leading-6">{nowEp.summary}</p>
                     <p className="text-[11px] text-[#AAA0B4]">
@@ -1297,7 +1301,10 @@ export default function RadioStation({
                 <div className="pt-4 border-t border-[#382D42]/80 flex items-center justify-between gap-2 text-xs text-[#AAA0B4]">
                   <span>
                     برنامه بعدی:{' '}
-                    <span className="text-[#F7F3FA] font-bold">{nextEp?.title || nextSlot.showTitle}</span>
+                    <span className="text-[#F7F3FA] font-bold">
+                      {radio2?.grid?.next?.title || nextSlot.gridTitle || nextSlot.showTitle}
+                      {nextEp?.title ? ` — ${nextEp.title}` : ''}
+                    </span>
                   </span>
                   <span className="tabular-nums text-[11px]">
                     {PERSIAN_WEEKDAYS[nextSlot.dayOfWeek]} · {formatScheduleTime(nextSlot.startMinute)}
@@ -1396,40 +1403,75 @@ export default function RadioStation({
             </form>
           </div>
 
-          {/* Weekly Schedule Table */}
+          {/* Weekly Grid (کنداکتور هفتگی) */}
           <div className="rounded-2xl border border-[#382D42] bg-[#211B29] p-5 space-y-4 text-right">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-extrabold text-[#F7F3FA] flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-[#9B6BE0]" />
-                <span>جدول پخش امروز رادیو نوا (۲۴ساعته، هر روز هفته)</span>
+                <span>کنداکتور هفتگی رادیو نوا (۲۴ساعته)</span>
               </h4>
-              <span className="text-[11px] text-[#AAA0B4]">
-                {todaySlots.length > 0
-                  ? `${todaySlots.length} نوبت امروز · پخش پیوسته در تمام روزهای هفته`
-                  : 'برنامه ثابت سری‌های رادیو'}
-              </span>
+              {radio2?.grid?.poetOfWeek && (
+                <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#9B6BE0]/15 border border-[#9B6BE0]/40 text-[#F0A7C8]">
+                  شاعر هفته: {radio2.grid.poetOfWeek} · دوشنبه‌ها و تکرار جمعه
+                </span>
+              )}
             </div>
-
-            {todaySlots.length > 0 ? (
+            <div className="flex gap-1.5 overflow-x-auto pb-1 whitespace-nowrap">
+              {[6, 0, 1, 2, 3, 4, 5].map((day) => (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => setGridDay(day)}
+                  className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                    (gridDay ?? tehranToday) === day
+                      ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
+                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
+                  }`}
+                >
+                  {PERSIAN_WEEKDAYS[day]}{day === tehranToday ? ' · امروز' : ''}
+                </button>
+              ))}
+            </div>
+            {radio2?.grid ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {radio2.grid.cells
+                  .filter((cell) => cell.dayOfWeek === (gridDay ?? tehranToday))
+                  .map((cell) => {
+                    const isCurrent =
+                      radio2.grid?.current?.dayOfWeek === cell.dayOfWeek &&
+                      radio2.grid?.current?.blockId === cell.blockId;
+                    return (
+                      <div
+                        key={`${cell.dayOfWeek}-${cell.blockId}`}
+                        className={`p-3.5 rounded-xl bg-[#15121B] border space-y-1.5 text-xs ${
+                          isCurrent ? 'border-[#9B6BE0] ring-1 ring-[#9B6BE0]/60' : 'border-[#382D42]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#F7F3FA]">
+                            {cell.title}{isCurrent ? ' · در حال پخش' : ''}
+                          </span>
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#292131] text-[#F0A7C8] tabular-nums">
+                            {formatScheduleTime(cell.startMinute)} تا {formatScheduleTime(cell.endMinute % 1440)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#AAA0B4] leading-5">{cell.description}</p>
+                        {cell.contentTitle ? (
+                          <p className="text-[11px] text-[#9B6BE0] line-clamp-1">
+                            {cell.contentKind === 'track' ? 'اجرای کاربر: ' : 'منتخب این خانه: '}{cell.contentTitle}
+                          </p>
+                        ) : (
+                          <p className="text-[11px] text-[#AAA0B4]">قسمت این خانه در حال آماده‌سازی است.</p>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            ) : todaySlots.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 {todaySlots.map((slot) => (
-                  <div
-                    key={slot.id}
-                    className={`p-3.5 rounded-xl bg-[#15121B] border space-y-1.5 text-xs ${
-                      nowSlot && slot.id === nowSlot.id
-                        ? 'border-[#9B6BE0] ring-1 ring-[#9B6BE0]/60'
-                        : 'border-[#382D42]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-[#F7F3FA]">
-                        {slot.showTitle}
-                        {nowSlot && slot.id === nowSlot.id ? ' · در حال پخش' : ''}
-                      </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#292131] text-[#F0A7C8]">
-                        {slot.isLive ? 'زنده' : 'ضبط‌شده'}
-                      </span>
-                    </div>
+                  <div key={slot.id} className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] space-y-1.5 text-xs">
+                    <p className="font-bold text-[#F7F3FA]">{slot.gridTitle || slot.showTitle}</p>
                     <p className="text-[11px] text-[#AAA0B4]">
                       {PERSIAN_WEEKDAYS[slot.dayOfWeek]} · ساعت {formatScheduleTime(slot.startMinute)} ({slot.durationMinutes} دقیقه)
                     </p>
@@ -1438,18 +1480,7 @@ export default function RadioStation({
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {(radio2?.shows || []).map((show) => (
-                  <div
-                    key={show.id}
-                    className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] space-y-1 text-xs"
-                  >
-                    <p className="font-bold text-[#F7F3FA]">{show.title}</p>
-                    <p className="text-[11px] text-[#F0A7C8]">{show.scheduleLabel}</p>
-                    <p className="text-[11px] text-[#AAA0B4] line-clamp-1">{show.hostName}</p>
-                  </div>
-                ))}
-              </div>
+              <p className="text-[11px] text-[#AAA0B4]">جدول پخش در حال بارگذاری است.</p>
             )}
           </div>
         </div>
