@@ -7,8 +7,8 @@
 //
 // Long-form (قصه شب / خلاصه کتاب, 20–30 min): raw WAV would be ~72MB for
 // 25 minutes, far beyond D1-chunk storage and podcast download norms. So
-// production is segmented and resumable: each script chunk (~900 chars,
-// ~100s of speech) is voiced, MP3-encoded in the Worker (48kbps mono
+// production is segmented and resumable: each script chunk (~450 chars,
+// ~50s of speech; larger chunks hit Worker resource limits, error 1102) is voiced, MP3-encoded in the Worker (48kbps mono
 // speech ≈ 0.36MB/min, ~9MB per 25-min episode) and appended to chunk
 // storage; a later request resumes at the next unfinished segment.
 
@@ -23,9 +23,9 @@ export const RADIO_TTS_VOICE = 'Sulafat'; // warm prebuilt voice
 export const RADIO_TTS_SAMPLE_RATE = 24000;
 /** ~37 minutes of narration at the measured rate below. */
 export const RADIO_TTS_MAX_SCRIPT_CHARS = 20000;
-export const TTS_CHUNK_MAX_CHARS = 900;
+export const TTS_CHUNK_MAX_CHARS = 450;
 /** Segments voiced per generate-tts request (keeps Worker CPU/time bounded). */
-export const TTS_SEGMENTS_PER_REQUEST = 2;
+export const TTS_SEGMENTS_PER_REQUEST = 1;
 export const RADIO_TTS_MP3_KBPS = 48;
 
 /**
