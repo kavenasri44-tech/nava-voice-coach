@@ -129,6 +129,8 @@ import {
 import { HAFEZ_FALS } from "./src/data/hafezData.ts";
 import {
   buildContinuousRadioSchedule,
+  canAiOverwriteScript,
+  resolveJobScriptUpdate,
   buildNextWeekDraftPlan,
   buildWeeklyGrid,
   buildSrtSubtitlesFromScript,
@@ -307,7 +309,7 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
 }
 
 // Bump when the DDL below changes so existing databases re-run setup once.
-const RADIO_SCHEMA_VERSION = "2026-12-26-radio-weekly-grid";
+const RADIO_SCHEMA_VERSION = "2026-12-26-radio-editable-script";
 let radioSchemaReady: Promise<void> | null = null;
 
 async function ensureRadioSchema(db: D1Database) {
@@ -740,6 +742,8 @@ async function runRadioSchemaSetup(db: D1Database) {
         editor_notes TEXT NOT NULL DEFAULT '',
         research_summary TEXT NOT NULL DEFAULT '',
         script_text TEXT NOT NULL DEFAULT '',
+        script_manual INTEGER NOT NULL DEFAULT 0,
+        presenter_name TEXT NOT NULL DEFAULT '',
         music_expert_notes TEXT NOT NULL DEFAULT '',
         presenter_notes TEXT NOT NULL DEFAULT '',
         presenter_dual_host INTEGER NOT NULL DEFAULT 0,
@@ -763,6 +767,17 @@ async function runRadioSchemaSetup(db: D1Database) {
       )`
     )
     .run();
+
+  for (const col of [
+    "script_manual INTEGER NOT NULL DEFAULT 0",
+    "presenter_name TEXT NOT NULL DEFAULT ''",
+  ]) {
+    try {
+      await db.prepare(`ALTER TABLE content_jobs ADD COLUMN ${col}`).run();
+    } catch {
+      // Column already exists on migrated databases
+    }
+  }
 
   await db
     .prepare(
@@ -6597,6 +6612,8 @@ ${sectionList.join("\n")}
             editorNotes: String(j.editor_notes || ""),
             researchSummary: String(j.research_summary || ""),
             scriptText: String(j.script_text || ""),
+            scriptManual: Number(j.script_manual || 0) === 1,
+            presenterName: String(j.presenter_name || ""),
             musicExpertNotes: String(j.music_expert_notes || ""),
             presenterNotes: String(j.presenter_notes || ""),
             presenterDualHost: Number(j.presenter_dual_host || 0) === 1,
@@ -6853,6 +6870,9 @@ ${sectionList.join("\n")}
           topic?: string;
           targetAudience?: string;
           presenterDualHost?: boolean;
+          scriptText?: string;
+          scriptManual?: boolean;
+          presenterName?: string;
         };
         const showId = (body.showId || "show-morning").trim();
         const title = (body.title || "").trim().slice(0, 140);
@@ -6860,15 +6880,19 @@ ${sectionList.join("\n")}
         if (!title) return Response.json({ error: "عنوان قسمت الزامی است." }, { status: 400 });
         const id = `job-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         const now = new Date().toISOString();
+        const scriptUpdate = resolveJobScriptUpdate({ scriptText: "", scriptManual: false }, body);
         await env.RADIO_DB.prepare(
-          `INSERT INTO content_jobs (id, show_id, title, topic, target_audience, stage, presenter_dual_host, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?)`
+          `INSERT INTO content_jobs (id, show_id, title, topic, target_audience, stage, script_text, script_manual, presenter_name, presenter_dual_host, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)`
         ).bind(
           id,
           showId,
           title,
           topic,
           (body.targetAudience || "علاقه‌مندان موسیقی و صدا").trim().slice(0, 120),
+          scriptUpdate.scriptText,
+          scriptUpdate.scriptManual ? 1 : 0,
+          typeof body.presenterName === "string" ? body.presenterName.trim().slice(0, 80) : "",
           body.presenterDualHost || showId === "show-music-talk" ? 1 : 0,
           now,
           now
@@ -6915,11 +6939,15 @@ ${sectionList.join("\n")}
           }
         }
         const now = new Date().toISOString();
+        const scriptUpdate = resolveJobScriptUpdate(
+          { scriptText: String(existing.script_text || ""), scriptManual: Number(existing.script_manual || 0) === 1 },
+          body
+        );
 
         await env.RADIO_DB.prepare(
           `UPDATE content_jobs SET
             title = ?, topic = ?, stage = ?, editor_notes = ?, research_summary = ?,
-            script_text = ?, music_expert_notes = ?, presenter_notes = ?, producer_notes = ?,
+            script_text = ?, script_manual = ?, presenter_name = ?, music_expert_notes = ?, presenter_notes = ?, producer_notes = ?,
             publisher_title = ?, publisher_description = ?, license_id = ?,
             ai_disclosure_required = ?, has_uncertain_facts = ?, updated_at = ?
            WHERE id = ?`
@@ -6929,7 +6957,9 @@ ${sectionList.join("\n")}
           nextStage,
           typeof body.editorNotes === "string" ? body.editorNotes : String(existing.editor_notes || ""),
           typeof body.researchSummary === "string" ? body.researchSummary : String(existing.research_summary || ""),
-          typeof body.scriptText === "string" ? body.scriptText : String(existing.script_text || ""),
+          scriptUpdate.scriptText,
+          scriptUpdate.scriptManual ? 1 : 0,
+          typeof body.presenterName === "string" ? body.presenterName.trim().slice(0, 80) : String(existing.presenter_name || ""),
           typeof body.musicExpertNotes === "string" ? body.musicExpertNotes : String(existing.music_expert_notes || ""),
           typeof body.presenterNotes === "string" ? body.presenterNotes : String(existing.presenter_notes || ""),
           typeof body.producerNotes === "string" ? body.producerNotes : String(existing.producer_notes || ""),
@@ -6965,7 +6995,7 @@ ${sectionList.join("\n")}
       try {
         await ensureRadioSchema(env.RADIO_DB);
         const jobId = decodeURIComponent(adminJobRunMatch[1]);
-        const body = (await request.json()) as { role?: RadioAiAgentRole };
+        const body = (await request.json()) as { role?: RadioAiAgentRole; confirmOverwrite?: boolean };
         const role = body.role;
         if (!role || !["editor", "researcher", "scriptwriter", "music_expert", "publisher"].includes(role)) {
           return Response.json({ error: "نقش هوش مصنوعی نامعتبر است." }, { status: 400 });
@@ -6973,6 +7003,18 @@ ${sectionList.join("\n")}
 
         const job = await env.RADIO_DB.prepare(`SELECT * FROM content_jobs WHERE id = ?`).bind(jobId).first<Record<string, unknown>>();
         if (!job) return Response.json({ error: "برنامه یافت نشد." }, { status: 404 });
+        if (
+          role === "scriptwriter" &&
+          !canAiOverwriteScript(
+            { scriptText: String(job.script_text || ""), scriptManual: Number(job.script_manual || 0) === 1 },
+            body.confirmOverwrite
+          )
+        ) {
+          return Response.json(
+            { error: "متن گویندگی دستی/تأییدشده مدیر ثبت شده و نویسنده هوشمند بدون تأیید صریح آن را بازنویسی نمی‌کند.", code: "manual_script_protected" },
+            { status: 409 }
+          );
+        }
         const show = await env.RADIO_DB.prepare(`SELECT * FROM radio_shows WHERE id = ?`).bind(String(job.show_id)).first<Record<string, unknown>>();
         const existingTitlesRes = await env.RADIO_DB.prepare(`SELECT title FROM radio_episodes LIMIT 30`).all<{ title: string }>();
         const existingTitles = (existingTitlesRes.results || []).map((r) => r.title).join(" | ");
@@ -7084,7 +7126,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
           }
         } else if (role === "scriptwriter") {
           await env.RADIO_DB.prepare(
-            `UPDATE content_jobs SET script_text = ?, stage = 'script', last_error = NULL, updated_at = ? WHERE id = ?`
+            `UPDATE content_jobs SET script_text = ?, script_manual = 0, stage = 'script', last_error = NULL, updated_at = ? WHERE id = ?`
           ).bind(rawText, now, jobId).run();
         } else if (role === "music_expert") {
           await env.RADIO_DB.prepare(
@@ -7202,7 +7244,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         if (!job) return Response.json({ error: "پرونده یافت نشد." }, { status: 404 });
         const script = String(job.script_text || "").trim();
         if (!script) {
-          return Response.json({ error: "تولید صدا ممکن نیست: متن سناریو خالی است. ابتدا نقش نویسنده متن را اجرا کنید." }, { status: 409 });
+          return Response.json({ error: "تولید صدا ممکن نیست: متن گویندگی خالی است. متن آماده را در کادر متن گویندگی بچسبانید یا نویسنده هوشمند را اجرا کنید." }, { status: 409 });
         }
         const tts = await generateRadioTtsWav(env.GEMINI_API_KEY, script);
         if (tts.wavBytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
@@ -7237,7 +7279,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         await Promise.all([
           env.RADIO_DB.prepare(
             `UPDATE content_jobs SET storage_type = ?, r2_key = ?, audio_mime_type = 'audio/wav', audio_byte_size = ?,
-             duration_seconds = ?, license_id = ?, stage = 'review', last_error = NULL, updated_at = ? WHERE id = ?`
+             duration_seconds = ?, license_id = ?, stage = CASE WHEN stage = 'published' THEN 'published' ELSE 'review' END, last_error = NULL, updated_at = ? WHERE id = ?`
           ).bind(storageType, r2Key, tts.wavBytes.byteLength, tts.durationSeconds, licenseId, now, jobId).run(),
           env.RADIO_DB.prepare(
             `INSERT INTO content_assets (id, job_id, asset_type, storage_type, r2_key, mime_type, byte_size, license_id, created_at)
@@ -7295,8 +7337,10 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         const now = new Date().toISOString();
         const storageType = String(job.storage_type || "none");
 
-        // Copy D1 chunks to episode id if using D1 fallback
-        if (storageType === "d1-chunks" && !job.published_episode_id) {
+        // Copy D1 chunks to episode id if using D1 fallback.
+        // Always refresh on re-publish so regenerated audio replaces the old episode audio.
+        if (storageType === "d1-chunks") {
+          await env.RADIO_DB.prepare(`DELETE FROM radio_episode_chunks WHERE episode_id = ?`).bind(epId).run();
           const chunks = await env.RADIO_DB.prepare(`SELECT chunk_index, data_base64 FROM radio_episode_chunks WHERE episode_id = ?`).bind(jobId).all<{ chunk_index: number; data_base64: string }>();
           for (const ch of chunks.results || []) {
             await env.RADIO_DB.prepare(`INSERT OR REPLACE INTO radio_episode_chunks (episode_id, chunk_index, data_base64) VALUES (?, ?, ?)`)
@@ -7321,7 +7365,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
           epDesc.slice(0, 220),
           epDesc,
           String(job.script_text || ""),
-          String(show?.host_name || "مجری هوشمند نوا"),
+          String(job.presenter_name || show?.host_name || "مجری هوشمند نوا"),
           String(show?.category_slug || "stories"),
           String(show?.category_label || "برنامه نوا"),
           Number(job.duration_seconds || 0),
@@ -7344,11 +7388,61 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
           env.RADIO_DB.prepare(`INSERT INTO content_approvals (id, job_id, action, note, created_at) VALUES (?, ?, 'published', ?, ?)`).bind(`app-${Date.now()}`, jobId, `انتشار قسمت ${epId}`, now).run(),
         ]);
 
-        await notifyEpisodeSubscribers(env, epId, epTitle);
+        if (!job.published_episode_id) await notifyEpisodeSubscribers(env, epId, epTitle);
         return Response.json({ ok: true, episodeId: epId });
       } catch (err) {
         console.error("Worker admin radio2 publish failed:", err);
         return Response.json({ error: "خطا در انتشار قسمت." }, { status: 500 });
+      }
+    }
+
+    // PATCH /api/admin/radio2/episodes/:id (edit / unpublish a published episode)
+    const adminEpisodeMatch = url.pathname.match(/^\/api\/admin\/radio2\/episodes\/([^/]+)$/);
+    if (adminEpisodeMatch && request.method === "PATCH") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const epId = decodeURIComponent(adminEpisodeMatch[1]);
+        const body = (await request.json()) as Record<string, unknown>;
+        const existing = await env.RADIO_DB.prepare(`SELECT * FROM radio_episodes WHERE id = ?`).bind(epId).first<Record<string, unknown>>();
+        if (!existing) return Response.json({ error: "قسمت یافت نشد." }, { status: 404 });
+        const nextStatus = body.status === "draft" || body.status === "published" ? body.status : String(existing.status || "published");
+        const now = new Date().toISOString();
+        await env.RADIO_DB.prepare(
+          `UPDATE radio_episodes SET title = ?, host_name = ?, transcript = ?, status = ?, updated_at = ? WHERE id = ?`
+        ).bind(
+          typeof body.title === "string" && body.title.trim() ? body.title.trim().slice(0, 140) : String(existing.title || ""),
+          typeof body.hostName === "string" ? body.hostName.trim().slice(0, 80) : String(existing.host_name || ""),
+          typeof body.transcript === "string" ? body.transcript.slice(0, 18000) : String(existing.transcript || ""),
+          nextStatus,
+          now,
+          epId
+        ).run();
+        return Response.json({ ok: true, episodeId: epId, status: nextStatus });
+      } catch (err) {
+        console.error("Worker admin radio2 patch episode failed:", err);
+        return Response.json({ error: "خطا در ویرایش قسمت." }, { status: 500 });
+      }
+    }
+
+    // DELETE /api/admin/radio2/episodes/:id (admin-confirmed removal)
+    if (adminEpisodeMatch && request.method === "DELETE") {
+      if (!(await isRequestAdmin(request, env))) return Response.json({ error: "دسترسی مدیریت تایید نشد." }, { status: 401 });
+      if (!env.RADIO_DB) return Response.json({ error: "پایگاه‌داده متصل نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const epId = decodeURIComponent(adminEpisodeMatch[1]);
+        const existing = await env.RADIO_DB.prepare(`SELECT id FROM radio_episodes WHERE id = ?`).bind(epId).first();
+        if (!existing) return Response.json({ error: "قسمت یافت نشد." }, { status: 404 });
+        await env.RADIO_DB.prepare(`DELETE FROM radio_episode_chunks WHERE episode_id = ?`).bind(epId).run();
+        await env.RADIO_DB.prepare(`DELETE FROM radio_schedule WHERE episode_id = ?`).bind(epId).run();
+        await env.RADIO_DB.prepare(`UPDATE content_jobs SET published_episode_id = NULL, stage = CASE WHEN stage = 'published' THEN 'review' ELSE stage END WHERE published_episode_id = ?`).bind(epId).run();
+        await env.RADIO_DB.prepare(`DELETE FROM radio_episodes WHERE id = ?`).bind(epId).run();
+        return Response.json({ ok: true, episodeId: epId, deleted: true });
+      } catch (err) {
+        console.error("Worker admin radio2 delete episode failed:", err);
+        return Response.json({ error: "خطا در حذف قسمت." }, { status: 500 });
       }
     }
 

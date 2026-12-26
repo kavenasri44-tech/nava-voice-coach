@@ -109,6 +109,8 @@ import {
 } from './shared/streak.ts';
 import {
   buildContinuousRadioSchedule,
+  canAiOverwriteScript,
+  resolveJobScriptUpdate,
   buildNextWeekDraftPlan,
   buildSrtSubtitlesFromScript,
   buildWeeklyGrid,
@@ -4414,6 +4416,8 @@ ${sectionList.join('\n')}
             : scriptError,
           researchSummary: '',
           scriptText: script,
+          scriptManual: false,
+          presenterName: '',
           musicExpertNotes: '',
           presenterNotes: '',
           presenterDualHost: false,
@@ -4484,6 +4488,8 @@ ${sectionList.join('\n')}
         editorNotes: '',
         researchSummary: '',
         scriptText: '',
+        scriptManual: false,
+        presenterName: '',
         musicExpertNotes: '',
         presenterNotes: '',
         presenterDualHost: presenterDualHost || show.slug === 'gap-e-musighai',
@@ -4505,6 +4511,10 @@ ${sectionList.join('\n')}
         createdAt: now,
         updatedAt: now,
       };
+      const scriptUpdate = resolveJobScriptUpdate({ scriptText: '', scriptManual: false }, req.body || {});
+      job.scriptText = scriptUpdate.scriptText;
+      job.scriptManual = scriptUpdate.scriptManual;
+      if (typeof req.body?.presenterName === 'string') job.presenterName = req.body.presenterName.trim().slice(0, 80);
       store.jobs.unshift(job);
       await writeRadio2Store(store);
       res.status(201).json({ job });
@@ -4558,7 +4568,15 @@ ${sectionList.join('\n')}
       if (typeof body.topic === 'string') job.topic = body.topic.trim().slice(0, 500);
       if (typeof body.editorNotes === 'string') job.editorNotes = body.editorNotes.slice(0, 4000);
       if (typeof body.researchSummary === 'string') job.researchSummary = body.researchSummary.slice(0, 6000);
-      if (typeof body.scriptText === 'string') job.scriptText = body.scriptText.slice(0, 18000);
+      {
+        const scriptUpdate = resolveJobScriptUpdate(
+          { scriptText: job.scriptText || '', scriptManual: Boolean(job.scriptManual) },
+          body
+        );
+        job.scriptText = scriptUpdate.scriptText;
+        job.scriptManual = scriptUpdate.scriptManual;
+      }
+      if (typeof body.presenterName === 'string') job.presenterName = body.presenterName.trim().slice(0, 80);
       if (typeof body.musicExpertNotes === 'string') job.musicExpertNotes = body.musicExpertNotes.slice(0, 6000);
       if (typeof body.presenterNotes === 'string') job.presenterNotes = body.presenterNotes.slice(0, 4000);
       if (typeof body.presenterDualHost === 'boolean') job.presenterDualHost = body.presenterDualHost;
@@ -4603,6 +4621,18 @@ ${sectionList.join('\n')}
       const store = await readRadio2Store();
       const job = store.jobs.find((j) => j.id === req.params.id);
       if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
+      if (
+        role === 'scriptwriter' &&
+        !canAiOverwriteScript(
+          { scriptText: job.scriptText || '', scriptManual: Boolean(job.scriptManual) },
+          req.body?.confirmOverwrite
+        )
+      ) {
+        return res.status(409).json({
+          error: 'متن گویندگی دستی/تأییدشده مدیر ثبت شده و نویسنده هوشمند بدون تأیید صریح آن را بازنویسی نمی‌کند.',
+          code: 'manual_script_protected',
+        });
+      }
       const show = store.shows.find((s) => s.id === job.showId);
       const showContext = `نام برنامه: ${show?.title || ''}\nلحن مجری: ${show?.hostPersona || ''}\nعنوان قسمت: ${job.title}\nموضوع: ${job.topic}\nمخاطب: ${job.targetAudience}\nدو مجری: ${job.presenterDualHost ? 'بله (آوا و رادین)' : 'خیر (تک‌گوینده)'}`;
 
@@ -4656,6 +4686,7 @@ ${sectionList.join('\n')}
         job.stage = 'script';
       } else if (role === 'scriptwriter') {
         job.scriptText = String(parsed.scriptText || rawText).slice(0, 18000);
+        job.scriptManual = false;
         job.presenterNotes = String(parsed.presenterNotes || '').slice(0, 3000);
         if (typeof parsed.durationSeconds === 'number') {
           job.durationSeconds = Math.max(60, Math.min(3600, Math.floor(parsed.durationSeconds)));
@@ -4754,7 +4785,7 @@ ${sectionList.join('\n')}
       if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
       const script = String(job.scriptText || '').trim();
       if (!script) {
-        return res.status(409).json({ error: 'تولید صدا ممکن نیست: متن سناریو خالی است. ابتدا نقش نویسنده متن را اجرا کنید.' });
+        return res.status(409).json({ error: 'تولید صدا ممکن نیست: متن گویندگی خالی است. متن آماده را در کادر متن گویندگی بچسبانید یا نویسنده هوشمند را اجرا کنید.' });
       }
       const tts = await generateRadioTtsWav(process.env.GEMINI_API_KEY, script);
       if (tts.wavBytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
@@ -4794,7 +4825,7 @@ ${sectionList.join('\n')}
       job.audioMimeType = 'audio/wav';
       job.audioByteSize = tts.wavBytes.byteLength;
       job.durationSeconds = tts.durationSeconds;
-      job.stage = 'review';
+      if (job.stage !== 'published') job.stage = 'review';
       job.lastError = null;
       job.updatedAt = new Date().toISOString();
       await writeRadio2Store(store);
@@ -4861,7 +4892,7 @@ ${sectionList.join('\n')}
         summary: (job.publisherDescription || job.editorNotes || job.topic).slice(0, 420),
         description: (job.publisherDescription || job.researchSummary || job.topic).slice(0, 4000),
         transcript: job.scriptText,
-        hostName: show.hostName,
+        hostName: job.presenterName?.trim() || show.hostName,
         categorySlug: show.categorySlug,
         categoryLabel: show.categoryLabel,
         durationSeconds: job.durationSeconds || 240,
@@ -4914,6 +4945,50 @@ ${sectionList.join('\n')}
       res.json({ episode, job });
     } catch {
       res.status(500).json({ error: 'خطا در انتشار قسمت.' });
+    }
+  });
+
+  app.patch('/api/admin/radio2/episodes/:id', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const ep = store.episodes.find((e) => e.id === req.params.id);
+      if (!ep) return res.status(404).json({ error: 'قسمت یافت نشد.' });
+      const body = req.body || {};
+      if (typeof body.title === 'string' && body.title.trim()) ep.title = body.title.trim().slice(0, 140);
+      if (typeof body.hostName === 'string') ep.hostName = body.hostName.trim().slice(0, 80);
+      if (typeof body.transcript === 'string') ep.transcript = body.transcript.slice(0, 18000);
+      if (body.status === 'draft' || body.status === 'published') ep.status = body.status;
+      ep.updatedAt = new Date().toISOString();
+      await writeRadio2Store(store);
+      res.json({ ok: true, episodeId: ep.id, status: ep.status });
+    } catch {
+      res.status(500).json({ error: 'خطا در ویرایش قسمت.' });
+    }
+  });
+
+  app.delete('/api/admin/radio2/episodes/:id', async (req, res) => {
+    if (!(await isRequestAdmin(req))) {
+      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    }
+    try {
+      const store = await readRadio2Store();
+      const ep = store.episodes.find((e) => e.id === req.params.id);
+      if (!ep) return res.status(404).json({ error: 'قسمت یافت نشد.' });
+      store.episodes = store.episodes.filter((e) => e.id !== ep.id);
+      store.schedule = store.schedule.filter((slot) => slot.episodeId !== ep.id);
+      for (const job of store.jobs) {
+        if (job.publishedEpisodeId === ep.id) {
+          job.publishedEpisodeId = null;
+          if (job.stage === 'published') job.stage = 'review';
+        }
+      }
+      await writeRadio2Store(store);
+      res.json({ ok: true, episodeId: ep.id, deleted: true });
+    } catch {
+      res.status(500).json({ error: 'خطا در حذف قسمت.' });
     }
   });
 
@@ -5123,6 +5198,8 @@ ${sectionList.join('\n')}
         editorNotes: '',
         researchSummary: '',
         scriptText: '',
+        scriptManual: false,
+        presenterName: '',
         musicExpertNotes: '',
         presenterNotes: '',
         presenterDualHost: show.slug === 'gap-e-musighai',
