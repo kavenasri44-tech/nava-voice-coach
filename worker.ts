@@ -7486,6 +7486,148 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       }
     }
 
+
+    // TEMPORARY one-time (2026-12-26): Kave approved the long-form pilot
+    // script in chat ("صدا بساز و منتشر کن"). Scoped to exactly that manual
+    // job, one-time token hash, removed immediately after publishing.
+    // Each call voices up to TTS_SEGMENTS_PER_REQUEST segments (resumable);
+    // when complete it records his approval and publishes once.
+    if (url.pathname === "/api/internal/radio-longform-pilot-20261226" && request.method === "POST") {
+      const token = request.headers.get("x-batch-token") || "";
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+      const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      if (hex !== "d7bdd86ec4129de8460005d739d06b872d88861f095de97f57566debd3166482") {
+        return Response.json({ error: "unauthorized" }, { status: 401 });
+      }
+      if (!env.RADIO_DB) return Response.json({ error: "db missing" }, { status: 503 });
+      if (!env.GEMINI_API_KEY?.trim()) return Response.json({ error: "gemini key missing" }, { status: 503 });
+      const jobId = "job-longform-pilot-1798311362519";
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        let job = await env.RADIO_DB.prepare(`SELECT * FROM content_jobs WHERE id = ?`).bind(jobId).first<Record<string, unknown>>();
+        if (!job) return Response.json({ error: "job not found" }, { status: 404 });
+        if (Number(job.script_manual || 0) !== 1 || String(job.script_text || "").trim().length !== 13074) {
+          return Response.json({ error: "job out of approved scope" }, { status: 403 });
+        }
+        if (job.published_episode_id) {
+          const ep = await env.RADIO_DB.prepare(`SELECT id,title,duration_seconds,byte_size,status FROM radio_episodes WHERE id = ?`).bind(String(job.published_episode_id)).first<Record<string, unknown>>();
+          if (ep && String(ep.status) === "published") {
+            return Response.json({ ok: true, complete: true, alreadyPublished: true, episodeId: String(ep.id), title: String(ep.title), durationSeconds: Number(ep.duration_seconds || 0), byteSize: Number(ep.byte_size || 0) });
+          }
+        }
+        const script = String(job.script_text || "").trim();
+        const chunks = splitScriptForTts(script);
+        const fingerprint = ttsScriptFingerprint(script);
+        let progress = parseTtsProgress(job.tts_progress_json);
+        const now0 = new Date().toISOString();
+        if (!progress || progress.scriptFingerprint !== fingerprint || progress.segmentsTotal !== chunks.length) {
+          await env.RADIO_DB.prepare(`DELETE FROM radio_episode_chunks WHERE episode_id = ?`).bind(jobId).run();
+          progress = { scriptFingerprint: fingerprint, segmentsTotal: chunks.length, segmentsDone: 0, nextRowIndex: 0, byteSize: 0, durationSeconds: 0, complete: false, updatedAt: now0 };
+        } else if (!progress.complete) {
+          await env.RADIO_DB.prepare(`DELETE FROM radio_episode_chunks WHERE episode_id = ? AND chunk_index >= ?`).bind(jobId, progress.nextRowIndex).run();
+        }
+        const persist = async () => {
+          progress!.updatedAt = new Date().toISOString();
+          await env.RADIO_DB!.prepare(
+            `UPDATE content_jobs SET tts_progress_json = ?, storage_type = 'd1-chunks', r2_key = NULL,
+             audio_mime_type = 'audio/mpeg', audio_byte_size = ?, duration_seconds = ?,
+             last_error = NULL, updated_at = ? WHERE id = ?`
+          ).bind(JSON.stringify(progress), progress!.byteSize, Math.round(progress!.durationSeconds), progress!.updatedAt, jobId).run();
+        };
+        const stopAt = Math.min(chunks.length, progress.segmentsDone + TTS_SEGMENTS_PER_REQUEST);
+        while (progress.segmentsDone < stopAt) {
+          const seg = await generateRadioTtsSegmentMp3(env.GEMINI_API_KEY, chunks[progress.segmentsDone]);
+          if (progress.byteSize + seg.mp3Bytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
+            await persist();
+            return Response.json({ error: "audio too large", complete: false, segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal }, { status: 409 });
+          }
+          const ROW_BYTES = 360000;
+          for (let off = 0; off < seg.mp3Bytes.byteLength; off += ROW_BYTES) {
+            const slice = seg.mp3Bytes.subarray(off, Math.min(seg.mp3Bytes.byteLength, off + ROW_BYTES));
+            await env.RADIO_DB.prepare(`INSERT OR REPLACE INTO radio_episode_chunks (episode_id, chunk_index, data_base64) VALUES (?, ?, ?)`)
+              .bind(jobId, progress.nextRowIndex, uint8ArrayToBase64(slice)).run();
+            progress.nextRowIndex += 1;
+          }
+          progress.byteSize += seg.mp3Bytes.byteLength;
+          progress.durationSeconds += seg.durationSeconds;
+          progress.segmentsDone += 1;
+          progress.model = seg.model;
+          await persist();
+        }
+        progress.complete = progress.segmentsDone >= progress.segmentsTotal;
+        await persist();
+        if (!progress.complete) {
+          return Response.json({ ok: true, complete: false, segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal, durationSeconds: Math.round(progress.durationSeconds), byteSize: progress.byteSize });
+        }
+        job = await env.RADIO_DB.prepare(`SELECT * FROM content_jobs WHERE id = ?`).bind(jobId).first<Record<string, unknown>>();
+        if (!job) return Response.json({ error: "job vanished" }, { status: 500 });
+        let licenseId = job.license_id ? String(job.license_id) : null;
+        if (!licenseId) {
+          const existingLicense = await env.RADIO_DB.prepare(`SELECT id FROM media_licenses WHERE ai_generated = 1 AND site_allowed = 1 ORDER BY created_at ASC LIMIT 1`).first<{ id: string }>();
+          if (existingLicense) licenseId = existingLicense.id;
+          else {
+            licenseId = `lic-ai-tts-${Date.now()}`;
+            await env.RADIO_DB.prepare(
+              `INSERT INTO media_licenses (id, title, source_name, source_url, scope, site_allowed, youtube_allowed, ai_generated, attribution_text, notes, created_at)
+               VALUES (?, ?, ?, '', 'ai_generated', 1, 1, 1, ?, ?, ?)`
+            ).bind(licenseId, "صدای تولیدشده با TTS جمینای", "Gemini TTS", "گویندگی با هوش مصنوعی تولید شده است.", "مجوز خودکار صدای TTS خط تولید رادیو", now0).run();
+          }
+          await env.RADIO_DB.prepare(`UPDATE content_jobs SET license_id = ? WHERE id = ?`).bind(licenseId, jobId).run();
+          await env.RADIO_DB.prepare(
+            `INSERT INTO content_assets (id, job_id, asset_type, storage_type, r2_key, mime_type, byte_size, license_id, created_at)
+             VALUES (?, ?, 'tts_audio', 'd1-chunks', NULL, 'audio/mpeg', ?, ?, ?)`
+          ).bind(`ast-${Date.now()}`, jobId, progress.byteSize, licenseId, now0).run();
+        }
+        const now = new Date().toISOString();
+        if (String(job.stage) !== "approved" && String(job.stage) !== "published") {
+          await env.RADIO_DB.prepare(`UPDATE content_jobs SET stage = 'approved', updated_at = ? WHERE id = ?`).bind(now, jobId).run();
+          await env.RADIO_DB.prepare(`INSERT INTO content_approvals (id, job_id, action, note, created_at) VALUES (?, ?, 'approved', ?, ?)`)
+            .bind(`app-${Date.now()}-pilot`, jobId, "تأیید کاوه در گفتگو 2026-12-26: متن قصه آزمایشی رو تأیید می‌کنم؛ صدا بساز و منتشر کن", now).run();
+        }
+        const show = await env.RADIO_DB.prepare(`SELECT * FROM radio_shows WHERE id = ?`).bind(String(job.show_id)).first<Record<string, unknown>>();
+        const sourcesRes = await env.RADIO_DB.prepare(`SELECT title, url, verified, note FROM content_sources WHERE job_id = ?`).bind(jobId).all();
+        const countRes = await env.RADIO_DB.prepare(`SELECT COUNT(*) as c FROM radio_episodes WHERE show_id = ?`).bind(String(job.show_id)).first<{ c: number }>();
+        const epId = job.published_episode_id ? String(job.published_episode_id) : `ep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        await env.RADIO_DB.prepare(`DELETE FROM radio_episode_chunks WHERE episode_id = ?`).bind(epId).run();
+        await env.RADIO_DB.prepare(
+          `INSERT INTO radio_episode_chunks (episode_id, chunk_index, data_base64)
+           SELECT ?, chunk_index, data_base64 FROM radio_episode_chunks WHERE episode_id = ?`
+        ).bind(epId, jobId).run();
+        const epTitle = String(job.publisher_title || job.title || "قسمت جدید رادیو نوا");
+        const epDesc = String(job.publisher_description || job.research_summary || job.topic || "");
+        await env.RADIO_DB.prepare(
+          `INSERT OR REPLACE INTO radio_episodes (
+            id, show_id, episode_number, title, summary, description, transcript, host_name,
+            category_slug, category_label, duration_seconds, storage_type, r2_key, mime_type, byte_size,
+            cover_tone, tags_json, chapters_json, sources_json, license_id, ai_disclosure_required,
+            status, published_at, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'd1-chunks', NULL, 'audio/mpeg', ?, ?, ?, '[]', ?, ?, ?, 'published', ?, ?, ?)`
+        ).bind(
+          epId, String(job.show_id), Number(countRes?.c || 0) + 1, epTitle,
+          epDesc.slice(0, 220), epDesc, String(job.script_text || ""),
+          String(job.presenter_name || show?.host_name || "راوی شب نوا"),
+          String(show?.category_slug || "stories"), String(show?.category_label || "قصه شب"),
+          Math.round(progress.durationSeconds), progress.byteSize,
+          String(show?.cover_tone || "from-[#9B6BE0]/30 via-[#211B29] to-[#D66BA6]/20"),
+          String(job.publisher_tags_json || "[]"), JSON.stringify(sourcesRes.results || []),
+          licenseId, Number(job.ai_disclosure_required ?? 1), now, now, now
+        ).run();
+        await Promise.all([
+          env.RADIO_DB.prepare(`UPDATE content_jobs SET stage = 'published', published_episode_id = ?, updated_at = ? WHERE id = ?`).bind(epId, now, jobId).run(),
+          env.RADIO_DB.prepare(`INSERT INTO content_approvals (id, job_id, action, note, created_at) VALUES (?, ?, 'published', ?, ?)`).bind(`app-${Date.now()}-pub`, jobId, `انتشار قسمت ${epId}`, now).run(),
+        ]);
+        if (!job.published_episode_id) await notifyEpisodeSubscribers(env, epId, epTitle);
+        return Response.json({ ok: true, complete: true, episodeId: epId, title: epTitle, durationSeconds: Math.round(progress.durationSeconds), byteSize: progress.byteSize, segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal });
+      } catch (err) {
+        if (err instanceof RadioTtsError) {
+          await env.RADIO_DB.prepare(`UPDATE content_jobs SET last_error = ?, updated_at = ? WHERE id = ?`).bind(err.message.slice(0, 400), new Date().toISOString(), jobId).run().catch(() => {});
+          return Response.json({ error: err.message, complete: false }, { status: err.status });
+        }
+        console.error("Temporary longform pilot failed:", err);
+        return Response.json({ error: err instanceof Error ? err.message : "pilot failed" }, { status: 500 });
+      }
+    }
+
     // POST /api/admin/radio2/jobs/:id/publish-episode (Only after admin approval!)
     const adminJobPublishMatch = url.pathname.match(/^\/api\/admin\/radio2\/jobs\/([^/]+)\/publish-episode$/);
     if (adminJobPublishMatch && request.method === "POST") {
