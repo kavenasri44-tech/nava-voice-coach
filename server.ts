@@ -63,6 +63,15 @@ import {
   topicForDateKey,
 } from './shared/telegramDaily.ts';
 import {
+  BOT_COMMANDS,
+  BOT_TOPICS,
+  channelPostButtons,
+  ChatRateLimiter,
+  handleTelegramUpdate,
+  SubscriberRecord,
+} from './shared/telegramBot.ts';
+import { HAFEZ_FALS } from './src/data/hafezData.ts';
+import {
   COMMUNITY_MAX_AUDIO_BYTES,
   COMMUNITY_MAX_VIDEO_BYTES,
   CommunityMediaType,
@@ -2959,6 +2968,113 @@ ${sectionList.join('\n')}
   // Manual daily Telegram post (Node mirror of the Worker cron job; no
   // scheduler here). Dedupe state lives in .data/telegram-daily.json keyed
   // by Tehran date, mirroring the Worker's admin_settings claim row.
+  // --- Telegram audience bot (phase 1), Node parity with the Worker ---
+  const botLimiter = new ChatRateLimiter(20, 60_000);
+  const botSubsFile = path.join(DATA_DIR, 'telegram-subscribers.json');
+  const readBotSubs = async (): Promise<SubscriberRecord[]> => {
+    try { return JSON.parse(await fs.readFile(botSubsFile, 'utf-8')); } catch { return []; }
+  };
+  const telegramWebhookSecret = () =>
+    crypto.createHash('sha256').update(`nava-telegram-webhook:${(process.env.MUSE_AGENT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || 'nava').trim()}`).digest('hex').slice(0, 48);
+  const telegramApi = async (method: string, body: Record<string, unknown>) => {
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    if (!token) return { ok: false, result: undefined as any, description: 'no token' };
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
+      });
+      const data: any = await res.json().catch(() => ({}));
+      return { ok: Boolean(data.ok), result: data.result, description: data.description as string | undefined };
+    } catch { return { ok: false, result: undefined as any, description: 'network error' }; }
+  };
+  const botStatus = async () => {
+    const subs = await readBotSubs();
+    const byTopic: Record<string, number> = Object.fromEntries(BOT_TOPICS.map((t) => [t.id, 0]));
+    for (const s of subs) if (s.active) for (const t of s.topics) if (t in byTopic) byTopic[t] += 1;
+    let webhookRegisteredAt: string | null = null;
+    try { webhookRegisteredAt = JSON.parse(await fs.readFile(path.join(DATA_DIR, 'telegram-webhook.json'), 'utf-8')).registeredAt || null; } catch { /* not registered */ }
+    return {
+      configured: Boolean(process.env.TELEGRAM_BOT_TOKEN),
+      webhookRegistered: Boolean(webhookRegisteredAt),
+      webhookRegisteredAt,
+      subscribers: subs.length,
+      activeSubscribers: subs.filter((s) => s.active).length,
+      byTopic,
+      referrals: subs.filter((s) => s.referrerId).length,
+    };
+  };
+
+  app.post('/api/telegram/webhook', async (req, res) => {
+    const provided = String(req.get('x-telegram-bot-api-secret-token') || '');
+    if (!process.env.TELEGRAM_BOT_TOKEN || provided !== telegramWebhookSecret()) {
+      return res.status(401).json({ ok: false });
+    }
+    const update: any = req.body || {};
+    const chatId = String(update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id ?? '');
+    if (chatId && botLimiter.allow(chatId)) {
+      await handleTelegramUpdate(update, {
+        sendMessage: async (id, text, keyboard) =>
+          (await telegramApi('sendMessage', { chat_id: id, text: text.slice(0, 4000), ...(keyboard ? { reply_markup: { inline_keyboard: keyboard } } : {}) })).ok,
+        answerCallback: async (id) => { await telegramApi('answerCallbackQuery', { callback_query_id: id }); },
+        getSubscriber: async (id) => (await readBotSubs()).find((s) => s.chatId === id) || null,
+        upsertSubscriber: async (rec) => {
+          const subs = await readBotSubs();
+          const i = subs.findIndex((s) => s.chatId === rec.chatId);
+          if (i >= 0) subs[i] = { ...rec, referrerId: subs[i].referrerId || rec.referrerId };
+          else subs.push(rec);
+          await fs.mkdir(DATA_DIR, { recursive: true });
+          await fs.writeFile(botSubsFile, JSON.stringify(subs, null, 2), 'utf-8');
+        },
+        downloadVoice: async (fileId) => {
+          const info = await telegramApi('getFile', { file_id: fileId });
+          const filePath = info.result?.file_path;
+          if (!info.ok || !filePath) return null;
+          const r = await fetch(`https://api.telegram.org/file/bot${process.env.TELEGRAM_BOT_TOKEN}/${filePath}`, { signal: AbortSignal.timeout(20000) });
+          if (!r.ok) return null;
+          const buf = Buffer.from(await r.arrayBuffer());
+          if (buf.length > 5 * 1024 * 1024) return null;
+          return { base64: buf.toString('base64'), mimeType: filePath.endsWith('.mp3') ? 'audio/mpeg' : 'audio/ogg' };
+        },
+        analyzeVoice: async (base64, mimeType, duration) => {
+          if (!process.env.GEMINI_API_KEY) return null;
+          try {
+            const result = await generateContentWithFallback({
+              contents: [{ role: 'user', parts: [
+                { inlineData: { mimeType, data: base64 } },
+                { text: `به این پیام صوتی ${duration} ثانیه‌ای گوش بده. اگر صدای انسان واضح شنیدی، به فارسی در حداکثر ۶ خط: سن تقریبی صدا (بازه)، رنگ و شخصیت صدا، یک نکته قوت و یک تمرین کوتاه. اگر صدای واضحی نیست دقیقاً بنویس: NO_CLEAR_VOICE` },
+              ] }],
+              config: { temperature: 0.6, maxOutputTokens: 500 },
+            });
+            const text = String((result as any)?.text || '').trim();
+            return !text || text.includes('NO_CLEAR_VOICE') ? null : text.slice(0, 1500);
+          } catch { return null; }
+        },
+        fals: HAFEZ_FALS,
+      });
+    }
+    return res.json({ ok: true });
+  });
+
+  app.get('/api/admin/agent/telegram-bot/status', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
+    return res.json({ ok: true, bot: await botStatus() });
+  });
+
+  app.post('/api/admin/agent/telegram-bot/register', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
+    const hook = await telegramApi('setWebhook', {
+      url: 'https://studionava.ir/api/telegram/webhook',
+      secret_token: telegramWebhookSecret(),
+      allowed_updates: ['message', 'callback_query'],
+    });
+    if (!hook.ok) return res.status(502).json({ ok: false, detail: `ثبت وب‌هوک ناموفق: ${hook.description || 'خطای نامشخص'}`, bot: await botStatus() });
+    await telegramApi('setMyCommands', { commands: BOT_COMMANDS });
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    await fs.writeFile(path.join(DATA_DIR, 'telegram-webhook.json'), JSON.stringify({ registeredAt: new Date().toISOString() }), 'utf-8');
+    return res.json({ ok: true, detail: 'وب‌هوک و دستورهای ربات ثبت شدند.', bot: await botStatus() });
+  });
+
   app.post('/api/admin/agent/telegram-daily/run', async (req, res) => {
     if (!(await isRequestAdmin(req))) {
       return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
@@ -3023,7 +3139,7 @@ ${sectionList.join('\n')}
       const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: channelId, text }),
+        body: JSON.stringify({ chat_id: channelId, text, reply_markup: { inline_keyboard: channelPostButtons(topic.path) } }),
         signal: AbortSignal.timeout(10000),
       });
       const tgResult = await readTelegramResult(tgRes, botToken);
@@ -3098,7 +3214,7 @@ ${sectionList.join('\n')}
           tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: channelId, text: finalCaption }),
+            body: JSON.stringify({ chat_id: channelId, text: finalCaption, reply_markup: { inline_keyboard: channelPostButtons('/radio') } }),
             signal: AbortSignal.timeout(8000),
           });
         }
@@ -3124,7 +3240,7 @@ ${sectionList.join('\n')}
       const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: channelId, text: caption }),
+        body: JSON.stringify({ chat_id: channelId, text: caption, reply_markup: { inline_keyboard: channelPostButtons('/radio') } }),
         signal: AbortSignal.timeout(8000),
       });
       const tgResult = await readTelegramResult(tgRes, botToken);

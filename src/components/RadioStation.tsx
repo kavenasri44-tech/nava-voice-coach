@@ -1273,6 +1273,7 @@ export default function RadioStation({
                     >
                       مشاهده متن و جزئیات
                     </button>
+                    <a href="https://t.me/Studionava_radio_bot?start=radio" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#2AABEE]/50 text-[#7CD0F7] hover:bg-[#2AABEE]/10 text-xs font-bold transition">🎧 در تلگرام ادامه بده</a>
                   </div>
                 </div>
               ) : (

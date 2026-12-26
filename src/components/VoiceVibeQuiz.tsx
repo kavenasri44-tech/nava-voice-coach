@@ -296,6 +296,7 @@ export default function VoiceVibeQuiz({
         </p>
       </div>
 
+      <div className="flex justify-center"><a href="https://t.me/Studionava_radio_bot?start=voice" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#2AABEE]/50 text-[#7CD0F7] text-xs font-bold hover:bg-[#2AABEE]/10 transition">🎙 در تلگرام ادامه بده</a></div>
       <div className="max-w-sm mx-auto">
         <input
           type="text"

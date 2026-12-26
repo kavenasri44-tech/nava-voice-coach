@@ -205,6 +205,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
     kind: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [telegramBotStatus, setTelegramBotStatus] = useState<any>(null);
+  useEffect(() => {
+    fetch('/api/admin/agent/telegram-bot/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j?.bot) setTelegramBotStatus(j.bot); })
+      .catch(() => undefined);
+  }, []);
 
   // Growth social draft form
   const [gsSourceKind, setGsSourceKind] = useState<'site' | 'radio' | 'podcast' | 'challenge'>('site');
@@ -2120,6 +2127,36 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         {busyKey === 'telegram-daily' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                         {busyKey === 'telegram-daily' ? 'در حال تولید و ارسال...' : 'اجرای پست روزانه الان (خودکار: هر روز ۹ صبح)'}
                       </button>
+                      <div className="rounded-xl bg-[#211B29] border border-[#382D42] px-3 py-2.5 text-[11px] leading-6 text-[#D8CAD6]">
+                        <p className="font-bold text-[#F7F3FA]">🤖 ربات جذب مخاطب @Studionava_radio_bot</p>
+                        {telegramBotStatus ? (
+                          <>
+                            <p>{telegramBotStatus.webhookRegistered ? '✅ وب‌هوک فعال است' : '⚠️ وب‌هوک هنوز ثبت نشده؛ در اجرای ساعتی بعدی خودکار ثبت می‌شود یا دکمه زیر را بزنید.'}</p>
+                            <p>مشترکان فعال: {Number(telegramBotStatus.activeSubscribers || 0).toLocaleString('fa-IR')} · کل کاربران ربات: {Number(telegramBotStatus.subscribers || 0).toLocaleString('fa-IR')} · دعوت‌ها: {Number(telegramBotStatus.referrals || 0).toLocaleString('fa-IR')}</p>
+                            <p>تمرین صدا: {Number(telegramBotStatus.byTopic?.practice || 0).toLocaleString('fa-IR')} · شعر روز: {Number(telegramBotStatus.byTopic?.poem || 0).toLocaleString('fa-IR')} · قسمت جدید: {Number(telegramBotStatus.byTopic?.episode || 0).toLocaleString('fa-IR')} · چالش: {Number(telegramBotStatus.byTopic?.challenge || 0).toLocaleString('fa-IR')}</p>
+                          </>
+                        ) : (
+                          <p>در حال خواندن وضعیت واقعی ربات…</p>
+                        )}
+                        <button
+                          type="button"
+                          disabled={!integration?.configured || busyKey === 'telegram-bot-register'}
+                          onClick={async () => {
+                            setBusyKey('telegram-bot-register');
+                            try {
+                              const res = await fetch('/api/admin/agent/telegram-bot/register', { method: 'POST' });
+                              const json = await res.json().catch(() => ({}));
+                              if (json.bot) setTelegramBotStatus(json.bot);
+                              setTelegramSendResult({ kind: res.ok ? 'success' : 'error', text: json.detail || (res.ok ? 'وب‌هوک ثبت شد.' : 'ثبت وب‌هوک ناموفق بود.') });
+                            } catch {
+                              setTelegramSendResult({ kind: 'error', text: 'خطا در ارتباط با سرور برای ثبت وب‌هوک.' });
+                            } finally { setBusyKey(null); }
+                          }}
+                          className="mt-1 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#2AABEE]/50 text-[#7CD0F7] text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                        >
+                          ثبت/به‌روزرسانی وب‌هوک ربات
+                        </button>
+                      </div>
                       {telegramSendResult && (
                         <p
                           role="status"

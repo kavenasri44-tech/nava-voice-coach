@@ -141,6 +141,7 @@ export default function FalHafezStudio({
           />
 
           <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <a href="https://t.me/Studionava_radio_bot?start=hafez" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#2AABEE]/50 text-[#7CD0F7] text-xs font-bold hover:bg-[#2AABEE]/10 transition">🔮 در تلگرام ادامه بده</a>
             <button
               type="button"
               onClick={drawFal}
