@@ -51,8 +51,23 @@ export function encodePcmToMp3(
   sampleRate = RADIO_TTS_SAMPLE_RATE,
   kbps = RADIO_TTS_MP3_KBPS
 ): Uint8Array {
-  const samples = new Int16Array(pcm.buffer, pcm.byteOffset, Math.floor(pcm.byteLength / 2));
-  const encoder = new Mp3Encoder(1, sampleRate, kbps);
+  const raw = new Int16Array(pcm.buffer, pcm.byteOffset, Math.floor(pcm.byteLength / 2));
+  // Downsample 24kHz -> 16kHz before encoding: speech stays clear at
+  // 48kbps and Worker CPU for the MP3 encode drops by a third (1102s).
+  let samples = raw;
+  let encodeRate = sampleRate;
+  if (sampleRate === 24000) {
+    const out = new Int16Array(Math.floor(raw.length * 2 / 3));
+    for (let i = 0; i < out.length; i += 1) {
+      const pos = i * 1.5;
+      const lo = Math.floor(pos);
+      const hi = Math.min(raw.length - 1, lo + 1);
+      out[i] = Math.round(raw[lo] + (raw[hi] - raw[lo]) * (pos - lo));
+    }
+    samples = out;
+    encodeRate = 16000;
+  }
+  const encoder = new Mp3Encoder(1, encodeRate, kbps);
   const parts: Uint8Array[] = [];
   const BLOCK = 1152;
   for (let i = 0; i < samples.length; i += BLOCK) {
