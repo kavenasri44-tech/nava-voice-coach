@@ -7496,7 +7496,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       const token = request.headers.get("x-batch-token") || "";
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
       const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-      if (hex !== "aabfa697d1380ca5049c12405ccf791128ccb9a1845cd1b8d6ecbea120bf3b90") {
+      if (hex !== "4cfb81d8f5e176eb13cd98b3b4ec3ad1ae53a9e8cc875321bbbffacd07e0f31e") {
         return Response.json({ error: "unauthorized" }, { status: 401 });
       }
       if (!env.RADIO_DB) return Response.json({ error: "db missing" }, { status: 503 });
@@ -7516,7 +7516,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
           }
         }
         const script = String(job.script_text || "").trim();
-        const chunks = splitScriptForTts(script);
+        const chunks = splitScriptForTts(script, 220); // resume: 18/70 segments already stored at 220 chars; never discard finished chunks
         const fingerprint = ttsScriptFingerprint(script);
         let progress = parseTtsProgress(job.tts_progress_json);
         const now0 = new Date().toISOString();
