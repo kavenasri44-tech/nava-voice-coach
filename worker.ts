@@ -7496,7 +7496,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       const token = request.headers.get("x-batch-token") || "";
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
       const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-      if (hex !== "4cfb81d8f5e176eb13cd98b3b4ec3ad1ae53a9e8cc875321bbbffacd07e0f31e") {
+      if (hex !== "383da0fe3ea10d645bd7f32fdb49cdff25cf6daf9fcc9e38ff9cedfe0a57d928") {
         return Response.json({ error: "unauthorized" }, { status: 401 });
       }
       if (!env.RADIO_DB) return Response.json({ error: "db missing" }, { status: 503 });
