@@ -1,0 +1,64 @@
+name: YouTube daily (21:00 Tehran)
+
+on:
+  schedule:
+    # 15:30 UTC = 19:00 Tehran. The video is uploaded private and YouTube
+    # publishes it itself at exactly 21:00 Tehran (publishAt), so cron delays don't matter.
+    - cron: "30 15 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Package date (YYYY-MM-DD, Tehran). Empty = today"
+        required: false
+      dry_run:
+        description: "Build and check only, no upload"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: youtube-daily
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install ffmpeg and Persian fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core > /dev/null
+      - name: Build, check and upload
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          PACKAGE_DATE: ${{ github.event.inputs.date }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: node scripts/youtube/publish.mjs
+      - name: Keep the rendered video (7 days)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-${{ github.run_id }}
+          path: build/youtube/*.mp4
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Commit publish log
+        if: success()
+        run: |
+          if [ -n "$(git status --porcelain content/youtube/log)" ]; then
+            git config user.name "nava-bot"
+            git config user.email "nava-bot@users.noreply.github.com"
+            git add content/youtube/log
+            git commit -m "youtube: publish log"
+            git push
+          fi
