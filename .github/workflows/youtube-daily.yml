@@ -29,7 +29,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,7 +38,15 @@ jobs:
       - name: Install ffmpeg and Persian fonts
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-noto-core > /dev/null
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra > /dev/null
+          # Vazirmatn (subtitles) locally too, so text never depends on Google Fonts at render time.
+          sudo apt-get install -y -qq fonts-vazirmatn > /dev/null 2>&1 || true
+          mkdir -p ~/.local/share/fonts
+          curl -fsSL -o /tmp/vazirmatn.zip https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip \
+            && unzip -qo /tmp/vazirmatn.zip 'fonts/ttf/*' -d /tmp/vazirmatn && cp /tmp/vazirmatn/fonts/ttf/*.ttf ~/.local/share/fonts/ \
+            || echo "::warning::Vazirmatn download failed; using Google Fonts / Noto fallback"
+          fc-cache -f > /dev/null
+          fc-list : family | grep -iE "vazirmatn|nastaliq|naskh" | sort -u | head -5 || true
       - name: Install narrator voice (edge-tts)
         run: pipx install edge-tts || pip install --user edge-tts
       - name: Build, check and upload

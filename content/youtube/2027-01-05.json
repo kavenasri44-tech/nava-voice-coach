@@ -1,0 +1,60 @@
+{
+  "format": "short",
+  "type": "dialogue",
+  "character": "simin",
+  "characters": ["simin", "parvaz"],
+  "title": "چرا حافظ را با آواز می‌خوانیم؟ گفت‌وگوی سیمین آوا و استاد پرواز 🎙️ #shorts",
+  "description": "گفت‌وگویی کوتاه و شبانه میان سیمین آوا و استاد پرواز: چرا شعر حافظ این‌قدر با آواز ایرانی جفت می‌شود؟ با بیتی از غزل «دوش دیدم که ملائک در میخانه زدند».\n\n🎙️ استودیوی هوشمند نوا: صدات رو ضبط کن، با هوش مصنوعی نمره بگیر و با مربی‌های نوا تمرین کن\n👉 https://studionava.ir\n📻 رادیو ۲۴ ساعته نوا · تلگرام: https://t.me/studonava\n\nاین ویدیو با کمک هوش مصنوعی ساخته شده است.",
+  "tags": ["حافظ", "آواز ایرانی", "گفتگو", "شعر فارسی", "رادیو نوا", "استودیو نوا", "shorts"],
+  "poems": [
+    {
+      "ganjoor": "/hafez/ghazal/sh184",
+      "lines": [
+        "دوش دیدم که ملائک درِ میخانه زدند",
+        "گِلِ آدم بسرشتَند و به پیمانه زدند"
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "kicker": "گفت‌وگوی شبانه",
+      "onScreen": "چرا حافظ را\nبا آواز می‌خوانیم؟",
+      "visual": "Two armchairs facing each other by a low wooden table, brass mic between them, setar against a chair, candle and steaming tea, golden sound-smoke rising, night window with bokeh",
+      "lines": [
+        { "speaker": "simin", "text": "استاد، چرا هر خواننده‌ای که آواز ایرانی را جدی می‌گیرد، دیر یا زود به حافظ می‌رسد؟" },
+        { "speaker": "parvaz", "text": "چون شعر حافظ پیش از آن‌که خوانده شود، خودش آواز دارد." }
+      ]
+    },
+    {
+      "kicker": "وزن و نفس",
+      "onScreen": "شعری که\nبا نفس هم‌قدم است",
+      "visual": "Close-up of an old handwritten divan of Hafez open on a Persian carpet, candle flame reflected on gold illumination, faint golden waves of sound above the page",
+      "lines": [
+        { "speaker": "parvaz", "text": "وزن غزل‌هایش با نفس ما هم‌قدم است. هر مصراع درست به اندازهٔ یک دم بلند است." },
+        { "speaker": "simin", "text": "یعنی خواننده لازم نیست جملهٔ شعر را بشکند تا نفس بگیرد." }
+      ]
+    },
+    {
+      "kicker": "حافظ · غزل ۱۸۴",
+      "onScreen": "دوش دیدم که ملائک درِ میخانه زدند\nگِلِ آدم بسرشتند و به پیمانه زدند",
+      "visual": "Dreamlike night sky over Shiraz rooftops, soft winged light figures as glowing gold silhouettes near an old wooden tavern door, indigo and gold palette, painterly Persian miniature mood",
+      "lines": [
+        { "speaker": "simin", "text": "پس بخوانید تا بشنویم." },
+        { "speaker": "parvaz", "text": "دوش دیدم که ملائک درِ میخانه زدند. گِلِ آدم بسرشتند و به پیمانه زدند." }
+      ]
+    },
+    {
+      "kicker": "نوبت شما",
+      "onScreen": "این بیت را بخوانید\nو صدایتان را بسنجید",
+      "visual": "The brass microphone alone in warm candlelight, a single red rose on the table, golden sound-smoke curling upward into a spiral, inviting and intimate",
+      "lines": [
+        { "speaker": "parvaz", "text": "بلندی صداها کار را تمام نمی‌کند؛ کشیدن واژه‌ها با حوصله است که شعر را زنده می‌کند." },
+        { "speaker": "simin", "text": "شما هم این بیت را در استودیو نوا بخوانید؛ هوش مصنوعی نمره می‌دهد و ما گوش می‌دهیم." }
+      ]
+    }
+  ],
+  "endCard": "این بیت را بخوانید\nstudionava.ir",
+  "pinnedComment": "شما حافظ را با چه دستگاهی می‌خوانید؟ 🎙️",
+  "checks": { "original": true, "musicFromNavaArchive": true, "poemsVerified": true },
+  "approved": true
+}
