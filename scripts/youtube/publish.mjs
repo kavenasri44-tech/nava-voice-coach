@@ -105,24 +105,65 @@ function quotedPoems(pkg) {
 }
 
 // ---------- TTS ----------
-// Writes narration for one scene to a 24 kHz mono WAV file.
-async function narrate(text, character, wavFile) {
+// Splits narration into sentences, voices each one, and joins them with real pauses.
+// Returns subtitle cues [{text, start, end}] in seconds.
+function sentences(text) {
+  return String(text)
+    .split(/(?<=[.!?؟؛:])\s+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+}
+const PAUSE_AFTER = (t) => (/[؛:]$/.test(t) ? 0.45 : /[؟?!]$/.test(t) ? 0.75 : 0.65);
+
+function silence(file, seconds) {
+  execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", `anullsrc=r=${SAMPLE_RATE}:cl=mono`, "-t", seconds.toFixed(2), "-c:a", "pcm_s16le", file], { stdio: "ignore" });
+}
+
+async function speakOne(text, character, wavFile) {
   if (TTS_PROVIDER === "gemini") return writeWav(wavFile, await tts(text, character));
   const txt = wavFile.replace(/\.wav$/, ".txt");
   const mp3 = wavFile.replace(/\.wav$/, ".mp3");
   fs.writeFileSync(txt, text);
+  const voice = process.env.NARRATOR_VOICE || character.edgeVoice || NARRATOR_VOICE;
   let err = "";
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     try {
-      execFileSync("edge-tts", ["--voice", NARRATOR_VOICE, "--rate=-5%", "-f", txt, "--write-media", mp3], { stdio: "pipe" });
-      execFileSync("ffmpeg", ["-y", "-i", mp3, "-ar", String(SAMPLE_RATE), "-ac", "1", wavFile], { stdio: "ignore" });
+      execFileSync("edge-tts", ["--voice", voice, `--rate=${character.edgeRate || "-8%"}`, `--pitch=${character.edgePitch || "+0Hz"}`, "-f", txt, "--write-media", mp3], { stdio: "pipe" });
+      // Trim edge silence so our own pauses are the only ones.
+      execFileSync("ffmpeg", ["-y", "-i", mp3, "-af", "silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse", "-ar", String(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le", wavFile], { stdio: "ignore" });
       return;
     } catch (e) {
       err = String(e.stderr || e.message).slice(0, 400);
       await new Promise((r) => setTimeout(r, 5000 * (attempt + 1)));
     }
   }
-  fail(`Narration (edge-tts, ${NARRATOR_VOICE}) failed: ${err}`);
+  fail(`Narration (edge-tts, ${voice}) failed: ${err}`);
+}
+
+async function narrate(text, character, wavFile) {
+  const parts = sentences(text);
+  const files = [];
+  const cues = [];
+  let t = 0.35; // breath before the first sentence
+  const lead = wavFile.replace(/\.wav$/, "_lead.wav");
+  silence(lead, t);
+  files.push(lead);
+  for (const [k, line] of parts.entries()) {
+    const w = wavFile.replace(/\.wav$/, `_${k}.wav`);
+    await speakOne(line, character, w);
+    const d = dur(w);
+    cues.push({ text: line, start: t, end: t + d });
+    files.push(w);
+    const gap = PAUSE_AFTER(line);
+    const g = wavFile.replace(/\.wav$/, `_${k}_gap.wav`);
+    silence(g, gap);
+    files.push(g);
+    t += d + gap;
+  }
+  const list = wavFile.replace(/\.wav$/, "_list.txt");
+  fs.writeFileSync(list, files.map((f) => `file '${f}'`).join("\n"));
+  execFileSync("ffmpeg", ["-y", "-f", "concat", "-safe", "0", "-i", list, "-ar", String(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le", wavFile], { stdio: "ignore" });
+  return cues;
 }
 
 async function tts(text, character) {
@@ -177,36 +218,76 @@ function writeWav(file, pcm) {
 // ---------- scenes ----------
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-function sceneHtml({ text, kicker, character, endCard, vertical }) {
+const FONT = `<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800;900&display=block" rel="stylesheet">`;
+const fileUrl = (rel) => `file://${path.join(ROOT, rel)}`;
+
+// Full frame for one scene: brand background, the character's fixed portrait, headline, progress.
+function sceneHtml({ text, kicker, character, endCard, vertical, index = 0, count = 1 }) {
   const W = vertical ? 1080 : 1920;
   const H = vertical ? 1920 : 1080;
-  const bg = path.join(ROOT, "public/og-image.jpg");
-  const logo = path.join(ROOT, "public/icon.svg");
-  return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;900&display=block" rel="stylesheet">
+  const A = character.accent || "#F5B544";
+  const portrait = fileUrl(character.portrait || "public/podcast-cover.jpg");
+  const bars = Array.from({ length: count }, (_, k) => `<i class="${k <= index ? "on" : ""}"></i>`).join("");
+  const headline = esc(text).replace(/\n/g, "<br>");
+  const P = vertical ? 600 : 640; // portrait size
+  return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">${FONT}
 <style>
 *{margin:0;box-sizing:border-box}
 body{width:${W}px;height:${H}px;overflow:hidden;background:#0A0A0C;font-family:Vazirmatn,'Noto Naskh Arabic',sans-serif;color:#F3EEE4}
-.bg{position:absolute;inset:0;background:url('file://${bg}') center/cover;filter:brightness(.42) saturate(1.05)}
-.shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,10,12,.55) 0%,rgba(10,10,12,.15) 40%,rgba(10,10,12,.85) 100%)}
-.logo{position:absolute;top:${vertical ? 70 : 48}px;right:${vertical ? 60 : 64}px;display:flex;align-items:center;gap:18px;font-weight:900;font-size:${vertical ? 46 : 40}px;color:#F5B544}
-.logo img{width:${vertical ? 86 : 72}px;height:${vertical ? 86 : 72}px;border-radius:22px}
-.wrap{position:absolute;left:${vertical ? 70 : 160}px;right:${vertical ? 70 : 160}px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:40px;text-align:center}
-.who{align-self:center;padding:14px 34px;border-radius:999px;border:2px solid ${character.accent};color:${character.accent};font-weight:700;font-size:${vertical ? 40 : 34}px;background:rgba(10,10,12,.55)}
-.kicker{color:#F5B544;font-weight:700;font-size:${vertical ? 44 : 38}px}
-.text{font-weight:900;font-size:${vertical ? 74 : 66}px;line-height:1.55;text-shadow:0 4px 30px rgba(0,0,0,.8)}
-.site{position:absolute;bottom:${vertical ? 120 : 56}px;left:0;right:0;text-align:center;font-weight:700;font-size:${vertical ? 42 : 34}px;color:#F5B544;direction:ltr}
+.bg{position:absolute;inset:-40px;background:url('${fileUrl("public/podcast-cover.jpg")}') center/cover;filter:blur(28px) brightness(.35) saturate(1.2)}
+.glow{position:absolute;inset:0;background:
+  radial-gradient(ellipse 55% 40% at ${vertical ? "50% 30%" : "25% 50%"}, ${A}33 0%, transparent 70%),
+  radial-gradient(ellipse 40% 30% at 85% 92%, #F5B54422 0%, transparent 70%),
+  linear-gradient(180deg, rgba(10,10,12,.35), rgba(10,10,12,.9))}
+.grain{position:absolute;inset:0;opacity:.07;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.frame{position:absolute;inset:${vertical ? 34 : 28}px;border:1.5px solid #F5B54455;border-radius:${vertical ? 46 : 38}px}
+.bars{position:absolute;top:${vertical ? 62 : 52}px;left:${vertical ? 80 : 90}px;right:${vertical ? 80 : 90}px;display:flex;gap:10px;direction:rtl}
+.bars i{flex:1;height:7px;border-radius:9px;background:#ffffff22}.bars i.on{background:#F5B544}
+.logo{position:absolute;top:${vertical ? 98 : 84}px;right:${vertical ? 80 : 90}px;display:flex;align-items:center;gap:14px;font-weight:900;font-size:${vertical ? 40 : 34}px;color:#F5B544}
+.logo img{width:${vertical ? 64 : 56}px;height:${vertical ? 64 : 56}px;border-radius:16px}
+.main{position:absolute;${vertical
+    ? `left:70px;right:70px;top:210px;display:flex;flex-direction:column;align-items:center;gap:34px;text-align:center`
+    : `left:110px;right:110px;top:150px;bottom:250px;display:flex;flex-direction:row;align-items:center;gap:90px`}}
+.pic{position:relative;flex:none;width:${P}px;height:${P}px}
+.pic:before{content:"";position:absolute;inset:-26px;border-radius:50%;background:radial-gradient(circle, ${A}55 0%, transparent 68%)}
+.pic img{position:relative;width:100%;height:100%;object-fit:cover;border-radius:${P / 2}px ${P / 2}px 40px 40px;border:3px solid ${A};box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.who{display:flex;flex-direction:column;gap:6px;align-items:${vertical ? "center" : "flex-start"}}
+.name{font-weight:900;font-size:${vertical ? 50 : 46}px;color:${A}}
+.role{font-weight:600;font-size:${vertical ? 32 : 30}px;color:#F3EEE4cc}
+.copy{display:flex;flex-direction:column;gap:26px;align-items:${vertical ? "center" : "flex-start"};text-align:${vertical ? "center" : "right"}}
+.kicker{display:inline-block;padding:10px 30px;border-radius:999px;background:#F5B544;color:#0A0A0C;font-weight:800;font-size:${vertical ? 36 : 32}px}
+.text{font-weight:900;font-size:${vertical ? (endCard ? 76 : 70) : 70}px;line-height:1.5;text-shadow:0 4px 30px rgba(0,0,0,.8)}
 .end .text{color:#F5B544}
+.cta{display:inline-block;margin-top:10px;padding:22px 54px;border-radius:999px;border:3px solid #F5B544;color:#F5B544;font-weight:900;font-size:${vertical ? 54 : 48}px;direction:ltr;box-shadow:0 0 60px #F5B54444}
+.site{position:absolute;bottom:${vertical ? 72 : 56}px;left:0;right:0;text-align:center;font-weight:700;font-size:${vertical ? 34 : 30}px;color:#F5B544cc;direction:ltr;letter-spacing:.5px}
 </style></head><body class="${endCard ? "end" : ""}">
-<div class="bg"></div><div class="shade"></div>
-<div class="logo"><img src="file://${logo}"><span>استودیو نوا</span></div>
-<div class="wrap">
-  <div class="who">${esc(character.name)} · ${esc(character.role)}</div>
-  ${kicker ? `<div class="kicker">${esc(kicker)}</div>` : ""}
-  <div class="text">${esc(text).replace(/\n/g, "<br>")}</div>
+<div class="bg"></div><div class="glow"></div><div class="grain"></div><div class="frame"></div>
+${endCard ? "" : `<div class="bars">${bars}</div>`}
+<div class="logo"><img src="${fileUrl("public/icon.svg")}"><span>استودیو نوا</span></div>
+<div class="main">
+  <div class="pic"><img src="${portrait}"></div>
+  <div class="copy">
+    <div class="who"><div class="name">${esc(character.name)}</div><div class="role">${esc(character.role)}</div></div>
+    ${kicker ? `<div><span class="kicker">${esc(kicker)}</span></div>` : ""}
+    ${endCard ? `<div class="text">${headline.split("<br>")[0]}</div><div class="cta">studionava.ir</div>` : `<div class="text">${headline}</div>`}
+  </div>
 </div>
-<div class="site">studionava.ir · رادیو ۲۴ ساعته نوا</div>
+<div class="site">studionava.ir · رادیو ۲۴ ساعته نوا · t.me/studonava</div>
 </body></html>`;
+}
+
+// Transparent overlay with the sentence being spoken, like broadcast subtitles.
+function subtitleHtml(text, vertical) {
+  const W = vertical ? 1080 : 1920;
+  const H = vertical ? 1920 : 1080;
+  return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">${FONT}
+<style>
+*{margin:0;box-sizing:border-box}
+html,body{background:transparent}
+body{width:${W}px;height:${H}px;overflow:hidden;font-family:Vazirmatn,'Noto Naskh Arabic',sans-serif}
+.sub{position:absolute;left:${vertical ? 60 : 220}px;right:${vertical ? 60 : 220}px;bottom:${vertical ? 160 : 110}px;display:flex;justify-content:center}
+.sub span{padding:${vertical ? "26px 38px" : "20px 40px"};border-radius:28px;background:rgba(10,10,12,.78);border:1.5px solid #F5B54466;color:#FFF8EC;font-weight:600;font-size:${vertical ? 46 : 42}px;line-height:1.7;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+</style></head><body><div class="sub"><span>${esc(text)}</span></div></body></html>`;
 }
 
 function chrome() {
@@ -219,7 +300,7 @@ function chrome() {
   fail("Chrome not found on the runner.");
 }
 
-function shoot(html, png, vertical) {
+function shoot(html, png, vertical, transparent = false) {
   const htmlFile = png.replace(/\.png$/, ".html");
   fs.writeFileSync(htmlFile, html);
   execFileSync(chrome(), [
@@ -228,6 +309,7 @@ function shoot(html, png, vertical) {
     "--hide-scrollbars",
     "--allow-file-access-from-files",
     "--virtual-time-budget=8000",
+    ...(transparent ? ["--default-background-color=00000000"] : []),
     `--window-size=${vertical ? "1080,1920" : "1920,1080"}`,
     `--screenshot=${png}`,
     `file://${htmlFile}`,
@@ -333,40 +415,59 @@ for (const [i, scene] of pkg.scenes.entries()) {
   const character = cast[scene.character || pkg.character];
   if (!character) fail(`Unknown character "${scene.character || pkg.character}" in scene ${i + 1}.`);
   const wav = path.join(OUT, `s${i}.wav`);
-  await narrate(scene.narration, character, wav);
+  const cues = await narrate(scene.narration, character, wav);
   const png = path.join(OUT, `s${i}.png`);
-  shoot(sceneHtml({ text: scene.onScreen, kicker: scene.kicker, character, vertical }), png, vertical);
-  parts.push({ png, wav, seconds: dur(wav) + 0.6 });
-  log(`scene ${i + 1}/${pkg.scenes.length} ready (${parts.at(-1).seconds.toFixed(1)}s, ${character.name})`);
+  shoot(sceneHtml({ text: scene.onScreen, kicker: scene.kicker, character, vertical, index: i, count: pkg.scenes.length }), png, vertical);
+  const subs = cues.map((c, k) => {
+    const sp = path.join(OUT, `s${i}_sub${k}.png`);
+    shoot(subtitleHtml(c.text, vertical), sp, vertical, true);
+    return { png: sp, start: c.start, end: k + 1 < cues.length ? cues[k + 1].start : dur(wav) + 0.3 };
+  });
+  parts.push({ png, wav, subs, seconds: dur(wav) + 0.3 });
+  log(`scene ${i + 1}/${pkg.scenes.length} ready (${parts.at(-1).seconds.toFixed(1)}s, ${cues.length} sentences, ${character.name})`);
 }
 
 // End card: always promotes the site.
 const host = cast[pkg.character];
 const endPng = path.join(OUT, "end.png");
-shoot(sceneHtml({ text: pkg.endCard || "صدات رو ضبط کن و نمره بگیر\nstudionava.ir", character: host, endCard: true, vertical }), endPng, vertical);
+shoot(sceneHtml({ text: pkg.endCard || "صدایت را ضبط کن و نمره بگیر", character: host, endCard: true, vertical }), endPng, vertical);
 
-// Each scene: still image with a slow push-in, its own narration.
+// Each scene: slow push-in on its frame, sentence subtitles in sync, soft fades between scenes.
 const segs = [];
-for (const [i, p] of [...parts, { png: endPng, wav: null, seconds: 4 }].entries()) {
+for (const [i, p] of [...parts, { png: endPng, wav: null, subs: [], seconds: 4.5 }].entries()) {
   const seg = path.join(OUT, `seg${i}.mp4`);
   const frames = Math.ceil(p.seconds * 30);
   const size = vertical ? "1080x1920" : "1920x1080";
-  const args = ["-y", "-loop", "1", "-i", p.png];
+  const T = p.seconds.toFixed(2);
+  const args = ["-y", "-loop", "1", "-framerate", "30", "-i", p.png];
   if (p.wav) args.push("-i", p.wav);
   else args.push("-f", "lavfi", "-i", `anullsrc=r=${SAMPLE_RATE}:cl=mono`);
-  args.push(
-    "-filter_complex",
-    `[0:v]scale=${vertical ? "1188:2112" : "2112:1188"},zoompan=z='min(zoom+0.0006,1.08)':d=${frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${size}:fps=30,format=yuv420p[v];[1:a]apad,atrim=0:${p.seconds.toFixed(2)},aresample=48000[a]`,
-    "-map", "[v]", "-map", "[a]", "-t", p.seconds.toFixed(2),
-    "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "160k", "-ac", "2", seg
-  );
-  execFileSync("ffmpeg", args, { stdio: "ignore" });
+  for (const s of p.subs) args.push("-loop", "1", "-framerate", "30", "-i", s.png);
+  let chain = `[0:v]scale=${vertical ? "1188:2112" : "2112:1188"},zoompan=z='min(zoom+0.0005,1.07)':d=${frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${size}:fps=30[b0]`;
+  p.subs.forEach((s, k) => {
+    chain += `;[${k + 2}:v]format=rgba,fade=t=in:st=${s.start.toFixed(2)}:d=0.2:alpha=1[o${k}];[b${k}][o${k}]overlay=0:0:enable='between(t,${s.start.toFixed(2)},${s.end.toFixed(2)})'[b${k + 1}]`;
+  });
+  const last = `b${p.subs.length}`;
+  chain += `;[${last}]fade=t=in:st=0:d=0.35,fade=t=out:st=${Math.max(0, p.seconds - 0.35).toFixed(2)}:d=0.35,format=yuv420p[v]`;
+  chain += `;[1:a]apad,atrim=0:${T},afade=t=in:d=0.05,afade=t=out:st=${Math.max(0, p.seconds - 0.3).toFixed(2)}:d=0.3,aresample=48000[a]`;
+  args.push("-filter_complex", chain, "-map", "[v]", "-map", "[a]", "-t", T,
+    "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ac", "2", seg);
+  try {
+    execFileSync("ffmpeg", args, { stdio: "pipe" });
+  } catch (e) {
+    fail(`ffmpeg failed on segment ${i + 1}: ${String(e.stderr || e.message).slice(-800)}`);
+  }
   segs.push(seg);
 }
 const list = path.join(OUT, "list.txt");
 fs.writeFileSync(list, segs.map((s) => `file '${s}'`).join("\n"));
 const voiceOnly = path.join(OUT, "voice.mp4");
-execFileSync("ffmpeg", ["-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", voiceOnly], { stdio: "ignore" });
+const rawCat = path.join(OUT, "cat.mp4");
+execFileSync("ffmpeg", ["-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", rawCat], { stdio: "ignore" });
+// Broadcast-style voice: rumble cut, gentle compression, warm low end, -16 LUFS.
+execFileSync("ffmpeg", ["-y", "-i", rawCat, "-c:v", "copy", "-af",
+  "highpass=f=75,equalizer=f=180:t=q:w=1:g=2,acompressor=threshold=-20dB:ratio=3:attack=10:release=200,loudnorm=I=-16:TP=-1.5:LRA=9",
+  "-c:a", "aac", "-b:a", "192k", "-ar", "48000", voiceOnly], { stdio: "ignore" });
 
 // Optional background music from the Nava archive, kept low under the voice.
 const final = path.join(OUT, `${date}.mp4`);
@@ -374,7 +475,7 @@ const music = pkg.music && path.join(ROOT, pkg.music);
 if (music && fs.existsSync(music)) {
   execFileSync("ffmpeg", [
     "-y", "-i", voiceOnly, "-stream_loop", "-1", "-i", music,
-    "-filter_complex", "[1:a]volume=0.12[m];[0:a][m]amix=inputs=2:duration=first:dropout_transition=2[a]",
+    "-filter_complex", "[1:a]volume=0.10[m];[0:a][m]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[a]",
     "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", final,
   ], { stdio: "ignore" });
 } else {

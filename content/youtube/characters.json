@@ -4,34 +4,54 @@
     "role": "خواننده مجازی استودیو نوا",
     "voice": "Aoede",
     "accent": "#C884FF",
-    "style": "با صدای جوان، گرم و آهنگین یک خواننده ایرانی بخوان؛ صمیمی و پرانرژی."
+    "style": "با صدای جوان، گرم و آهنگین یک خواننده ایرانی بخوان؛ صمیمی و پرانرژی.",
+    "edgeVoice": "fa-IR-DilaraNeural",
+    "edgeRate": "-4%",
+    "edgePitch": "+3Hz",
+    "portrait": "content/youtube/characters/nava.jpg"
   },
   "simin": {
     "name": "سیمین آوا",
     "role": "گوینده و مربی فن بیان",
     "voice": "Sulafat",
     "accent": "#F5B544",
-    "style": "با صدای گرم، صمیمی و حرفه‌ای گوینده رادیوی فارسی بخوان؛ شمرده، با مکث‌های طبیعی و حس شاعرانه."
+    "style": "با صدای گرم، صمیمی و حرفه‌ای گوینده رادیوی فارسی بخوان؛ شمرده، با مکث‌های طبیعی و حس شاعرانه.",
+    "edgeVoice": "fa-IR-DilaraNeural",
+    "edgeRate": "-12%",
+    "edgePitch": "-2Hz",
+    "portrait": "content/youtube/characters/simin.jpg"
   },
   "sedasaz": {
     "name": "دکتر صداساز",
     "role": "مربی بهداشت و صداسازی",
     "voice": "Charon",
     "accent": "#7FD1C7",
-    "style": "با لحن آرام، مطمئن و دلسوز یک پزشک و مربی صدا بخوان؛ واضح و قدم‌به‌قدم."
+    "style": "با لحن آرام، مطمئن و دلسوز یک پزشک و مربی صدا بخوان؛ واضح و قدم‌به‌قدم.",
+    "edgeVoice": "fa-IR-FaridNeural",
+    "edgeRate": "-8%",
+    "edgePitch": "-2Hz",
+    "portrait": "content/youtube/characters/sedasaz.jpg"
   },
   "parvaz": {
     "name": "استاد پرواز",
     "role": "استاد آواز سنتی",
     "voice": "Algieba",
     "accent": "#E9BE82",
-    "style": "با لحن پخته، مشفقانه و ادیبانه یک استاد آواز ایرانی بخوان؛ آرام و با احترام به شعر."
+    "style": "با لحن پخته، مشفقانه و ادیبانه یک استاد آواز ایرانی بخوان؛ آرام و با احترام به شعر.",
+    "edgeVoice": "fa-IR-FaridNeural",
+    "edgeRate": "-15%",
+    "edgePitch": "-5Hz",
+    "portrait": "content/youtube/characters/parvaz.jpg"
   },
   "navasaz": {
     "name": "استاد نواساز",
     "role": "مربی ساز و ریتم",
     "voice": "Iapetus",
     "accent": "#A238FF",
-    "style": "با لحن پرشور و دقیق یک مدرس موسیقی بخوان؛ ریتمیک و روشن."
+    "style": "با لحن پرشور و دقیق یک مدرس موسیقی بخوان؛ ریتمیک و روشن.",
+    "edgeVoice": "fa-IR-FaridNeural",
+    "edgeRate": "-5%",
+    "edgePitch": "+0Hz",
+    "portrait": "content/youtube/characters/navasaz.jpg"
   }
 }
