@@ -1,0 +1,21 @@
+name: Radio admin login check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check RADIO_ADMIN_PASSWORD against studionava.ir
+        env:
+          PW: ${{ secrets.RADIO_ADMIN_PASSWORD }}
+        run: |
+          if [ -z "$PW" ]; then echo "::error::RADIO_ADMIN_PASSWORD secret is missing"; exit 1; fi
+          body=$(jq -n --arg p "$PW" '{password:$p}')
+          code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST https://studionava.ir/api/radio/admin/login -H 'content-type: application/json' -d "$body")
+          if [ "$code" = "200" ] && jq -e '.token' /tmp/r.json >/dev/null; then echo "Login OK"; else echo "::error::Login failed (HTTP $code): $(jq -c 'del(.token)' /tmp/r.json 2>/dev/null)"; exit 1; fi
