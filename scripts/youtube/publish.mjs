@@ -285,7 +285,7 @@ function subtitleHtml(text, vertical) {
 *{margin:0;box-sizing:border-box}
 html,body{background:transparent}
 body{width:${W}px;height:${H}px;overflow:hidden;font-family:Vazirmatn,'Noto Naskh Arabic',sans-serif}
-.sub{position:absolute;left:${vertical ? 60 : 220}px;right:${vertical ? 60 : 220}px;bottom:${vertical ? 160 : 110}px;display:flex;justify-content:center}
+.sub{position:absolute;left:${vertical ? 60 : 220}px;right:${vertical ? 60 : 220}px;bottom:${vertical ? 250 : 120}px;display:flex;justify-content:center}
 .sub span{padding:${vertical ? "26px 38px" : "20px 40px"};border-radius:28px;background:rgba(10,10,12,.78);border:1.5px solid #F5B54466;color:#FFF8EC;font-weight:600;font-size:${vertical ? 46 : 42}px;line-height:1.7;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 </style></head><body><div class="sub"><span>${esc(text)}</span></div></body></html>`;
 }
@@ -443,7 +443,7 @@ for (const [i, p] of [...parts, { png: endPng, wav: null, subs: [], seconds: 4.5
   if (p.wav) args.push("-i", p.wav);
   else args.push("-f", "lavfi", "-i", `anullsrc=r=${SAMPLE_RATE}:cl=mono`);
   for (const s of p.subs) args.push("-loop", "1", "-framerate", "30", "-i", s.png);
-  let chain = `[0:v]scale=${vertical ? "1188:2112" : "2112:1188"},zoompan=z='min(zoom+0.0005,1.07)':d=${frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${size}:fps=30[b0]`;
+  let chain = `[0:v]scale=${vertical ? "1188:2112" : "2112:1188"},zoompan=z='min(zoom+0.0003,1.035)':d=${frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${size}:fps=30[b0]`;
   p.subs.forEach((s, k) => {
     chain += `;[${k + 2}:v]format=rgba,fade=t=in:st=${s.start.toFixed(2)}:d=0.2:alpha=1[o${k}];[b${k}][o${k}]overlay=0:0:enable='between(t,${s.start.toFixed(2)},${s.end.toFixed(2)})'[b${k + 1}]`;
   });
