@@ -60,6 +60,18 @@ jobs:
           path: build/youtube/*.mp4
           if-no-files-found: ignore
           retention-days: 7
+      - name: Share the video with the Instagram job (media branch)
+        if: success() && github.event.inputs.dry_run != 'true'
+        run: |
+          D=$(ls build/youtube/20*.mp4 2>/dev/null | head -1) || true
+          [ -z "$D" ] && exit 0
+          git fetch -q origin media && git worktree add -q /tmp/media origin/media || { git worktree add -q --detach /tmp/media && git -C /tmp/media checkout -q --orphan media && git -C /tmp/media rm -rfq . ; }
+          mkdir -p /tmp/media/youtube && cp "$D" /tmp/media/youtube/
+          # keep only the newest 5 videos
+          ls -1 /tmp/media/youtube/*.mp4 | sort | head -n -5 | xargs -r rm -f
+          cd /tmp/media && git add -A youtube
+          git -c user.name=nava-bot -c user.email=nava-bot@users.noreply.github.com commit -qm "media $(basename $D)" || exit 0
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:media
       - name: Push preview (dry runs only)
         if: success() && github.event.inputs.dry_run == 'true'
         run: |
