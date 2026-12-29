@@ -1,0 +1,66 @@
+{
+  "format": "short",
+  "character": "parvaz",
+  "title": "رو سر بنه به بالین؛ غزل شبانهٔ مولانا با صدای استاد پرواز 🌙 #shorts",
+  "description": "استاد پرواز چند بیت از غزل ۲۰۳۹ دیوان شمس را می‌خواند: «رو سر بنه به بالین تنها مرا رها کن». متن شعر از گنجور.\n\n🎙️ استودیوی هوشمند نوا: صدات رو ضبط کن، با هوش مصنوعی نمره بگیر و با مربی‌های نوا تمرین کن\n👉 https://studionava.ir\n📻 رادیو نوا، هر روز یک برنامهٔ تازه: https://studionava.ir/radio\n📻 رادیو ۲۴ ساعته نوا · تلگرام: https://t.me/studonava\n\nاین ویدیو با کمک هوش مصنوعی ساخته شده است.",
+  "tags": [
+    "مولانا",
+    "دیوان شمس",
+    "دکلمه",
+    "شعر فارسی",
+    "رو سر بنه به بالین",
+    "رادیو نوا",
+    "shorts"
+  ],
+  "poems": [
+    {
+      "ganjoor": "/moulavi/shams/ghazalsh/sh2039",
+      "lines": [
+        "رو سر بنه به بالین تنها مرا رها کن",
+        "ترک من خراب شب گرد مبتلا کن",
+        "ماییم و موج سودا شب تا به روز تنها",
+        "خواهی بیا ببخشا خواهی برو جفا کن",
+        "در خواب دوش پیری در کوی عشق دیدم",
+        "با دست اشارتم کرد که عزم سوی ما کن"
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "kicker": "مولانا · دیوان شمس",
+      "onScreen": "غزلی برای\nشب‌های بی‌خوابی",
+      "visual": "Quiet Persian room at night: embroidered velvet pillow, open divan, tall candle, brass mic, moonlit indigo window",
+      "narration": "خانه خاموش است و شب بلند. امشب غزلی از دیوان شمس را می‌خوانم که به روایتی، از واپسین سروده‌های مولاناست."
+    },
+    {
+      "kicker": "غزل ۲۰۳۹",
+      "onScreen": "رو سر بنه به بالین تنها مرا رها کن\nترک من خراب شب‌گرد مبتلا کن",
+      "visual": "Candle beside a velvet pillow with a red rose, golden sound-smoke rising",
+      "narration": "رو، سر بنه به بالین، تنها مرا رها کن. ترکِ منِ خرابِ شب‌گردِ مبتلا کن."
+    },
+    {
+      "onScreen": "ماییم و موج سودا شب تا به روز تنها\nخواهی بیا ببخشا خواهی برو جفا کن",
+      "visual": "Indigo night sea, golden waves, lone brass lantern on a jetty, crescent moon",
+      "narration": "ماییم و موجِ سودا، شب تا به روز تنها. خواهی بیا ببخشا، خواهی برو جفا کن."
+    },
+    {
+      "onScreen": "در خواب دوش پیری در کوی عشق دیدم\nبا دست اشارتم کرد که عزم سوی ما کن",
+      "visual": "Old Persian alley at night, a door of golden light, a faint glowing elder silhouette, golden smoke path",
+      "narration": "در خوابِ دوش، پیری در کوی عشق دیدم. با دست اشارتم کرد که عزمِ سوی ما کن."
+    },
+    {
+      "kicker": "تمرین خواندن",
+      "onScreen": "آرام بخوانید\nمثل نجوای نیمه‌شب",
+      "visual": "Brass mic alone on a sill before dawn, burned-down candle, closed divan, rose, golden spiral",
+      "narration": "این غزل را با صدای بلند نخوانید. ردیفِ «کن» را در پایانِ هر مصراع آهسته فرود بیاورید، تا شعر مانند لالایی در گوش بماند. ساعت شعرِ رادیو نوا را هم از دست ندهید."
+    }
+  ],
+  "endCard": "این غزل را بخوانید و نمره بگیرید\nstudionava.ir",
+  "pinnedComment": "کدام بیت این غزل بیشتر به دلت نشست؟ 🌙",
+  "checks": {
+    "original": true,
+    "musicFromNavaArchive": true,
+    "poemsVerified": true
+  },
+  "approved": true
+}

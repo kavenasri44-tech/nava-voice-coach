@@ -1,0 +1,52 @@
+{
+  "format": "short",
+  "character": "navasaz",
+  "title": "سه‌تار چرا چهار سیم دارد؟ راز سیم مشتاق 🎶 | استاد نواساز #shorts",
+  "description": "استاد نواساز از سه‌تار می‌گوید: سازی که سه سیم داشت و مشتاق‌علی‌شاه سیم چهارمش را افزود؛ سیمی که هنوز «سیم مشتاق» نام دارد.\nمنبع: دانشنامهٔ مرکز پژوهش‌های ایرانی و اسلامی، مدخل سه‌تار.\n\n🎙️ استودیوی هوشمند نوا: صدات رو ضبط کن، با هوش مصنوعی نمره بگیر و با مربی‌های نوا تمرین کن\n👉 https://studionava.ir\n📻 رادیو نوا، هر روز یک برنامهٔ تازه: https://studionava.ir/radio\n📻 رادیو ۲۴ ساعته نوا · تلگرام: https://t.me/studonava\n\nاین ویدیو با کمک هوش مصنوعی ساخته شده است.",
+  "tags": [
+    "سه تار",
+    "سیم مشتاق",
+    "مشتاق علیشاه",
+    "ساز ایرانی",
+    "موسیقی ایرانی",
+    "رادیو نوا",
+    "shorts"
+  ],
+  "scenes": [
+    {
+      "onScreen": "سه‌تار\nچهار سیم دارد!",
+      "visual": "Setar lying diagonally on a Persian carpet, candle and tea, golden smoke from the strings",
+      "narration": "سلام، من استاد نواساز هستم. یک سه‌تار بردارید و سیم‌هایش را بشمارید: یک، دو، سه، چهار! پس چرا نامش سه‌تار است؟"
+    },
+    {
+      "kicker": "یک نام قدیمی",
+      "onScreen": "«تار» یعنی سیم\nسه‌تار یعنی سه سیم",
+      "visual": "Close-up of the setar head with four tuning pegs and gleaming strings",
+      "narration": "در فارسی، «تار» به معنای سیم است. این ساز در آغاز به‌راستی سه سیم داشت و نامش را از همان روزگار با خود آورده است."
+    },
+    {
+      "kicker": "سیم مشتاق",
+      "onScreen": "سیم چهارم\nیادگار مشتاق‌علی‌شاه",
+      "visual": "Candlelit niche of an old dervish lodge, antique setar beside a kashkul and oil lamp",
+      "narration": "سیمِ چهارم را درویشی موسیقی‌دان به نامِ مشتاق‌علی‌شاه، بیش از دویست سال پیش، به این ساز افزود. برای همین هنوز آن را سیمِ مشتاق می‌نامند."
+    },
+    {
+      "kicker": "سازی برای یک اتاق",
+      "onScreen": "با ناخن یک انگشت\nبه آرامی یک راز",
+      "visual": "Ostad Navasaz cross-legged on a carpet playing setar with his index fingernail, golden smoke",
+      "narration": "سه‌تار را با ناخنِ انگشتِ اشارهٔ دستِ راست می‌نوازند. صدایش آن‌قدر آرام است که گویی برای یک اتاق و یک شنونده ساخته شده؛ و برای همین با آوازِ ایرانی چنین خوب جفت می‌شود."
+    },
+    {
+      "onScreen": "ساز محبوب شما\nکدام است؟",
+      "visual": "Setar leaning on a brass mic stand, rose and candle, golden smoke embracing both",
+      "narration": "قصهٔ سازهای دیگر را در برنامهٔ تاریخِ موسیقیِ رادیو نوا بشنوید، و در بخشِ نظرها بنویسید سازِ محبوبتان کدام است."
+    }
+  ],
+  "endCard": "قصهٔ سازها در رادیو نوا\nstudionava.ir/radio",
+  "pinnedComment": "ساز محبوبت کدومه؟ سه‌تار، تار، کمانچه یا نی؟ 🎶",
+  "checks": {
+    "original": true,
+    "musicFromNavaArchive": true
+  },
+  "approved": true
+}

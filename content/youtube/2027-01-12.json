@@ -1,0 +1,47 @@
+{
+  "format": "short",
+  "character": "nava",
+  "title": "هر روز یک برنامهٔ تازه در رادیو نوا 📻 از قصهٔ شب تا ساعت شعر #shorts",
+  "description": "رادیو نوا حالا هر روز یک برنامهٔ تازه دارد: گپ موسیقایی، قصهٔ شب، ساعت شعر، مراقبت از صدا، قصهٔ تاریخ موسیقی و مرور هفته. همه را در studionava.ir/radio بشنوید.\n\n🎙️ استودیوی هوشمند نوا: صدات رو ضبط کن، با هوش مصنوعی نمره بگیر و با مربی‌های نوا تمرین کن\n👉 https://studionava.ir\n📻 رادیو نوا، هر روز یک برنامهٔ تازه: https://studionava.ir/radio\n📻 رادیو ۲۴ ساعته نوا · تلگرام: https://t.me/studonava\n\nاین ویدیو با کمک هوش مصنوعی ساخته شده است.",
+  "tags": [
+    "رادیو نوا",
+    "پادکست فارسی",
+    "قصه شب",
+    "ساعت شعر",
+    "موسیقی ایرانی",
+    "استودیو نوا",
+    "shorts"
+  ],
+  "scenes": [
+    {
+      "onScreen": "رادیو نوا\nهر روز یک برنامهٔ تازه",
+      "visual": "Nava beside a glowing vintage wooden radio, golden smoke from its speaker",
+      "narration": "سلام، من نوا هستم! خبرِ خوب این‌که رادیو نوا حالا هر روز یک برنامهٔ تازه پخش می‌کند."
+    },
+    {
+      "kicker": "گفت‌وگو و قصه",
+      "onScreen": "گپ‌های موسیقایی\nو قصه‌های شب",
+      "visual": "Cozy bedside: storybook, brass lamp, small radio with lullaby smoke, starry window",
+      "narration": "یک شب، سیمین آوا و استاد پرواز از پیوندِ شعر و موسیقی گپ می‌زنند. شبی دیگر، قصه‌ای آرام برای پیش از خواب می‌شنوید."
+    },
+    {
+      "kicker": "شعر، صدا، موسیقی",
+      "onScreen": "ساعت شعر · مراقبت از صدا\nقصهٔ تاریخ موسیقی",
+      "visual": "Illuminated divan, setar and brass mic on a carpet, three golden ribbons weaving together",
+      "narration": "ساعتِ شعر با حافظ و سعدی و مولانا و پروین، برنامه‌ای برای مراقبت از صدا، و قصه‌هایی از تاریخِ موسیقیِ ایران هم در برنامه است."
+    },
+    {
+      "kicker": "مرور هفته",
+      "onScreen": "و در پایان هفته\nمروری بر آنچه شنیدیم",
+      "visual": "Night rooftops with domes and wind towers, an old antenna sending golden rings into the stars",
+      "narration": "در پایانِ هر هفته هم مروری داریم بر هرآنچه شنیدیم. همهٔ برنامه‌ها را در صفحهٔ رادیوی استودیو نوا بشنوید و بگویید کدام را بیشتر دوست دارید."
+    }
+  ],
+  "endCard": "رادیو نوا را بشنوید\nstudionava.ir/radio",
+  "pinnedComment": "کدوم برنامهٔ رادیو نوا رو بیشتر دوست داری؟ قصهٔ شب یا ساعت شعر؟ 📻",
+  "checks": {
+    "original": true,
+    "musicFromNavaArchive": true
+  },
+  "approved": true
+}

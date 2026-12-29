@@ -1,0 +1,93 @@
+{
+  "format": "short",
+  "type": "dialogue",
+  "character": "simin",
+  "characters": [
+    "simin",
+    "navasaz"
+  ],
+  "title": "چطور صدایم را با ساز هم‌کوک کنم؟ گفت‌وگوی سیمین آوا و استاد نواساز 🎶 #shorts",
+  "description": "گفت‌وگویی کوتاه میان سیمین آوا و استاد نواساز: چرا صدا گاهی با ساز جور نمی‌شود، و چطور با گوش دادن و زمزمه هم‌کوک شویم.\n\n🎙️ استودیوی هوشمند نوا: صدات رو ضبط کن، با هوش مصنوعی نمره بگیر و با مربی‌های نوا تمرین کن\n👉 https://studionava.ir\n📻 رادیو نوا، هر روز یک برنامهٔ تازه: https://studionava.ir/radio\n📻 رادیو ۲۴ ساعته نوا · تلگرام: https://t.me/studonava\n\nاین ویدیو با کمک هوش مصنوعی ساخته شده است.",
+  "tags": [
+    "هم کوک",
+    "آواز با ساز",
+    "تمرین آواز",
+    "گفتگو",
+    "کارائوکه",
+    "استودیو نوا",
+    "shorts"
+  ],
+  "scenes": [
+    {
+      "kicker": "گفت‌وگوی شبانه",
+      "onScreen": "چرا صدایم\nبا ساز جور نمی‌شود؟",
+      "visual": "Traditional Persian sitting room: floor cushions, setar, brass mic, samovar, candles",
+      "lines": [
+        {
+          "speaker": "simin",
+          "text": "استاد، خیلی از شنونده‌ها می‌پرسند چرا وقتی همراهِ ساز می‌خوانند، صدایشان کمی بالاتر یا پایین‌تر از ساز است."
+        },
+        {
+          "speaker": "navasaz",
+          "text": "چون پیش از خواندن، به ساز گوش نداده‌اند. اول گوش باید نت را بگیرد، بعد حنجره."
+        }
+      ]
+    },
+    {
+      "kicker": "گام اول",
+      "onScreen": "اول گوش کنید\nبعد زمزمه",
+      "visual": "Close-up of a just-plucked setar string, two golden ribbons merging into one",
+      "lines": [
+        {
+          "speaker": "navasaz",
+          "text": "یک نت روی ساز بزنید و فقط گوش کنید. بعد با لب‌های بسته همان نت را زمزمه کنید، تا صدایتان در صدای ساز گم شود."
+        },
+        {
+          "speaker": "simin",
+          "text": "یعنی وقتی دیگر دو صدا شنیده نمی‌شود، هم‌کوک شده‌ایم؟"
+        },
+        {
+          "speaker": "navasaz",
+          "text": "دقیقاً. وقتی دو صدا یکی شوند، آن لرزشِ موج‌دار از میان می‌رود."
+        }
+      ]
+    },
+    {
+      "kicker": "گام دوم",
+      "onScreen": "از زمزمه\nبه «آ»",
+      "visual": "Tea steam and a golden ribbon from the brass mic braiding into one",
+      "lines": [
+        {
+          "speaker": "navasaz",
+          "text": "حالا دهان را آرام باز کنید و همان نت را با «آ» ادامه دهید. اگر صدا لغزید، دوباره به زمزمه برگردید."
+        },
+        {
+          "speaker": "simin",
+          "text": "پس زمزمه مثلِ نقشهٔ راه است؛ هر وقت گم شدیم، به آن برمی‌گردیم."
+        }
+      ]
+    },
+    {
+      "kicker": "نوبت شما",
+      "onScreen": "آهنگ خودتان را بیاورید\nو همراهش بخوانید",
+      "visual": "Vintage headphones beside the brass mic and a setar, golden music-smoke",
+      "lines": [
+        {
+          "speaker": "simin",
+          "text": "در بخشِ کارائوکهٔ استودیو نوا می‌توانید آهنگِ خودتان را بارگذاری کنید و همراهش بخوانید."
+        },
+        {
+          "speaker": "navasaz",
+          "text": "و پس از خواندن، نمرهٔ هوشمندِ اجرایتان را بگیرید. اول گوش، بعد صدا!"
+        }
+      ]
+    }
+  ],
+  "endCard": "آهنگ خودتان را بخوانید\nstudionava.ir",
+  "pinnedComment": "شما با کدوم ساز راحت‌تر هم‌کوک می‌شید؟ 🎶",
+  "checks": {
+    "original": true,
+    "musicFromNavaArchive": true
+  },
+  "approved": true
+}
