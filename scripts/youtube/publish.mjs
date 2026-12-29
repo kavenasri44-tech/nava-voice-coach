@@ -35,7 +35,8 @@ const norm = (s) =>
   String(s)
     .replace(/[\u064B-\u065F\u0670]/g, "") // diacritics
     .replace(/[\u200c\u200f\u200e]/g, " ")
-    .replace(/ي/g, "ی")
+    .replace(/[يئ]/g, "ی") // ملائک = ملایک on Ganjoor
+    .replace(/[أإ]/g, "ا")
     .replace(/ك/g, "ک")
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .replace(/\s+/g, " ")
