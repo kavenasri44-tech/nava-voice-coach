@@ -1,6 +1,6 @@
 // Nava daily YouTube publisher.
 // Reads content/youtube/<date>.json (Tehran date), checks originality and poems,
-// makes narration with Gemini TTS in each character's fixed voice, renders brand
+// makes narration (one free edge-tts narrator by default, or Gemini per-character voices), renders brand
 // scenes with headless Chrome, assembles an MP4 with ffmpeg, then uploads it to
 // YouTube as private with publishAt = 21:00 Tehran.
 import fs from "node:fs";
@@ -13,6 +13,10 @@ const OUT = path.join(ROOT, "build/youtube");
 const DRY = String(process.env.DRY_RUN || "").toLowerCase() === "true";
 const TTS_MODELS = ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
 const SAMPLE_RATE = 24000;
+// "edge" = free Microsoft neural voice, one narrator for every video (default).
+// "gemini" = per-character Gemini voices (needs a paid Gemini API project).
+const TTS_PROVIDER = (process.env.TTS_PROVIDER || "edge").toLowerCase();
+const NARRATOR_VOICE = process.env.NARRATOR_VOICE || "fa-IR-DilaraNeural";
 const PUBLISH_HOUR_TEHRAN = "21:00";
 
 const log = (...a) => console.log("[youtube]", ...a);
@@ -101,6 +105,26 @@ function quotedPoems(pkg) {
 }
 
 // ---------- TTS ----------
+// Writes narration for one scene to a 24 kHz mono WAV file.
+async function narrate(text, character, wavFile) {
+  if (TTS_PROVIDER === "gemini") return writeWav(wavFile, await tts(text, character));
+  const txt = wavFile.replace(/\.wav$/, ".txt");
+  const mp3 = wavFile.replace(/\.wav$/, ".mp3");
+  fs.writeFileSync(txt, text);
+  let err = "";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      execFileSync("edge-tts", ["--voice", NARRATOR_VOICE, "--rate=-5%", "-f", txt, "--write-media", mp3], { stdio: "pipe" });
+      execFileSync("ffmpeg", ["-y", "-i", mp3, "-ar", String(SAMPLE_RATE), "-ac", "1", wavFile], { stdio: "ignore" });
+      return;
+    } catch (e) {
+      err = String(e.stderr || e.message).slice(0, 400);
+      await new Promise((r) => setTimeout(r, 5000 * (attempt + 1)));
+    }
+  }
+  fail(`Narration (edge-tts, ${NARRATOR_VOICE}) failed: ${err}`);
+}
+
 async function tts(text, character) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) fail("GEMINI_API_KEY secret is missing.");
@@ -309,7 +333,7 @@ for (const [i, scene] of pkg.scenes.entries()) {
   const character = cast[scene.character || pkg.character];
   if (!character) fail(`Unknown character "${scene.character || pkg.character}" in scene ${i + 1}.`);
   const wav = path.join(OUT, `s${i}.wav`);
-  writeWav(wav, await tts(scene.narration, character));
+  await narrate(scene.narration, character, wav);
   const png = path.join(OUT, `s${i}.png`);
   shoot(sceneHtml({ text: scene.onScreen, kicker: scene.kicker, character, vertical }), png, vertical);
   parts.push({ png, wav, seconds: dur(wav) + 0.6 });
