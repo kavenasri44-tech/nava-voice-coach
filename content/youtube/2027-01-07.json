@@ -1,0 +1,53 @@
+{
+  "format": "short",
+  "character": "sedasaz",
+  "title": "هوای خشک زمستان و صدای گرفته؛ سه عادت ساده | دکتر صداساز 🎙️ #shorts",
+  "description": "دکتر صداساز سه عادت ساده برای صدای زمستانی می‌گوید: آب ولرم جرعه‌جرعه، چند دقیقه بخار، و پچ‌پچ نکردن.\n\n🎙️ استودیوی هوشمند نوا: صدات رو ضبط کن، با هوش مصنوعی نمره بگیر و با مربی‌های نوا تمرین کن\n👉 https://studionava.ir\n📻 رادیو نوا، هر روز یک برنامهٔ تازه: https://studionava.ir/radio\n📻 رادیو ۲۴ ساعته نوا · تلگرام: https://t.me/studonava\n\nاین ویدیو با کمک هوش مصنوعی ساخته شده است.\n\nاین محتوا جایگزین مشاوره پزشکی نیست.",
+  "tags": [
+    "مراقبت از صدا",
+    "گرفتگی صدا",
+    "صداسازی",
+    "زمستان",
+    "دکتر صداساز",
+    "رادیو نوا",
+    "shorts"
+  ],
+  "scenes": [
+    {
+      "onScreen": "زمستان که می‌رسد\nصدایتان خش دارد؟",
+      "visual": "Dr Sedasaz in a warm dim study, frosted window with snow, radiator, brass mic",
+      "narration": "سلام، من دکتر صداساز هستم. هوای گرمِ بخاری و شوفاژ در زمستان خشک است، و تارهای صوتی پیش از هر جای دیگری این خشکی را حس می‌کنند."
+    },
+    {
+      "kicker": "عادت ۱",
+      "onScreen": "آب ولرم\nجرعه‌جرعه، در تمام روز",
+      "visual": "Tulip glass of lukewarm water, brass carafe, candle refracted, frosted window",
+      "narration": "به‌جای یک لیوانِ بزرگ در شب، در طولِ روز جرعه‌جرعه آبِ ولرم بنوشید. رطوبتی که کم‌کم به بدن می‌رسد، تارهای صوتی را نرم نگه می‌دارد."
+    },
+    {
+      "kicker": "عادت ۲",
+      "onScreen": "چند دقیقه بخار\nپیش از خواب",
+      "visual": "Bowl of hot water, golden steam, folded towel, chamomile, winter window",
+      "narration": "شب‌ها چند دقیقه بخارِ آبِ گرم را از فاصله‌ای امن و آرام فرو ببرید. اگر دستگاهِ بخور دارید، آن را در اتاق‌خواب روشن بگذارید."
+    },
+    {
+      "kicker": "عادت ۳",
+      "onScreen": "پچ‌پچ کردن\nاستراحت صدا نیست",
+      "visual": "Hushed scene: brass mic with a faint wisp of golden smoke, small candle, snow outside",
+      "narration": "و یک باورِ نادرست: پچ‌پچ به صدا استراحت نمی‌دهد. نجوای پرزور، حنجره را خسته‌تر می‌کند. وقتی صدایتان گرفته است، کم و آرام با صدای معمولی حرف بزنید."
+    },
+    {
+      "kicker": "نشانهٔ هشدار",
+      "onScreen": "بیش از دو هفته گرفته ماند؟\nبه پزشک سر بزنید",
+      "visual": "Steam-misted night window, snowy rooftops, brass mic, tea glass and rose on the sill",
+      "narration": "اگر گرفتگیِ صدا بیش از دو هفته ماند، حتماً به پزشکِ گوش و حلق و بینی مراجعه کنید. برنامهٔ مراقبت از صدا در رادیو نوا را هم بشنوید."
+    }
+  ],
+  "endCard": "صدایتان را ضبط کنید و نمره بگیرید\nstudionava.ir",
+  "pinnedComment": "شما زمستان‌ها برای صداتون چه کار می‌کنید؟ 🎙️",
+  "checks": {
+    "original": true,
+    "musicFromNavaArchive": true
+  },
+  "approved": true
+}

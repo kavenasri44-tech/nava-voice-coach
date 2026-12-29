@@ -1,0 +1,89 @@
+{
+  "format": "short",
+  "type": "dialogue",
+  "character": "parvaz",
+  "characters": [
+    "parvaz",
+    "sedasaz"
+  ],
+  "title": "تحریر بزنیم، اما گلو را نخراشیم؛ گفت‌وگوی استاد پرواز و دکتر صداساز 🎙️ #shorts",
+  "description": "استاد پرواز و دکتر صداساز از تحریر در آواز ایرانی می‌گویند: آهسته شروع کنید، با نفس بخوانید نه با زور، و نشانه‌های هشدار را بشناسید.\n\n🎙️ استودیوی هوشمند نوا: صدات رو ضبط کن، با هوش مصنوعی نمره بگیر و با مربی‌های نوا تمرین کن\n👉 https://studionava.ir\n📻 رادیو نوا، هر روز یک برنامهٔ تازه: https://studionava.ir/radio\n📻 رادیو ۲۴ ساعته نوا · تلگرام: https://t.me/studonava\n\nاین ویدیو با کمک هوش مصنوعی ساخته شده است.\n\nاین محتوا جایگزین مشاوره پزشکی نیست.",
+  "tags": [
+    "تحریر",
+    "آواز ایرانی",
+    "مراقبت از صدا",
+    "گفتگو",
+    "استاد پرواز",
+    "دکتر صداساز",
+    "shorts"
+  ],
+  "scenes": [
+    {
+      "kicker": "گفت‌وگوی شبانه",
+      "onScreen": "تحریر\nبا زور یا با نفس؟",
+      "visual": "Ostad Parvaz and Dr Sedasaz on floor cushions facing each other, brass mic between them, rainy window",
+      "lines": [
+        {
+          "speaker": "parvaz",
+          "text": "دکتر، شاگردانِ جوان گاهی خیال می‌کنند تحریرِ زیبا یعنی فشارِ بیشتر به گلو."
+        },
+        {
+          "speaker": "sedasaz",
+          "text": "و درست همین‌جاست که حنجره خسته می‌شود. تحریر از نفسِ پیوسته جان می‌گیرد، نه از زورِ گردن."
+        }
+      ]
+    },
+    {
+      "kicker": "آهسته آغاز کنید",
+      "onScreen": "دانه‌دانه\nمثل قطره‌های باران",
+      "visual": "Old copper rain spout, single golden-lit raindrops falling one by one",
+      "lines": [
+        {
+          "speaker": "parvaz",
+          "text": "من همیشه می‌گویم تحریر را اول آهسته بزنید؛ دانه‌دانه، مثلِ قطره‌هایی که از ناودان می‌چکد."
+        },
+        {
+          "speaker": "sedasaz",
+          "text": "از نگاهِ پزشکی هم درست است. وقتی آهسته تمرین می‌کنید، حنجره حرکت را بی‌فشار یاد می‌گیرد و بعد تند شدن آسان‌تر است."
+        }
+      ]
+    },
+    {
+      "kicker": "نشانهٔ هشدار",
+      "onScreen": "سوزش یا خش؟\nهمان‌جا بایستید",
+      "visual": "Wide traditional music room on a rainy night, cushions, candles, brass mic",
+      "lines": [
+        {
+          "speaker": "sedasaz",
+          "text": "اگر هنگامِ تحریر گلویتان سوخت یا صدا خش برداشت، همان لحظه بایستید، کمی آب بنوشید و استراحت کنید."
+        },
+        {
+          "speaker": "parvaz",
+          "text": "تحریری که با درد بیاید، به گوشِ شنونده هم درد می‌رساند."
+        }
+      ]
+    },
+    {
+      "kicker": "نوبت شما",
+      "onScreen": "یک تحریر کوتاه\nده بار، آرام",
+      "visual": "Brass mic alone with a glass of water and candle, golden smoke in small rhythmic loops",
+      "lines": [
+        {
+          "speaker": "parvaz",
+          "text": "امشب فقط یک تحریرِ کوتاه و آرام را ده بار تکرار کنید."
+        },
+        {
+          "speaker": "sedasaz",
+          "text": "و آن را در استودیو نوا ضبط کنید تا ببینید صدایتان در پایانِ تمرین هنوز روشن مانده است یا نه."
+        }
+      ]
+    }
+  ],
+  "endCard": "تمرینتان را ضبط کنید\nstudionava.ir",
+  "pinnedComment": "تحریر برای شما سخت‌ترین بخش آوازه یا ساده‌ترینش؟ 🎙️",
+  "checks": {
+    "original": true,
+    "musicFromNavaArchive": true
+  },
+  "approved": true
+}

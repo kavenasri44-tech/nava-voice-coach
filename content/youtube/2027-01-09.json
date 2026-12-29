@@ -1,0 +1,58 @@
+{
+  "format": "short",
+  "character": "nava",
+  "title": "چالش هفته با نوا: «من از آن روز که در بند توام آزادم» 🏆 #shorts",
+  "description": "چالش این هفته نوا: بیت نخست غزل ۳۷۱ سعدی. اجرایت را در استودیو نوا ضبط کن و نمرهٔ هوش مصنوعی بگیر؛ اجراهای برتر هفته به رادیو نوا معرفی می‌شوند. متن شعر از گنجور.\n\n🎙️ استودیوی هوشمند نوا: صدات رو ضبط کن، با هوش مصنوعی نمره بگیر و با مربی‌های نوا تمرین کن\n👉 https://studionava.ir\n📻 رادیو نوا، هر روز یک برنامهٔ تازه: https://studionava.ir/radio\n📻 رادیو ۲۴ ساعته نوا · تلگرام: https://t.me/studonava\n\nاین ویدیو با کمک هوش مصنوعی ساخته شده است.",
+  "tags": [
+    "چالش هفته",
+    "سعدی",
+    "چالش آواز",
+    "غزل سعدی",
+    "رادیو نوا",
+    "استودیو نوا",
+    "shorts"
+  ],
+  "poems": [
+    {
+      "ganjoor": "/saadi/divan/ghazals/sh371",
+      "lines": [
+        "من از آن روز که در بند توام آزادم",
+        "پادشاهم که به دست تو اسیر افتادم"
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "kicker": "چالش هفته",
+      "onScreen": "یک بیت سعدی\nو صدای شما",
+      "visual": "Nava leaning into a brass mic in a candlelit studio, purple and gold glow",
+      "narration": "سلام، من نوا هستم و چالشِ تازهٔ این هفته رسید! این بار سراغِ سعدی رفته‌ایم، استادِ سخنِ ساده و دلنشین."
+    },
+    {
+      "kicker": "سعدی · غزل ۳۷۱",
+      "onScreen": "من از آن روز که در بند توام آزادم\nپادشاهم که به دست تو اسیر افتادم",
+      "visual": "Shiraz garden at night, roses, reflecting pool, cypresses, lanterns",
+      "narration": "من از آن روز که در بندِ توام، آزادم. پادشاهم که به دستِ تو اسیر افتادم."
+    },
+    {
+      "kicker": "راز اجرا",
+      "onScreen": "«آزادم» را رها کنید\n«اسیر» را آرام بکشید",
+      "visual": "Open brass birdcage on a sill, a golden bird of light flying into the night sky",
+      "narration": "رازِ این بیت در تضادِ آن است. واژهٔ آزادم را باز و رها بخوانید، و اسیر افتادم را نرم‌تر و آرام‌تر، تا شنونده خودِ معنا را بشنود."
+    },
+    {
+      "kicker": "شرکت در چالش",
+      "onScreen": "ضبط کنید و نمره بگیرید\nبرترین‌ها به رادیو نوا",
+      "visual": "Small candlelit stage, spotlight on the brass mic, rose at its base, big golden spiral",
+      "narration": "این بیت را در استودیو نوا ضبط کنید و نمرهٔ هوش مصنوعی را بگیرید. اجراهای برترِ هفته به رادیو نوا معرفی می‌شوند. منتظرِ صدایتان هستم!"
+    }
+  ],
+  "endCard": "در چالش این هفته شرکت کنید\nstudionava.ir",
+  "pinnedComment": "اجرات رو ضبط کردی؟ نمره‌ات رو اینجا بنویس 🏆",
+  "checks": {
+    "original": true,
+    "musicFromNavaArchive": true,
+    "poemsVerified": true
+  },
+  "approved": true
+}
