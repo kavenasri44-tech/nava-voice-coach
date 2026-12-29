@@ -36,13 +36,17 @@ jobs:
         with:
           node-version: "20"
       - name: Install ffmpeg and Persian fonts
+        timeout-minutes: 12
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra > /dev/null
+          for i in 1 2 3; do
+            timeout 240 sudo apt-get update -qq && timeout 300 sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra > /dev/null && break
+            echo "::warning::apt attempt $i failed, retrying"; sleep 10
+          done
+          command -v ffmpeg >/dev/null || { echo "::error::ffmpeg install failed"; exit 1; }
           # Vazirmatn (subtitles) locally too, so text never depends on Google Fonts at render time.
-          sudo apt-get install -y -qq fonts-vazirmatn > /dev/null 2>&1 || true
+          timeout 120 sudo apt-get install -y -qq fonts-vazirmatn > /dev/null 2>&1 || true
           mkdir -p ~/.local/share/fonts
-          curl -fsSL -o /tmp/vazirmatn.zip https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip \
+          curl -fsSL --max-time 60 -o /tmp/vazirmatn.zip https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip \
             && unzip -qo /tmp/vazirmatn.zip 'fonts/ttf/*' -d /tmp/vazirmatn && cp /tmp/vazirmatn/fonts/ttf/*.ttf ~/.local/share/fonts/ \
             || echo "::warning::Vazirmatn download failed; using Google Fonts / Noto fallback"
           fc-cache -f > /dev/null

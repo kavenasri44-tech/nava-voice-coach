@@ -416,7 +416,7 @@ function cineBadgeHtml(character, vertical) {
 // End card over the darkened art: tazhib corners, calligraphic gold headline, studionava.ir.
 function cineEndHtml(text, vertical) {
   const [head, ...rest] = String(text).split("\n");
-  const sub = rest.filter((l) => !/studionava\.ir/i.test(l)).join(" ");
+  const sub = rest.map((l) => l.replace(/studionava\.ir/gi, "").trim()).filter(Boolean).join(" ");
   return overlayPage(vertical, `${tazhibCss(vertical ? 380 : 320, 0.7)}
 .shade{position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 50% 50%, rgba(10,10,12,.3), rgba(10,10,12,.85))}
 .box{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${vertical ? 38 : 26}px;text-align:center;padding:0 80px}
