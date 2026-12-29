@@ -50,6 +50,28 @@
         "@context": "https://schema.org",
         "@graph": [
           {
+            "@type": "Organization",
+            "@id": "https://studionava.ir/#organization",
+            "name": "استودیو نوا",
+            "alternateName": ["نوا", "Studio Nava"],
+            "url": "https://studionava.ir/",
+            "logo": "https://studionava.ir/pwa-512x512.png",
+            "sameAs": [
+              "https://www.youtube.com/@studio_nava",
+              "https://t.me/studonava",
+              "https://www.instagram.com/studio4nava"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://studionava.ir/#website",
+            "name": "استودیو نوا",
+            "alternateName": "نوا",
+            "url": "https://studionava.ir/",
+            "inLanguage": "fa",
+            "publisher": { "@id": "https://studionava.ir/#organization" }
+          },
+          {
             "@type": "WebApplication",
             "name": "نوا",
             "alternateName": "Nava Voice Coach",
@@ -58,7 +80,7 @@
             "operatingSystem": "All",
             "url": "https://studionava.ir/",
             "sameAs": [
-              "https://www.instagram.com/studio4nava/",
+              "https://www.instagram.com/studio4nava",
               "https://www.youtube.com/@studio_nava",
               "https://t.me/studonava"
             ],

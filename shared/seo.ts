@@ -1,3 +1,5 @@
+import { HOME_CONTENT, HOME_SEO, ROUTE_CONTENT, type SeoPageContent } from './seo-content.ts';
+
 export interface SitemapTrackEntry {
   id: string;
   createdAt?: string;
@@ -159,13 +161,13 @@ export function buildSitemapXml(
 export interface SeoRoute { path: string; title: string; description: string; priority: string }
 
 export const SEO_ROUTES: SeoRoute[] = [
-  { path: '/hafez', title: 'فال حافظ صوتی رایگان | استودیو نوا', description: 'نیت کن و فال حافظ را با صدای گرم و تفسیر کوتاه رایگان بشنو؛ بدون ثبت‌نام در استودیو نوا.', priority: '0.95' },
-  { path: '/voice-card', title: 'کارت شخصیت صدا؛ صدات چند ساله‌ست؟ | استودیو نوا', description: '۱۰ ثانیه بخون و کارت شخصیت صدات را رایگان بگیر؛ سن صدا، حال‌وهوا و رنگ صدایت را کشف کن.', priority: '0.95' },
+  { path: '/hafez', title: 'فال حافظ صوتی رایگان | استودیو نوا', description: 'نیت کن و فال حافظ آنلاین را با تعبیر شاعرانه رایگان بگیر، بدون ثبت‌نام؛ بعد همان بیت را با صدای خودت بخوان و ضبط کن.', priority: '0.95' },
+  { path: '/voice-card', title: 'کارت شخصیت صدا؛ صدای تو چه حال‌وهوایی دارد؟ | استودیو نوا', description: 'چند ثانیه حرف بزن یا به سه پرسش شاعرانه جواب بده و کارت رایگان حال‌وهوای صدات را با شاعر و ساز هم‌طنین بگیر.', priority: '0.95' },
   { path: '/challenge', title: 'چالش هفتگی آواز و دکلمه | استودیو نوا', description: 'در چالش هفتگی رایگان آواز و دکلمه شرکت کن، اجرا منتشر کن و از جامعه نوا بازخورد بگیر.', priority: '0.9' },
   { path: '/radio', title: 'رادیو نوا ۲۴ساعته؛ موسیقی، گفتگو و آموزش صدا', description: 'رادیوی آنلاین ۲۴ساعته فارسی با موسیقی، دکلمه، آموزش آواز و گفتگو؛ بدون وقفه گوش بده.', priority: '0.9' },
   { path: '/studio', title: 'استودیو ضبط آنلاین رایگان | استودیو نوا', description: 'صدایت را آنلاین ضبط کن، موج صدا و پوستر بساز و با مربی هوشمند آواز تمرین کن؛ کاملاً رایگان.', priority: '0.9' },
   { path: '/coaches', title: 'مربی هوشمند آواز و بیان | استودیو نوا', description: 'با مربی‌های هوشمند آواز سنتی، بیان و فن سخنوری، سلامت صدا و تئوری موسیقی رایگان تمرین کن.', priority: '0.85' },
-  { path: '/karaoke', title: 'کارائوکه فارسی آنلاین رایگان | استودیو نوا', description: 'با متن ترانه‌های فارسی کارائوکه بخوان و صدایت را ضبط و منتشر کن.', priority: '0.85' },
+  { path: '/karaoke', title: 'کارائوکه فارسی آنلاین رایگان | استودیو نوا', description: 'آهنگ دلخواهت را بارگذاری کن، صدای خواننده را کم کن، با متن هم‌زمان ترانه (LRC) بخوان و اجرایت را ضبط کن و امتیاز بگیر.', priority: '0.85' },
   { path: '/community', title: 'جامعه هنرمندان نوا؛ اجراهای آواز و دکلمه', description: 'اجراهای کاربران را بشنو، دنبال کن و اجرای خودت را با جامعه فارسی موسیقی و شعر به اشتراک بگذار.', priority: '0.8' },
   { path: '/discover', title: 'کشف موسیقی و اجراهای تازه | استودیو نوا', description: 'تازه‌ترین اجراها، آثار آرشیوی و پیشنهادهای موسیقی فارسی را در استودیو نوا کشف کن.', priority: '0.8' },
 ];
@@ -210,56 +212,172 @@ function applyPageMeta(
   return out;
 }
 
-function semanticBlock(heading: string, description: string, links: Array<{ href: string; label: string }>, extra = ''): string {
+const SEO_BLOCK_START = '<!--nava-seo:start-->';
+const SEO_BLOCK_END = '<!--nava-seo:end-->';
+
+// Styles for the prerendered block. React's createRoot().render() replaces
+// every child of #root on its first commit, so on a normal visit this text is
+// swapped for the app. The short delayed fade only avoids a flash of plain text
+// on fast loads; the content is never hidden: it is fully visible after ~1s for
+// crawlers and visitors without JavaScript.
+const SEO_STYLE = [
+  '    <style data-seo-style="true">',
+  '      #root>[data-seo-content]{box-sizing:border-box;max-width:46rem;margin:0 auto;padding:2.5rem 1.25rem 5rem;line-height:1.95;font-size:1rem;color:#d8d4cc;text-align:right;animation:nava-seo-in .35s ease-out .9s both}',
+  '      #root>[data-seo-content] h1{font-size:1.6rem;line-height:1.5;font-weight:700;color:#F5B544;margin:0 0 1rem}',
+  '      #root>[data-seo-content] h2{font-size:1.2rem;line-height:1.6;font-weight:700;color:#F5F5F2;margin:2rem 0 .6rem}',
+  '      #root>[data-seo-content] h3{font-size:1rem;line-height:1.7;font-weight:600;color:#F5F5F2;margin:1.2rem 0 .3rem}',
+  '      #root>[data-seo-content] p{margin:0 0 .8rem}',
+  '      #root>[data-seo-content] a{color:#F5B544;text-decoration:underline}',
+  '      #root>[data-seo-content] ul{list-style:disc;padding-inline-start:1.25rem;margin:0}',
+  '      @keyframes nava-seo-in{from{opacity:0}to{opacity:1}}',
+  '    </style>',
+].join('\n');
+
+function semanticBlock(
+  heading: string,
+  description: string,
+  links: Array<{ href: string; label: string }>,
+  extra = '',
+  content?: SeoPageContent
+): string {
   const nav = links
-    .map((l) => `        <li><a href="${escapeHtml(l.href)}">${escapeHtml(l.label)}</a></li>`)
+    .map((l) => `          <li><a href="${escapeHtml(l.href)}">${escapeHtml(l.label)}</a></li>`)
     .join('\n');
+  const body: string[] = [];
+  if (content) {
+    for (const p of content.intro) body.push(`      <p>${escapeHtml(p)}</p>`);
+    for (const section of content.sections) {
+      body.push('      <section>');
+      body.push(`        <h2>${escapeHtml(section.heading)}</h2>`);
+      for (const p of section.paragraphs) body.push(`        <p>${escapeHtml(p)}</p>`);
+      body.push('      </section>');
+    }
+    if (content.faqs.length) {
+      body.push('      <section>');
+      body.push('        <h2>پرسش‌های پرتکرار</h2>');
+      for (const f of content.faqs) {
+        body.push(`        <h3>${escapeHtml(f.q)}</h3>`);
+        body.push(`        <p>${escapeHtml(f.a)}</p>`);
+      }
+      body.push('      </section>');
+    }
+  } else {
+    body.push(`      <p>${escapeHtml(description)}</p>`);
+  }
   return [
+    `    ${SEO_BLOCK_START}`,
     '    <main data-seo-content="true" lang="fa" dir="rtl">',
     `      <h1>${escapeHtml(heading)}</h1>`,
-    `      <p>${escapeHtml(description)}</p>`,
+    ...body,
     ...(extra ? [`      ${extra}`] : []),
     '      <nav aria-label="بخش‌های استودیو نوا">',
+    '        <h2>بخش‌های استودیو نوا</h2>',
     '        <ul>',
     nav,
     '        </ul>',
     '      </nav>',
     '    </main>',
+    `    ${SEO_BLOCK_END}`,
   ].join('\n');
 }
 
+function faqJsonLd(content: SeoPageContent | undefined, url: string): Record<string, unknown> | null {
+  if (!content || !content.faqs.length) return null;
+  return {
+    '@type': 'FAQPage',
+    '@id': `${url}#faq`,
+    url,
+    inLanguage: 'fa',
+    mainEntity: content.faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  };
+}
+
 function injectIntoRoot(html: string, block: string, jsonLd?: unknown): string {
-  let out = html;
+  // The base HTML may already carry the home page's prerendered block and
+  // JSON-LD (added at build time); drop them so each page has exactly one.
+  let out = html.replace(/\s*<script type="application\/ld\+json" data-seo-jsonld="true">[\s\S]*?<\/script>/g, '');
+  if (!out.includes('data-seo-style="true"')) {
+    out = out.replace('</head>', () => `${SEO_STYLE}\n  </head>`);
+  }
   if (jsonLd) {
     const script = `    <script type="application/ld+json" data-seo-jsonld="true">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>`;
-    out = out.replace('</head>', `${script}\n  </head>`);
+    out = out.replace('</head>', () => `${script}\n  </head>`);
+  }
+  const startIdx = out.indexOf(SEO_BLOCK_START);
+  const endIdx = out.indexOf(SEO_BLOCK_END);
+  if (startIdx !== -1 && endIdx > startIdx) {
+    const lineStart = out.lastIndexOf('\n', startIdx) + 1;
+    return out.slice(0, lineStart) + block + out.slice(endIdx + SEO_BLOCK_END.length);
   }
   if (/<div id="root">\s*<\/div>/.test(out)) {
-    return out.replace(/<div id="root">\s*<\/div>/, `<div id="root">\n${block}\n    </div>`);
+    return out.replace(/<div id="root">\s*<\/div>/, () => `<div id="root">\n${block}\n    </div>`);
   }
-  return out.replace('</body>', `${block}\n  </body>`);
+  return out.replace('</body>', () => `${block}\n  </body>`);
+}
+
+function navLinks(base: string, currentPath: string): Array<{ href: string; label: string }> {
+  return [
+    ...(currentPath === '/' ? [] : [{ href: `${base}/`, label: 'خانه استودیو نوا' }]),
+    ...SEO_ROUTES.filter((r) => r.path !== currentPath).map((r) => ({
+      href: `${base}${r.path}`,
+      label: r.title.split('|')[0].trim(),
+    })),
+  ];
 }
 
 export function injectRouteSeo(html: string, origin: string, route: SeoRoute): string {
   const base = normalizeOrigin(origin);
   const url = `${base}${route.path}`;
   const heading = route.title.split('|')[0].trim();
-  const links = [
-    { href: `${base}/`, label: 'خانه استودیو نوا' },
-    ...SEO_ROUTES.filter((r) => r.path !== route.path).map((r) => ({
-      href: `${base}${r.path}`,
-      label: r.title.split('|')[0].trim(),
-    })),
-  ];
+  const content = ROUTE_CONTENT[route.path];
   const out = applyPageMeta(html, { title: route.title, description: route.description, url });
-  return injectIntoRoot(out, semanticBlock(heading, route.description, links), {
+  const faq = faqJsonLd(content, url);
+  return injectIntoRoot(out, semanticBlock(heading, route.description, navLinks(base, route.path), '', content), {
     '@context': 'https://schema.org',
-    '@type': 'WebPage',
-    name: route.title,
-    description: route.description,
-    url,
-    inLanguage: 'fa',
-    isPartOf: { '@type': 'WebSite', name: 'استودیو نوا', url: `${base}/` },
+    '@graph': [
+      {
+        '@type': 'WebPage',
+        '@id': `${url}#webpage`,
+        name: route.title,
+        description: route.description,
+        url,
+        inLanguage: 'fa',
+        isPartOf: { '@type': 'WebSite', '@id': `${base}/#website`, name: 'استودیو نوا', url: `${base}/` },
+      },
+      ...(faq ? [faq] : []),
+    ],
+  });
+}
+
+/**
+ * Home page (/): Cloudflare serves dist/index.html straight from static assets
+ * (the worker never runs for it), so this is applied at build time by the Vite
+ * plugin in vite.config.ts. Title/meta/canonical stay as written in index.html;
+ * Organization + WebSite JSON-LD live statically in index.html too.
+ */
+export function injectHomeSeo(html: string, origin: string): string {
+  const base = normalizeOrigin(origin);
+  const url = `${base}/`;
+  const faq = faqJsonLd(HOME_CONTENT, url);
+  return injectIntoRoot(html, semanticBlock(HOME_SEO.heading, HOME_SEO.description, navLinks(base, '/'), '', HOME_CONTENT), {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebPage',
+        '@id': `${url}#webpage`,
+        name: HOME_SEO.title,
+        description: HOME_SEO.description,
+        url,
+        inLanguage: 'fa',
+        isPartOf: { '@id': `${base}/#website` },
+        about: { '@id': `${base}/#organization` },
+      },
+      ...(faq ? [faq] : []),
+    ],
   });
 }
 
