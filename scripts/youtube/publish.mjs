@@ -51,13 +51,26 @@ function overlap(a, b) {
   return hit / a.size;
 }
 
+async function getJson(url, tries = 4, ms = 20000) {
+  let last = "";
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(ms) });
+      if (res.ok) return await res.json();
+      last = `HTTP ${res.status}`;
+    } catch (e) {
+      last = e?.name === "TimeoutError" ? `timeout after ${ms / 1000}s` : String(e?.message || e);
+    }
+    if (i < tries - 1) await new Promise((r) => setTimeout(r, 3000 * (i + 1)));
+  }
+  fail(`Could not read ${url}: ${last}`);
+}
+
 async function verifyPoems(pkg) {
   for (const q of pkg.poems || []) {
-    const res = await fetch(
+    const page = await getJson(
       `https://api.ganjoor.net/api/ganjoor/page?url=${encodeURIComponent(q.ganjoor)}`
     );
-    if (!res.ok) fail(`Ganjoor did not answer for ${q.ganjoor} (HTTP ${res.status})`);
-    const page = await res.json();
     const source = norm(page?.poem?.plainText || "");
     for (const line of q.lines) {
       if (!source.includes(norm(line))) fail(`Poem line not found on Ganjoor ${q.ganjoor}: «${line}»`);
@@ -98,6 +111,7 @@ async function tts(text, character) {
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         {
           method: "POST",
+          signal: AbortSignal.timeout(180000),
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify({
             contents: [{ parts: [{ text: `${character.style}\nفقط متن زیر را بخوان و چیزی اضافه نکن:\n\n${text}` }] }],
