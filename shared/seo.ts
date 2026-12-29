@@ -176,8 +176,17 @@ export function seoRouteFor(pathname: string): SeoRoute | undefined {
 
 function setMeta(html: string, attr: 'name' | 'property', key: string, content: string): string {
   const tag = `<meta ${attr}="${key}" content="${escapeHtml(content)}" />`;
-  const re = new RegExp(`<meta ${attr}="${key.replace(/[.*+?^${'{}'}()|[\\]\\\\]/g, '\\$&')}" content="[^"]*"\\s*/?>`);
-  if (re.test(html)) return html.replace(re, tag);
+  // index.html wraps some meta tags over several lines, so allow any whitespace
+  // and replace every copy (a second description tag confuses search engines).
+  const escKey = key.replace(/[.*+?^${'{}'}()|[\\]\\\\]/g, '\\$&');
+  const re = new RegExp(`<meta\\s+${attr}="${escKey}"\\s+content="[^"]*"\\s*/?>`, 'g');
+  if (re.test(html)) {
+    let first = true;
+    return html.replace(re, () => {
+      if (first) { first = false; return tag; }
+      return '';
+    });
+  }
   return html.replace('</title>', `</title>\n    ${tag}`);
 }
 
