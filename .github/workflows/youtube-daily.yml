@@ -14,6 +14,10 @@ on:
         description: "Build and check only, no upload"
         type: boolean
         default: false
+      replace:
+        description: "Delete this date's earlier upload and upload again"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -46,6 +50,7 @@ jobs:
           TTS_PROVIDER: ${{ vars.TTS_PROVIDER || 'edge' }}
           PACKAGE_DATE: ${{ github.event.inputs.date }}
           DRY_RUN: ${{ github.event.inputs.dry_run }}
+          REPLACE: ${{ github.event.inputs.replace }}
         run: node scripts/youtube/publish.mjs
       - name: Keep the rendered video (7 days)
         if: always()

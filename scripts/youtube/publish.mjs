@@ -396,9 +396,23 @@ if (!fs.existsSync(pkgFile)) {
   console.warn(`::warning::No package for ${date}. Nothing published.`);
   process.exit(0);
 }
+const REPLACE = String(process.env.REPLACE || "").toLowerCase() === "true";
 if (fs.existsSync(logFile) && !DRY) {
-  log(`${date} already uploaded, skipping`);
-  process.exit(0);
+  if (!REPLACE) {
+    log(`${date} already uploaded, skipping`);
+    process.exit(0);
+  }
+  // Replace: delete the earlier upload for this date, then build and upload again.
+  const old = JSON.parse(fs.readFileSync(logFile, "utf8")).videoId;
+  if (old) {
+    const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?id=${old}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${await accessToken()}` },
+    });
+    if (!res.ok && res.status !== 404) fail(`Could not delete earlier video ${old}: HTTP ${res.status} ${await res.text()}`);
+    log(`deleted earlier upload ${old}`);
+  }
+  fs.rmSync(logFile);
 }
 const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"));
 const cast = JSON.parse(fs.readFileSync(path.join(CONTENT, "characters.json"), "utf8"));
