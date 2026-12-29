@@ -14,6 +14,10 @@ on:
         description: "Build and check only, no upload"
         type: boolean
         default: false
+      replace:
+        description: "Delete this date's earlier upload and upload again"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -46,6 +50,7 @@ jobs:
           TTS_PROVIDER: ${{ vars.TTS_PROVIDER || 'edge' }}
           PACKAGE_DATE: ${{ github.event.inputs.date }}
           DRY_RUN: ${{ github.event.inputs.dry_run }}
+          REPLACE: ${{ github.event.inputs.replace }}
         run: node scripts/youtube/publish.mjs
       - name: Keep the rendered video (7 days)
         if: always()
@@ -55,6 +60,15 @@ jobs:
           path: build/youtube/*.mp4
           if-no-files-found: ignore
           retention-days: 7
+      - name: Push preview (dry runs only)
+        if: success() && github.event.inputs.dry_run == 'true'
+        run: |
+          mkdir -p /tmp/preview && cp build/youtube/*.mp4 /tmp/preview/ 2>/dev/null || true
+          cp build/youtube/s0.png build/youtube/end.png /tmp/preview/ 2>/dev/null || true
+          rm -f /tmp/preview/seg*.mp4 /tmp/preview/voice.mp4 /tmp/preview/cat.mp4
+          cd /tmp/preview && git init -q -b youtube-preview && git add -A
+          git -c user.name=nava-bot -c user.email=nava-bot@users.noreply.github.com commit -qm "preview ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" youtube-preview
       - name: Commit publish log
         if: success()
         run: |
