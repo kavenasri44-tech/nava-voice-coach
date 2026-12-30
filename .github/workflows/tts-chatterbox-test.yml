@@ -1,0 +1,65 @@
+name: tts-chatterbox-test
+# Manual test only: renders one YouTube package's narration with Chatterbox Persian on the CPU runner
+# and uploads the audio as an artifact. Publishes nothing. No schedule.
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Package date (content/youtube/<date>.json)"
+        required: true
+        default: "2027-01-06"
+      voice:
+        description: "auto (from the package character), female or male"
+        required: true
+        default: "auto"
+        type: choice
+        options: [auto, female, male]
+      max_scenes:
+        description: "Render only the first N scenes (0 = all)"
+        required: false
+        default: "0"
+permissions:
+  contents: read
+concurrency:
+  group: tts-chatterbox-test
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      HF_HOME: ${{ github.workspace }}/.hf
+      CB_CKPT_DIR: ${{ github.workspace }}/.cb-ckpt
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/tts-chatterbox/requirements.txt
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Install Chatterbox (CPU torch)
+        run: |
+          pip install --upgrade pip
+          pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r scripts/tts-chatterbox/requirements.txt
+      - name: Cache model weights (Hugging Face, ~3.2 GB)
+        uses: actions/cache@v4
+        with:
+          path: .hf
+          key: hf-chatterbox-fa-5bb1f6e-db2ce32
+      - name: Render narration
+        run: |
+          /usr/bin/time -v python scripts/tts-chatterbox/render.py --date "${{ inputs.date }}" --voice "${{ inputs.voice }}" --max-scenes "${{ inputs.max_scenes }}" --out out 2> out-time.txt || { cat out-time.txt; exit 1; }
+          grep -E "Elapsed|Maximum resident" out-time.txt || true
+          nproc; free -g
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chatterbox-narration-${{ inputs.date }}-${{ inputs.voice }}
+          path: |
+            out/*.mp3
+            out/*.wav
+            out/report.json
+          retention-days: 14
