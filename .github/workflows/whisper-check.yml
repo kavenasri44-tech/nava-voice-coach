@@ -24,7 +24,7 @@ jobs:
       - name: Install
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q faster-whisper
       - name: Gate
-        run: python3 scripts/whisper-check/gate.py
+        run: python3 scripts/whisper-check/gate2.py
       - uses: actions/upload-artifact@v4
         with:
           name: whisper-gate
