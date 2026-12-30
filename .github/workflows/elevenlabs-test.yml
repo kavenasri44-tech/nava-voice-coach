@@ -1,0 +1,30 @@
+name: elevenlabs-test
+# Test only: renders Persian ElevenLabs TTS samples from branch test/elevenlabs-persian. Publishes nothing.
+on:
+  push:
+    branches: [test/elevenlabs-persian]
+    paths:
+      - ".github/workflows/elevenlabs-test.yml"
+      - "scripts/elevenlabs-test/**"
+permissions:
+  contents: read
+concurrency:
+  group: elevenlabs-test
+  cancel-in-progress: false
+jobs:
+  tts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render samples
+        env:
+          XI_KEY: ${{ secrets.ELEVENLABS_SECRET_KEY }}
+        run: python3 scripts/elevenlabs-test/test.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elevenlabs-tts
+          path: |
+            out/*.mp3
+            out/report.json
+          if-no-files-found: warn
