@@ -1,0 +1,51 @@
+name: voice-tests
+# Unit tests for scripts/voice, key scan, and the voice-of-record guard.
+# Runs on every pull request (no paths filter, so it can be a required check), with a read-only token, no secrets, no network calls to TTS providers.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install ffmpeg (audio QC integration test)
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null)
+      - name: Unit tests
+        run: find scripts/voice -name '*.test.mjs' -print0 | sort -z | xargs -0 node --test
+      - name: Key-pattern scan
+        run: node scripts/voice/security/scan-keys.mjs
+
+  voices-guard:
+    # Fails when the voice of record (voices.json, references, approved lexicon, caps) changes
+    # without the "voice-change-approved" label. Make this a required check on main.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check voice-of-record changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: node scripts/voice/guard/voices-guard.mjs

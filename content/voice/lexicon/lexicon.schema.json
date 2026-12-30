@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studionava.ir/schemas/voice-lexicon.json",
+  "title": "Studio Nava pronunciation lexicon file",
+  "description": "Persistent pronunciation memory. One file per status: approved.json (approved-by-kave), suspected.json, rejected.json. Readings apply to the speaker text only; subtitles and original text never change. Homographs are not replaced globally: they are marked inline per sentence.",
+  "type": "object",
+  "required": ["entries"],
+  "properties": {
+    "_note": { "type": "string" },
+    "entries": { "type": "array", "items": { "$ref": "#/$defs/entry" } }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": ["slug", "word", "reading", "status"],
+      "properties": {
+        "slug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "description": "Latin id; also the audio file name." },
+        "word": { "type": "string", "minLength": 1, "description": "The word exactly as written in scripts (with or without ZWNJ)." },
+        "reading": { "type": "string", "minLength": 1, "description": "Spelling sent to the voice engine, with harakat." },
+        "ipa": { "type": "string" },
+        "romanization": { "type": "string" },
+        "meaning": { "type": "string", "description": "Explanation / meaning in Persian." },
+        "context": {
+          "type": "object",
+          "properties": {
+            "example": { "type": "string", "description": "Example sentence as written." },
+            "exampleSpeaker": { "type": "string", "description": "The same sentence as speaker text." },
+            "where": { "type": "string", "description": "Where it applies (e.g. voice coaching, poetry)." }
+          }
+        },
+        "status": { "enum": ["approved-by-kave", "suspected", "rejected"] },
+        "approvedAt": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "approvedBy": { "type": "string" },
+        "harakatOnly": { "type": "boolean", "description": "true when the reading only adds harakat (safe inside poems)." },
+        "audioSample": { "type": ["string", "null"], "pattern": "^content/voice/lexicon/audio/[a-z0-9-]+\\.mp3$", "description": "Approved recording of the correct reading. Null until recorded." },
+        "sources": { "type": "array", "items": { "type": "string" } },
+        "migratedAt": { "type": "string" },
+        "note": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "approved-by-kave" } } },
+          "then": { "required": ["approvedAt", "meaning", "context"], "properties": { "context": { "required": ["example"] } } }
+        }
+      ]
+    }
+  }
+}

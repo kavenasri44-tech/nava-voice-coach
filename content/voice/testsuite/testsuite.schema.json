@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Studio Nava Persian TTS test suite",
+  "type": "object",
+  "required": ["version", "categories", "items"],
+  "properties": {
+    "_note": { "type": "string" },
+    "version": { "type": "integer" },
+    "categories": { "type": "array", "items": { "type": "string" } },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "category", "text", "expectedSpeakerText", "notes"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^(fp|co|cp|mt|pn|nd|hg)-\\d{2}$" },
+          "category": { "enum": ["formal-prose", "colloquial", "classical-poetry", "music-voice-terms", "proper-names", "numbers-dates-times", "homographs"] },
+          "text": { "type": "string", "description": "Original text = subtitle text. Never changed." },
+          "expectedSpeakerText": { "type": "string", "description": "What the narrator must read." },
+          "notes": { "type": "string" },
+          "kind": { "enum": ["prose", "poem"] },
+          "poet": { "type": "string" },
+          "source": { "type": "object", "required": ["site", "path"], "properties": { "site": { "const": "ganjoor" }, "api": { "type": "string" }, "path": { "type": "string" }, "vOrder": {} } },
+          "listenFor": { "type": "string", "description": "Romanized reading the listener checks." },
+          "expectFlags": { "type": "array", "items": { "type": "string" }, "description": "Bare homographs the normalizer must flag." },
+          "autoCheck": { "type": "string" },
+          "register": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "_note": "Readings Kave rejected. Kept so no engine, agent or migration proposes them again. Never applied.",
+  "entries": [
+    { "slug": "shal-rejected", "word": "شل", "reading": "شَل", "romanization": "shal", "status": "rejected", "note": "Kave rejected «شَل» for the voice-coaching sense; correct reading is «شُل» (see approved.json: shol)." },
+    { "slug": "gulu-rejected", "word": "گلو", "reading": "گولو", "romanization": "gulu", "status": "rejected", "note": "Kave rejected «گولو»; correct reading is «گَلو» (approved.json: galu)." },
+    { "slug": "bit-rejected", "word": "بیت", "reading": "بیت", "romanization": "bit", "status": "rejected", "note": "Kave rejected «bit» (read by all edge-tts editions); correct reading is «beyt» (approved.json: beyt)." }
+  ]
+}

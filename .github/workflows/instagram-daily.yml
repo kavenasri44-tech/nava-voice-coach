@@ -14,8 +14,9 @@ on:
         type: boolean
         default: false
 
+# Least privilege: read-only by default; only the job that commits logs/branches gets write.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: instagram-daily
@@ -24,6 +25,8 @@ concurrency:
 jobs:
   post:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # commits the post log
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

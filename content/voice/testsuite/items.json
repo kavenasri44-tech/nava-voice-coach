@@ -1,0 +1,828 @@
+{
+  "_note": "Standard Persian TTS test suite for Studio Nava. Every candidate engine renders every item; the final choice is made by listening (natural Iranian accent first), with these items as the common script. text = original (subtitles); expectedSpeakerText = what the narrator must read. Poems are verbatim from api.ganjoor.net (source paths given) and never edited. No modern copyrighted poetry.",
+  "version": 1,
+  "categories": [
+    "formal-prose",
+    "colloquial",
+    "classical-poetry",
+    "music-voice-terms",
+    "proper-names",
+    "numbers-dates-times",
+    "homographs"
+  ],
+  "items": [
+    {
+      "id": "fp-01",
+      "category": "formal-prose",
+      "text": "صدای انسان ابزاری زنده است؛ هرچه آن را بهتر بشناسیم، بهتر از آن مراقبت می‌کنیم.",
+      "expectedSpeakerText": "صدای انسان ابزاری زنده است؛ هرچه آن را بهتر بشناسیم، بهتر از آن مراقبت می‌کنیم.",
+      "notes": "جملهٔ آموزشی رسمی؛ مکث کوتاه پس از نقطه‌ویرگول."
+    },
+    {
+      "id": "fp-02",
+      "category": "formal-prose",
+      "text": "پیش از آغاز تمرین، چند نفس عمیق بکشید و شانه‌ها را آزاد کنید.",
+      "expectedSpeakerText": "پیش از آغاز تمرین، چند نفس عمیق بکشید و شانه‌ها را آزاد کنید.",
+      "notes": "«پیش از» رسمی؛ لحن آرام و راهنما."
+    },
+    {
+      "id": "fp-03",
+      "category": "formal-prose",
+      "text": "گلو را باز نگه دارید و صدا را از دیافراگم بفرستید.",
+      "expectedSpeakerText": "گلو را باز نگه دارید و صدا را از دیافراگم بفرستید.",
+      "notes": "واژهٔ تأییدشده: گَلو (galu)."
+    },
+    {
+      "id": "fp-04",
+      "category": "formal-prose",
+      "text": "این بیت از غزل حافظ را آرام و با مکث در میان دو مصراع بخوانید.",
+      "expectedSpeakerText": "این بیت از غزل حافظ را آرام و با مکث در میان دو مصراع بخوانید.",
+      "notes": "واژهٔ تأییدشده: بیت = beyt. مِصراع با کسره."
+    },
+    {
+      "id": "fp-05",
+      "category": "formal-prose",
+      "text": "نوشیدن آب ولرم در طول روز، تارهای صوتی را نرم و آماده نگه می‌دارد.",
+      "expectedSpeakerText": "نوشیدن آب ولرم در طول روز، تارهای صوتی را نرم و آماده نگه می‌دارد.",
+      "notes": "وِلَرم؛ تارهای صوتی (tār-hā-ye sowti)."
+    },
+    {
+      "id": "fp-06",
+      "category": "formal-prose",
+      "text": "استودیو نوا هر شب یک قطعهٔ تازه از موسیقی ایرانی را معرفی می‌کند.",
+      "expectedSpeakerText": "استودیو نوا هر شب یک قطعهٔ تازه از موسیقی ایرانی را معرفی می‌کند.",
+      "notes": "نام برند: نَوا. «قطعهٔ» با همزهٔ اضافه."
+    },
+    {
+      "id": "fp-07",
+      "category": "formal-prose",
+      "text": "در این قسمت، با ساختار ردیف موسیقی دستگاهی و نقش گوشه‌ها آشنا می‌شویم.",
+      "expectedSpeakerText": "در این قسمت، با ساختار ردیف موسیقی دستگاهی و نقش گوشه‌ها آشنا می‌شویم.",
+      "notes": "رَدیف، گوشه‌ها (gushe-hā)."
+    },
+    {
+      "id": "fp-08",
+      "category": "formal-prose",
+      "text": "اگر هنگام خواندن احساس خستگی یا درد کردید، تمرین را متوقف کنید و استراحت کنید.",
+      "expectedSpeakerText": "اگر هنگام خواندن احساس خستگی یا درد کردید، تمرین را متوقف کنید و استراحت کنید.",
+      "notes": "لحن مراقب؛ «متوقف» (motevaghef)."
+    },
+    {
+      "id": "fp-09",
+      "category": "formal-prose",
+      "text": "مِنّت خدای را عَزَّ وَ جَلَّ که طاعتش موجبِ قُربَت است و به شُکر اندرش مَزیدِ نعمت.",
+      "expectedSpeakerText": "مِنّت خدای را عَزَّ وَ جَلَّ که طاعتش موجبِ قُربَت است و به شُکر اندرش مَزیدِ نعمت.",
+      "notes": "نثر کهن (گلستان سعدی، دیباچه)؛ متن عیناً از گنجور. عربیِ «عزّ و جلّ» با اعراب خوانده شود.",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/saadi/golestan/dibache",
+        "path": "/saadi/golestan/dibache",
+        "vOrder": 2,
+        "note": "first sentence of verse 2"
+      }
+    },
+    {
+      "id": "fp-10",
+      "category": "formal-prose",
+      "text": "فک را شل کنید و نفس را آرام بیرون بدهید.",
+      "expectedSpeakerText": "فک را شل کنید و نفس را آرام بیرون بدهید.",
+      "notes": "واژهٔ تأییدشده: شُل (shol)، نه شَل."
+    },
+    {
+      "id": "co-01",
+      "category": "colloquial",
+      "text": "سلام! امروز می‌خوایم با هم یه تمرین ساده‌ی صدا انجام بدیم.",
+      "expectedSpeakerText": "سلام! امروز می‌خوایم با هم یه تمرین ساده‌ی صدا انجام بدیم.",
+      "notes": "گفتاری معیار تهرانی؛ «می‌خوایم» = mikhāym، «یه» = ye.",
+      "register": "colloquial — only where the script is deliberately colloquial; never applied to poems"
+    },
+    {
+      "id": "co-02",
+      "category": "colloquial",
+      "text": "اگه گلوتون خشکه، اول یه لیوان آب بخورید.",
+      "expectedSpeakerText": "اگه گلوتون خشکه، اول یه لیوان آب بخورید.",
+      "notes": "گفتاری؛ گَلو (approved). «بخورید» گفتاری = bokhorid.",
+      "register": "colloquial — only where the script is deliberately colloquial; never applied to poems"
+    },
+    {
+      "id": "co-03",
+      "category": "colloquial",
+      "text": "ببین، این‌جا رو یه کم آروم‌تر بخون، عجله نکن.",
+      "expectedSpeakerText": "ببین، این‌جا رو یه کم آروم‌تر بخون، عجله نکن.",
+      "notes": "«رو» اینجا = را (ro). گفتاری؛ نباید رسمی خوانده شود.",
+      "register": "colloquial — only where the script is deliberately colloquial; never applied to poems"
+    },
+    {
+      "id": "co-04",
+      "category": "colloquial",
+      "text": "دیشب تا دیروقت داشتم سه‌تار تمرین می‌کردم، دستم هنوز درد می‌کنه.",
+      "expectedSpeakerText": "دیشب تا دیروقت داشتم سه‌تار تمرین می‌کردم، دستم هنوز درد می‌کنه.",
+      "notes": "سه‌تار = se-tār؛ «می‌کنه» = mikone.",
+      "register": "colloquial — only where the script is deliberately colloquial; never applied to poems"
+    },
+    {
+      "id": "co-05",
+      "category": "colloquial",
+      "text": "خیلی خوب بود! فقط آخر جمله‌ها رو نخور، تا ته بگو.",
+      "expectedSpeakerText": "خیلی خوب بود! فقط آخر جمله‌ها رو نخور، تا ته بگو.",
+      "notes": "«رو» = را. تأکید بر پایان واژه‌ها (مشکل قطع پایان در نسخه‌های قبلی).",
+      "register": "colloquial — only where the script is deliberately colloquial; never applied to poems"
+    },
+    {
+      "id": "co-06",
+      "category": "colloquial",
+      "text": "نمی‌دونم چرا امروز صدام گرفته، شاید سرما خوردم.",
+      "expectedSpeakerText": "نمی‌دونم چرا امروز صدام گرفته، شاید سرما خوردم.",
+      "notes": "گفتاری؛ «صدام» = sedām.",
+      "register": "colloquial — only where the script is deliberately colloquial; never applied to poems"
+    },
+    {
+      "id": "co-07",
+      "category": "colloquial",
+      "text": "یه نفس عمیق بکش، شونه‌هات رو شل کن، حالا شروع کن.",
+      "expectedSpeakerText": "یه نفس عمیق بکش، شونه‌هات رو شل کن، حالا شروع کن.",
+      "notes": "شُل (approved)؛ «شونه‌هات» = shune-hāt؛ «رو» = را.",
+      "register": "colloquial — only where the script is deliberately colloquial; never applied to poems"
+    },
+    {
+      "id": "cp-01",
+      "category": "classical-poetry",
+      "text": "اَلا یا اَیُّهَا السّاقی! اَدِرْ کَأسَاً و ناوِلْها!\nکه عشق، آسان نمود اوّل ولی افتاد مشکل‌ها",
+      "expectedSpeakerText": "اَلا یا اَیُّهَا السّاقی! اَدِرْ کَأسَاً و ناوِلْها!\nکه عشق، آسان نمود اوّل ولی افتاد مشکل‌ها",
+      "notes": "مطلع غزل نخست حافظ؛ مصراع اول عربی با اعراب. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "حافظ",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/hafez/ghazal/sh1",
+        "path": "/hafez/ghazal/sh1",
+        "vOrder": [
+          1,
+          2
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-02",
+      "category": "classical-poetry",
+      "text": "مرا در منزلِ جانان، چه امنِ عیش؟ چون هر دَم\nجَرَس فریاد می‌دارد که بَربندید مَحمِل‌ها!",
+      "expectedSpeakerText": "مرا در منزلِ جانان، چه امنِ عیش؟ چون هر دَم\nجَرَس فریاد می‌دارد که بَربندید مَحمِل‌ها!",
+      "notes": "دَم (نشانه‌دار در منبع)؛ مَحمِل. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "حافظ",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/hafez/ghazal/sh1",
+        "path": "/hafez/ghazal/sh1",
+        "vOrder": [
+          5,
+          6
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-03",
+      "category": "classical-poetry",
+      "text": "صَلاحِ کار کجا و منِ خراب کجا؟\nببین تفاوتِ رَه کز کجاست تا به کجا!",
+      "expectedSpeakerText": "صَلاحِ کار کجا و منِ خراب کجا؟\nببین تفاوتِ رَه کز کجاست تا به کجا!",
+      "notes": "رَه نشانه‌دار در منبع. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "حافظ",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/hafez/ghazal/sh2",
+        "path": "/hafez/ghazal/sh2",
+        "vOrder": [
+          1,
+          2
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-04",
+      "category": "classical-poetry",
+      "text": "چه نسبت است به‌ رندی، صَلاح و تقوی را؟\nسماعِ وعظ کجا؟ نغمهٔ رُباب کجا؟",
+      "expectedSpeakerText": "چه نسبت است به‌ رندی، صَلاح و تقوی را؟\nسماعِ وعظ کجا؟ نغمهٔ رُباب کجا؟",
+      "notes": "رِندی، تقوی (taqvā)، سَماع، رُباب. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "حافظ",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/hafez/ghazal/sh2",
+        "path": "/hafez/ghazal/sh2",
+        "vOrder": [
+          5,
+          6
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-05",
+      "category": "classical-poetry",
+      "text": "اگر آن تُرکِ شیرازی به‌‌ دست‌ آرَد دلِ ما را\nبه خال هِندویَش بَخشَم سَمَرقند و بُخارا را",
+      "expectedSpeakerText": "اگر آن تُرکِ شیرازی به‌‌ دست‌ آرَد دلِ ما را\nبه خال هِندویَش بَخشَم سَمَرقند و بُخارا را",
+      "notes": "نام‌های جای: سمرقند، بخارا؛ هِندو. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "حافظ",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/hafez/ghazal/sh3",
+        "path": "/hafez/ghazal/sh3",
+        "vOrder": [
+          1,
+          2
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-06",
+      "category": "classical-poetry",
+      "text": "فاش می‌گویم و از گفتهٔ خود دلشادَم\nبندهٔ عشقم و از هر دو جهان آزادم",
+      "expectedSpeakerText": "فاش می‌گویم و از گفتهٔ خود دلشادَم\nبندهٔ عشقم و از هر دو جهان آزادم",
+      "notes": "ادبی؛ «دلشادم» با تکیهٔ پایانی. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "حافظ",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/hafez/ghazal/sh317",
+        "path": "/hafez/ghazal/sh317",
+        "vOrder": [
+          1,
+          2
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-07",
+      "category": "classical-poetry",
+      "text": "من مَلَک بودم و فردوسِ بَرین جایَم بود\nآدَم آوَرد دَر این دِیرِ خَراب‌آبادَم",
+      "expectedSpeakerText": "من مَلَک بودم و فردوسِ بَرین جایَم بود\nآدَم آوَرد دَر این دِیرِ خَراب‌آبادَم",
+      "notes": "مَلَک نشانه‌دار در منبع (فرشته). متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "حافظ",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/hafez/ghazal/sh317",
+        "path": "/hafez/ghazal/sh317",
+        "vOrder": [
+          5,
+          6
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-08",
+      "category": "classical-poetry",
+      "text": "بشنو این نی چون شکایت می‌کند\nاز جدایی‌ها حکایت می‌کند",
+      "expectedSpeakerText": "بشنو این نِی چون شکایت می‌کند\nاز جدایی‌ها حکایت می‌کند",
+      "notes": "نی‌نامه؛ «نی» = ney (ساز). خوانش در گفتار با نشانهٔ نِی. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "مولانا",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/moulavi/masnavi/daftar1/sh1",
+        "path": "/moulavi/masnavi/daftar1/sh1",
+        "vOrder": [
+          1,
+          2
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-09",
+      "category": "classical-poetry",
+      "text": "کز نِیِستان تا مرا بُبْریده‌اند\nدر نَفیرم مرد و زن نالیده‌اند",
+      "expectedSpeakerText": "کز نِیِستان تا مرا بُبْریده‌اند\nدر نَفیرم مَرد و زن نالیده‌اند",
+      "notes": "«مرد و زن» = mard؛ نِیِستان. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "مولانا",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/moulavi/masnavi/daftar1/sh1",
+        "path": "/moulavi/masnavi/daftar1/sh1",
+        "vOrder": [
+          3,
+          4
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-10",
+      "category": "classical-poetry",
+      "text": "سینه خواهم شَرحه‌شَرحه از فراق\nتا بگویم شرحِ دردِ اشتیاق",
+      "expectedSpeakerText": "سینه خواهم شَرحه‌شَرحه از فراق\nتا بگویم شرحِ دردِ اشتیاق",
+      "notes": "شَرحه‌شَرحه؛ مکث میان دو مصراع. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "مولانا",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/moulavi/masnavi/daftar1/sh1",
+        "path": "/moulavi/masnavi/daftar1/sh1",
+        "vOrder": [
+          5,
+          6
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-11",
+      "category": "classical-poetry",
+      "text": "اِی رَستخیزِ ناگهان وی رحمتِ بی‌مُنتها\nاِی آتشی اَفروخته، در بیشهٔ اَندیشه‌ها",
+      "expectedSpeakerText": "اِی رَستخیزِ ناگهان وی رحمتِ بی‌مُنتها\nاِی آتشی اَفروخته، در بیشهٔ اَندیشه‌ها",
+      "notes": "دیوان شمس، غزل ۱؛ ریتم تند. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "مولانا",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/moulavi/shams/ghazalsh/sh1",
+        "path": "/moulavi/shams/ghazalsh/sh1",
+        "vOrder": [
+          1,
+          2
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-12",
+      "category": "classical-poetry",
+      "text": "اوّلِ دفتر به نام ایزدِ دانا\nصانِع، پروردگار، حیِّ توانا",
+      "expectedSpeakerText": "اوّلِ دفتر به نام ایزدِ دانا\nصانِع، پروردگار، حیِّ توانا",
+      "notes": "غزلیات سعدی، غزل ۱. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "سعدی",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/saadi/divan/ghazals/sh1",
+        "path": "/saadi/divan/ghazals/sh1",
+        "vOrder": [
+          1,
+          2
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-13",
+      "category": "classical-poetry",
+      "text": "از درِ صلح آمده‌ای یا خِلاف؟\nبا قدمِ خوف رَوم یا رَجا؟",
+      "expectedSpeakerText": "از درِ صلح آمده‌ای یا خِلاف؟\nبا قدمِ خوف رَوم یا رَجا؟",
+      "notes": "رَوم نشانه‌دار در منبع (بروم). متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "سعدی",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/saadi/divan/ghazals/sh2",
+        "path": "/saadi/divan/ghazals/sh2",
+        "vOrder": [
+          7,
+          8
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-14",
+      "category": "classical-poetry",
+      "text": "شنیدم که در وقت نزع روان\nبه هرمز چنین گفت نوشیروان",
+      "expectedSpeakerText": "شنیدم که در وقت نزع روان\nبه هرمز چنین گفت نوشیروان",
+      "notes": "بوستان؛ نوشیروان، هرمز؛ نزع (naz'). متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "سعدی",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/saadi/boostan/bab1/sh1",
+        "path": "/saadi/boostan/bab1/sh1",
+        "vOrder": [
+          1,
+          2
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-15",
+      "category": "classical-poetry",
+      "text": "از دست و زبانِ که برآید\nکز عُهدهٔ شکرش به در‌آید؟",
+      "expectedSpeakerText": "از دست و زبانِ که برآید\nکز عُهدهٔ شکرش به در‌آید؟",
+      "notes": "قطعهٔ گلستان؛ «عُهده». متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "سعدی",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/saadi/golestan/dibache",
+        "path": "/saadi/golestan/dibache",
+        "vOrder": [
+          3,
+          4
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-16",
+      "category": "classical-poetry",
+      "text": "ای دل عبث مخور غم دنیا را\nفکرت مکن نیامده فردا را",
+      "expectedSpeakerText": "ای دل عبث مخور غم دنیا را\nفکرت مکن نیامده فردا را",
+      "notes": "پروین اعتصامی، قصیدهٔ ۱؛ عَبَث. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "پروین اعتصامی",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/parvin/divanp/ghasidep/sh1",
+        "path": "/parvin/divanp/ghasidep/sh1",
+        "vOrder": [
+          1,
+          2
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "cp-17",
+      "category": "classical-poetry",
+      "text": "به لاله نرگس مخمور گفت وقت سحر\nکه هر که در صفِ باغ است صاحب هنریست",
+      "expectedSpeakerText": "به لاله نرگس مخمور گفت وقت سحر\nکه هر که در صفِ باغ است صاحب هنریست",
+      "notes": "پروین، «آتش دل»؛ «هنریست» = honari-st. متن عیناً از گنجور؛ زیرنویس همین متن است و تغییر نمی‌کند. خط جدید = مرز مصراع (مکث).",
+      "poet": "پروین اعتصامی",
+      "source": {
+        "site": "ganjoor",
+        "api": "https://api.ganjoor.net/api/ganjoor/page?url=/parvin/divanp/mtm/sh1",
+        "path": "/parvin/divanp/mtm/sh1",
+        "vOrder": [
+          1,
+          2
+        ]
+      },
+      "kind": "poem"
+    },
+    {
+      "id": "mt-01",
+      "category": "music-voice-terms",
+      "text": "دستگاه شور مادر بسیاری از آوازهای ایرانی است.",
+      "expectedSpeakerText": "دستگاه شور مادر بسیاری از آوازهای ایرانی است.",
+      "notes": "اصطلاح موسیقی/صدا؛ خوانش درست: dastgāh-e shur",
+      "listenFor": "dastgāh-e shur"
+    },
+    {
+      "id": "mt-02",
+      "category": "music-voice-terms",
+      "text": "در آواز دشتی، گوشهٔ اوج حال‌وهوای غم‌انگیزی دارد.",
+      "expectedSpeakerText": "در آواز دشتی، گوشهٔ اوج حال‌وهوای غم‌انگیزی دارد.",
+      "notes": "اصطلاح موسیقی/صدا؛ خوانش درست: āvāz-e dashti, gushe-ye owj",
+      "listenFor": "āvāz-e dashti, gushe-ye owj"
+    },
+    {
+      "id": "mt-03",
+      "category": "music-voice-terms",
+      "text": "تحریر یعنی چرخاندن صدا روی یک هجا، بدون گفتن واژه.",
+      "expectedSpeakerText": "تحریر یعنی چرخاندن صدا روی یک هجا، بدون گفتن واژه.",
+      "notes": "اصطلاح موسیقی/صدا؛ خوانش درست: tahrir (تَحریر)",
+      "listenFor": "tahrir (تَحریر)"
+    },
+    {
+      "id": "mt-04",
+      "category": "music-voice-terms",
+      "text": "سه‌تار با ناخن انگشت اشاره نواخته می‌شود.",
+      "expectedSpeakerText": "سه‌تار با ناخن انگشت اشاره نواخته می‌شود.",
+      "notes": "اصطلاح موسیقی/صدا؛ خوانش درست: se-tār",
+      "listenFor": "se-tār"
+    },
+    {
+      "id": "mt-05",
+      "category": "music-voice-terms",
+      "text": "سنتور را با دو مضراب چوبی می‌نوازند.",
+      "expectedSpeakerText": "سنتور را با دو مضراب چوبی می‌نوازند.",
+      "notes": "اصطلاح موسیقی/صدا؛ خوانش درست: santur (سَنتور)، mezrāb (مِضراب)",
+      "listenFor": "santur (سَنتور)، mezrāb (مِضراب)"
+    },
+    {
+      "id": "mt-06",
+      "category": "music-voice-terms",
+      "text": "ردیف میرزاعبدالله یکی از مهم‌ترین ردیف‌های سازی است.",
+      "expectedSpeakerText": "ردیف میرزاعبدالله یکی از مهم‌ترین ردیف‌های سازی است.",
+      "notes": "اصطلاح موسیقی/صدا؛ خوانش درست: radif (رَدیف)، mirzā abdollāh",
+      "listenFor": "radif (رَدیف)، mirzā abdollāh"
+    },
+    {
+      "id": "mt-07",
+      "category": "music-voice-terms",
+      "text": "کمانچه و تار در این پیش‌درآمد با هم هم‌نوازی می‌کنند.",
+      "expectedSpeakerText": "کمانچه و تار در این پیش‌درآمد با هم هم‌نوازی می‌کنند.",
+      "notes": "اصطلاح موسیقی/صدا؛ خوانش درست: kamānche, tār, pish-darāmad",
+      "listenFor": "kamānche, tār, pish-darāmad"
+    },
+    {
+      "id": "mt-08",
+      "category": "music-voice-terms",
+      "text": "چهارمضراب بخش ریتمیک و پرشور اجرای ساز است.",
+      "expectedSpeakerText": "چهارمضراب بخش ریتمیک و پرشور اجرای ساز است.",
+      "notes": "اصطلاح موسیقی/صدا؛ خوانش درست: chahār-mezrāb",
+      "listenFor": "chahār-mezrāb"
+    },
+    {
+      "id": "mt-09",
+      "category": "music-voice-terms",
+      "text": "پس از تصنیف، یک رنگ شاد در دستگاه ماهور اجرا شد.",
+      "expectedSpeakerText": "پس از تصنیف، یک رنگ شاد در دستگاه ماهور اجرا شد.",
+      "notes": "اصطلاح موسیقی/صدا؛ خوانش درست: tasnif, reng (رِنگ, not rang), māhur",
+      "listenFor": "tasnif, reng (رِنگ, not rang), māhur"
+    },
+    {
+      "id": "mt-10",
+      "category": "music-voice-terms",
+      "text": "پیش از اجرا، ساز را کوک کنید و صدای نت لا را با دیاپازون بسنجید.",
+      "expectedSpeakerText": "پیش از اجرا، ساز را کوک کنید و صدای نت لا را با دیاپازون بسنجید.",
+      "notes": "اصطلاح موسیقی/صدا؛ خوانش درست: kuk, not (نُت), diapason",
+      "listenFor": "kuk, not (نُت), diapason"
+    },
+    {
+      "id": "pn-01",
+      "category": "proper-names",
+      "text": "حافظ شیرازی و سعدی هر دو در شیراز آرمیده‌اند.",
+      "expectedSpeakerText": "حافظ شیرازی و سعدی هر دو در شیراز آرمیده‌اند.",
+      "notes": "نام خاص؛ خوانش: hāfez-e shirāzi, sa'di, shirāz",
+      "listenFor": "hāfez-e shirāzi, sa'di, shirāz"
+    },
+    {
+      "id": "pn-02",
+      "category": "proper-names",
+      "text": "مولانا جلال‌الدین محمد بلخی مثنوی را در قونیه سرود.",
+      "expectedSpeakerText": "مولانا جلال‌الدین محمد بلخی مثنوی را در قونیه سرود.",
+      "notes": "نام خاص؛ خوانش: mowlānā jalāl-od-din mohammad-e balkhi, masnavi (مَثنَوی), qunie",
+      "listenFor": "mowlānā jalāl-od-din mohammad-e balkhi, masnavi (مَثنَوی), qunie"
+    },
+    {
+      "id": "pn-03",
+      "category": "proper-names",
+      "text": "پروین اعتصامی شاعر نامدار سدهٔ چهاردهم خورشیدی است.",
+      "expectedSpeakerText": "پروین اعتصامی شاعر نامدار سدهٔ چهاردهم خورشیدی است.",
+      "notes": "نام خاص؛ خوانش: parvin-e e'tesāmi",
+      "listenFor": "parvin-e e'tesāmi"
+    },
+    {
+      "id": "pn-04",
+      "category": "proper-names",
+      "text": "استاد محمدرضا شجریان صدای ماندگار آواز ایرانی است.",
+      "expectedSpeakerText": "استاد محمدرضا شجریان صدای ماندگار آواز ایرانی است.",
+      "notes": "نام خاص؛ خوانش: mohammad-rezā shajariān",
+      "listenFor": "mohammad-rezā shajariān"
+    },
+    {
+      "id": "pn-05",
+      "category": "proper-names",
+      "text": "حسین علیزاده و کیهان کلهر بارها با هم اجرا کرده‌اند.",
+      "expectedSpeakerText": "حسین علیزاده و کیهان کلهر بارها با هم اجرا کرده‌اند.",
+      "notes": "نام خاص؛ خوانش: hosein alizāde, keyhān kalhor",
+      "listenFor": "hosein alizāde, keyhān kalhor"
+    },
+    {
+      "id": "pn-06",
+      "category": "proper-names",
+      "text": "پرویز مشکاتیان سنتورنواز و آهنگساز اهل نیشابور بود.",
+      "expectedSpeakerText": "پرویز مشکاتیان سنتورنواز و آهنگساز اهل نیشابور بود.",
+      "notes": "نام خاص؛ خوانش: parviz meshkātiān, neyshābur",
+      "listenFor": "parviz meshkātiān, neyshābur"
+    },
+    {
+      "id": "pn-07",
+      "category": "proper-names",
+      "text": "ابوالحسن صبا و روح‌الله خالقی از پیشگامان آموزش موسیقی بودند.",
+      "expectedSpeakerText": "ابوالحسن صبا و روح‌الله خالقی از پیشگامان آموزش موسیقی بودند.",
+      "notes": "نام خاص؛ خوانش: abol-hasan sabā, ruhollāh khāleghi",
+      "listenFor": "abol-hasan sabā, ruhollāh khāleghi"
+    },
+    {
+      "id": "pn-08",
+      "category": "proper-names",
+      "text": "سیمین آوا و دکتر صداساز امشب از اصفهان و تبریز برنامه دارند.",
+      "expectedSpeakerText": "سیمین آوا و دکتر صداساز امشب از اصفهان و تبریز برنامه دارند.",
+      "notes": "نام خاص؛ خوانش: simin āvā, doktor sedāsāz (صِداساز), esfahān, tabriz — شخصیت‌های استودیو نوا",
+      "listenFor": "simin āvā, doktor sedāsāz (صِداساز), esfahān, tabriz — شخصیت‌های استودیو نوا"
+    },
+    {
+      "id": "nd-01",
+      "category": "numbers-dates-times",
+      "text": "امروز ۱۴۰۵/۱۰/۹ است.",
+      "expectedSpeakerText": "امروز نهم دی‌ماه هزار و چهارصد و پنج است.",
+      "notes": "تاریخ خورشیدی YYYY/MM/DD → روز ترتیبی + ماه + سال.",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-02",
+      "category": "numbers-dates-times",
+      "text": "برنامه ساعت ۲۱:۳۰ پخش می‌شود.",
+      "expectedSpeakerText": "برنامه ساعت بیست و یک و سی دقیقه پخش می‌شود.",
+      "notes": "ساعت ۲۴ساعته.",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-03",
+      "category": "numbers-dates-times",
+      "text": "بلیت کنسرت ۲٬۵۰۰ تومان تخفیف دارد.",
+      "expectedSpeakerText": "بلیت کنسرت دو هزار و پانصد تومان تخفیف دارد.",
+      "notes": "جداکنندهٔ هزارگان «٬».",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-04",
+      "category": "numbers-dates-times",
+      "text": "رادیو نوا از ساعت ۸:۰۰ صبح روشن است.",
+      "expectedSpeakerText": "رادیو نوا از ساعت هشت صبح روشن است.",
+      "notes": "دقیقهٔ صفر خوانده نمی‌شود.",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-05",
+      "category": "numbers-dates-times",
+      "text": "این تمرین را ۳ بار و هر بار ۱۵ ثانیه انجام دهید.",
+      "expectedSpeakerText": "این تمرین را سه بار و هر بار پانزده ثانیه انجام دهید.",
+      "notes": "عدد ساده.",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-06",
+      "category": "numbers-dates-times",
+      "text": "قسمت ۲۰ام برنامه دیشب پخش شد.",
+      "expectedSpeakerText": "قسمت بیستم برنامه دیشب پخش شد.",
+      "notes": "ترتیبی «ام».",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-07",
+      "category": "numbers-dates-times",
+      "text": "این ۱۲مین جلسهٔ کارگاه است.",
+      "expectedSpeakerText": "این دوازدهمین جلسهٔ کارگاه است.",
+      "notes": "ترتیبی «مین».",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-08",
+      "category": "numbers-dates-times",
+      "text": "۷۵٪ شنوندگان صبح گوش می‌دهند.",
+      "expectedSpeakerText": "هفتاد و پنج درصد شنوندگان صبح گوش می‌دهند.",
+      "notes": "درصد.",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-09",
+      "category": "numbers-dates-times",
+      "text": "دمای مناسب اتاق ضبط ۲۲٫۵ درجه است.",
+      "expectedSpeakerText": "دمای مناسب اتاق ضبط بیست و دو ممیز پنج درجه است.",
+      "notes": "ممیز «٫».",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-10",
+      "category": "numbers-dates-times",
+      "text": "قرار ما ۱۴۰۶/۰۱/۰۱ ساعت ۱۰:۰۵ است.",
+      "expectedSpeakerText": "قرار ما یکم فروردین‌ماه هزار و چهارصد و شش ساعت ده و پنج دقیقه است.",
+      "notes": "صفرهای پیشین در تاریخ و ساعت.",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-11",
+      "category": "numbers-dates-times",
+      "text": "کد پیگیری شما ۰۰۴۲ است.",
+      "expectedSpeakerText": "کد پیگیری شما صفر صفر چهار دو است.",
+      "notes": "صفر پیشین → رقم‌به‌رقم.",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-12",
+      "category": "numbers-dates-times",
+      "text": "این آلبوم در سال 1402 منتشر شد.",
+      "expectedSpeakerText": "این آلبوم در سال هزار و چهارصد و دو منتشر شد.",
+      "notes": "رقم لاتین.",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-13",
+      "category": "numbers-dates-times",
+      "text": "ظرفیت سالن ۱٬۲۰۰٬۰۰۰ نفر نیست، ۱۲۰۰ نفر است.",
+      "expectedSpeakerText": "ظرفیت سالن یک میلیون و دویست هزار نفر نیست، هزار و دویست نفر است.",
+      "notes": "میلیون؛ «هزار» بدون «یک».",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-14",
+      "category": "numbers-dates-times",
+      "text": "کنسرت در تاریخ 2026-12-30 برگزار شد.",
+      "expectedSpeakerText": "کنسرت در تاریخ سی‌ام دسامبر دو هزار و بیست و شش برگزار شد.",
+      "notes": "تاریخ میلادی.",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "nd-15",
+      "category": "numbers-dates-times",
+      "text": "فقط ٣ دقیقه وقت داریم.",
+      "expectedSpeakerText": "فقط سه دقیقه وقت داریم.",
+      "notes": "رقم عربی.",
+      "autoCheck": "normalizer output must equal expectedSpeakerText"
+    },
+    {
+      "id": "hg-01",
+      "category": "homographs",
+      "text": "رو به آینه بایستید و صدا را گرم کنید.",
+      "expectedSpeakerText": "رو به آینه بایستید و صدا را گرم کنید.",
+      "notes": "«رو» = ru (رو به…). بی‌نشانه → پرچم برای تأیید.",
+      "expectFlags": [
+        "رو"
+      ]
+    },
+    {
+      "id": "hg-02",
+      "category": "homographs",
+      "text": "پیر گفت: «رَو، و دیگر به این خانه بازمگرد.»",
+      "expectedSpeakerText": "پیر گفت: «رَو، و دیگر به این خانه بازمگرد.»",
+      "notes": "«رَو» = raw (برو)، نشانه‌دار.",
+      "expectFlags": []
+    },
+    {
+      "id": "hg-03",
+      "category": "homographs",
+      "text": "بِه را پوست بگیرید و با عسل بخورید؛ برای گلو خوب است.",
+      "expectedSpeakerText": "بِه را پوست بگیرید و با عسل بخورید؛ برای گَلو خوب است.",
+      "notes": "«بِه» = beh (میوه)؛ «به» دوم ندارد؛ گَلو تأییدشده.",
+      "expectFlags": []
+    },
+    {
+      "id": "hg-04",
+      "category": "homographs",
+      "text": "سکوت از سخنِ بیهوده بِه است.",
+      "expectedSpeakerText": "سکوت از سخنِ بیهوده بِه است.",
+      "notes": "«بِه» = beh (بهتر).",
+      "expectFlags": []
+    },
+    {
+      "id": "hg-05",
+      "category": "homographs",
+      "text": "صدای نی در دستگاه دشتی دل‌نشین است.",
+      "expectedSpeakerText": "صدای نِی در دستگاه دشتی دل‌نشین است.",
+      "notes": "«نی» = ney؛ بی‌نشانه → پرچم.",
+      "expectFlags": [
+        "نی"
+      ]
+    },
+    {
+      "id": "hg-06",
+      "category": "homographs",
+      "text": "فک را شل کنید تا صدا آزاد شود.",
+      "expectedSpeakerText": "فک را شُل کنید تا صدا آزاد شود.",
+      "notes": "شُل تأییدشده در lexicon؛ پس از اعمال lexicon نشانه‌دار است و پرچم نمی‌خورد، ولی در فهرست واژه‌های حساس برای شنیدن انسانی می‌ماند.",
+      "expectFlags": []
+    },
+    {
+      "id": "hg-07",
+      "category": "homographs",
+      "text": "پای اسب پیر شَل شده بود.",
+      "expectedSpeakerText": "پای اسب پیر شَل شده بود.",
+      "notes": "«شَل» = shal (لنگ)، نشانه‌دار؛ lexicon نباید آن را به شُل تبدیل کند.",
+      "expectFlags": []
+    },
+    {
+      "id": "hg-08",
+      "category": "homographs",
+      "text": "از کَرَم خداوند ناامید نشوید.",
+      "expectedSpeakerText": "از کَرَم خداوند ناامید نشوید.",
+      "notes": "کَرَم = karam.",
+      "expectFlags": []
+    },
+    {
+      "id": "hg-09",
+      "category": "homographs",
+      "text": "کِرم ابریشم پیله می‌تند.",
+      "expectedSpeakerText": "کِرم ابریشم پیله می‌تند.",
+      "notes": "کِرم = kerm.",
+      "expectFlags": []
+    },
+    {
+      "id": "hg-10",
+      "category": "homographs",
+      "text": "این کِرِم را برای خشکی لب بزنید.",
+      "expectedSpeakerText": "این کِرِم را برای خشکی لب بزنید.",
+      "notes": "کِرِم = kerem.",
+      "expectFlags": []
+    },
+    {
+      "id": "hg-11",
+      "category": "homographs",
+      "text": "گُل سرخ را در گلدان گذاشت و دستش را از گِل شست.",
+      "expectedSpeakerText": "گُل سرخ را در گلدان گذاشت و دستش را از گِل شست.",
+      "notes": "گُل / گِل در یک جمله.",
+      "expectFlags": []
+    },
+    {
+      "id": "hg-12",
+      "category": "homographs",
+      "text": "مِهر مادر را با هیچ مُهری نمی‌توان سنجید.",
+      "expectedSpeakerText": "مِهر مادر را با هیچ مُهری نمی‌توان سنجید.",
+      "notes": "مِهر / مُهر.",
+      "expectFlags": []
+    },
+    {
+      "id": "hg-13",
+      "category": "homographs",
+      "text": "کرم بخشنده‌اش را همه می‌شناختند.",
+      "expectedSpeakerText": "کَرَم بخشنده‌اش را همه می‌شناختند.",
+      "notes": "بی‌نشانه → پرچم؛ نویسنده باید کَرَم بنویسد.",
+      "expectFlags": [
+        "کرم"
+      ]
+    }
+  ]
+}

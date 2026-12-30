@@ -1,0 +1,62 @@
+{
+  "_note": "Readings Kave confirmed by ear. Only these are applied by default. Any change to this file needs the PR label voice-change-approved (CI guard). Audio samples: content/voice/lexicon/audio/<slug>.mp3, recorded once an engine is approved (null until then).",
+  "entries": [
+    {
+      "slug": "shol",
+      "word": "شل",
+      "reading": "شُل",
+      "ipa": "ʃol",
+      "romanization": "shol",
+      "meaning": "سست و رها، نه سفت (مثل فک یا گلوی رها در تمرین صدا). نه «شَل» به معنی لنگ.",
+      "context": {
+        "example": "فک را شل کنید و نفس را آرام بیرون بدهید.",
+        "exampleSpeaker": "فک را شُل کنید و نفس را آرام بیرون بدهید.",
+        "where": "تمرین‌های صداسازی و آرام‌سازی"
+      },
+      "status": "approved-by-kave",
+      "approvedBy": "Kave",
+      "approvedAt": "2026-12-30",
+      "harakatOnly": true,
+      "audioSample": null,
+      "note": "Kave: «شُل» با ضمه، نه «شَل». شل یک واژهٔ دوخوانشی است؛ در جملهٔ شعر/ادبی که معنای «لنگ» دارد، نویسنده باید «شَل» را دستی علامت بگذارد."
+    },
+    {
+      "slug": "galu",
+      "word": "گلو",
+      "reading": "گَلو",
+      "ipa": "ɡæˈlu",
+      "romanization": "galu",
+      "meaning": "بخش جلوی گردن و مسیر صدا و نفس.",
+      "context": {
+        "example": "گلو را باز نگه دارید و صدا را از دیافراگم بفرستید.",
+        "exampleSpeaker": "گَلو را باز نگه دارید و صدا را از دیافراگم بفرستید.",
+        "where": "همه‌جا"
+      },
+      "status": "approved-by-kave",
+      "approvedBy": "Kave",
+      "approvedAt": "2026-12-30",
+      "harakatOnly": true,
+      "audioSample": null,
+      "note": "Kave: «گَلو» با فتحه، نه «گولو»."
+    },
+    {
+      "slug": "beyt",
+      "word": "بیت",
+      "reading": "بِیت",
+      "ipa": "bejt",
+      "romanization": "beyt",
+      "meaning": "دو مصراع شعر که با هم یک واحد کامل می‌سازند.",
+      "context": {
+        "example": "این بیت از غزل حافظ را آرام و با مکث در میان دو مصراع بخوانید.",
+        "exampleSpeaker": "این بِیت از غزل حافظ را آرام و با مکث در میان دو مصراع بخوانید.",
+        "where": "شعر و آموزش آواز"
+      },
+      "status": "approved-by-kave",
+      "approvedBy": "Kave",
+      "approvedAt": "2026-12-30",
+      "harakatOnly": true,
+      "audioSample": null,
+      "note": "Kave: «بیت» = beyt. همهٔ نسخه‌های قبلی (edge-tts Farid/Dilara) آن را «bit» خواندند. هر موتور جدید باید روی این واژه جداگانه شنیده شود."
+    }
+  ]
+}

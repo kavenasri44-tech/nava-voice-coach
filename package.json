@@ -8,7 +8,9 @@
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test:voice": "find scripts/voice -name '*.test.mjs' -print0 | sort -z | xargs -0 node --test",
+    "scan:keys": "node scripts/voice/security/scan-keys.mjs"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",

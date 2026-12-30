@@ -1,0 +1,1434 @@
+{
+  "_note": "Readings migrated from the legacy TTS maps. Status suspected: NOT applied by default. Kave confirms by ear → entry moves to approved.json (labelled PR).",
+  "entries": [
+    {
+      "slug": "hafz",
+      "word": "حافظ",
+      "reading": "حافِظ",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "prvyn-atsamy",
+      "word": "پروین اعتصامی",
+      "reading": "پَروینِ اِعتِصامی",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "atsamy",
+      "word": "اعتصامی",
+      "reading": "اِعتِصامی",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "hmyngvy",
+      "word": "همینگوی",
+      "reading": "هِمینگوِی",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "arnst-hmyngvy",
+      "word": "ارنست همینگوی",
+      "reading": "اِرنِستْ هِمینگوِی",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "pvlytzr",
+      "word": "پولیتزر",
+      "reading": "پولیتْزِر",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "nyzh-mahy",
+      "word": "نیزه‌ماهی",
+      "reading": "نِیزه‌ماهی",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "nyzh-mahy-2",
+      "word": "نیزه‌ماهیِ",
+      "reading": "نِیزه‌ماهیِ",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "lb-lrzh",
+      "word": "لب‌لرزه",
+      "reading": "لَب‌لَرزه",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "lrzsh",
+      "word": "لرزش",
+      "reading": "لَرزِش",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "blrznd",
+      "word": "بلرزند",
+      "reading": "بِلَرزَند",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "nlrzyd",
+      "word": "نلرزید",
+      "reading": "نَلَرزید",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "bm",
+      "word": "بم",
+      "reading": "بَم",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "homograph: must be marked inline per sentence, never replaced globally; kept only as history",
+      "audioSample": null
+    },
+    {
+      "slug": "hnjrh",
+      "word": "حنجره",
+      "reading": "حَنجَره",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "dyafragm",
+      "word": "دیافراگم",
+      "reading": "دیافْراگْم",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "dyafragmy",
+      "word": "دیافراگمی",
+      "reading": "دیافْراگْمی",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "bazdmy",
+      "word": "بازدمی",
+      "reading": "بازدَمی",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "dmy",
+      "word": "دمی",
+      "reading": "دَمی",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "msra",
+      "word": "مصراع",
+      "reading": "مِصراع",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json",
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "ghzl",
+      "word": "غزل",
+      "reading": "غَزَل",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "ghzl-2",
+      "word": "غزلِ",
+      "reading": "غَزَلِ",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "gm-gshth",
+      "word": "گم گشته",
+      "reading": "گُم‌گَشته",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "gm-gshth-2",
+      "word": "گم‌گشته",
+      "reading": "گُم‌گَشته",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "knan",
+      "word": "کنعان",
+      "reading": "کَنعان",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "ahzan",
+      "word": "احزان",
+      "reading": "اَحزان",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "grdvn",
+      "word": "گردون",
+      "reading": "گَردون",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "dayma",
+      "word": "دایما",
+      "reading": "دائِماً",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mrad",
+      "word": "مراد",
+      "reading": "مُراد",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "nyt",
+      "word": "نیت",
+      "reading": "نیّت",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mhtsb",
+      "word": "محتسب",
+      "reading": "مُحتَسِب",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "grybansh",
+      "word": "گریبانش",
+      "reading": "گَریبانَش",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "afsar",
+      "word": "افسار",
+      "reading": "اَفسار",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "aftan",
+      "word": "افتان",
+      "reading": "اُفتان",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "hmvar",
+      "word": "هموار",
+      "reading": "هَموار",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "varhan",
+      "word": "وارهان",
+      "reading": "وارَهان",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "drhm",
+      "word": "درهم",
+      "reading": "دِرهَم",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "shr",
+      "word": "شرع",
+      "reading": "شَرع",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mst",
+      "word": "مست",
+      "reading": "مَست",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "msty",
+      "word": "مستی",
+      "reading": "مَستی",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "hshyar",
+      "word": "هشیار",
+      "reading": "هُشیار",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mst-v-hshyar",
+      "word": "مست و هشیارِ",
+      "reading": "مَست و هُشیارِ",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "nyk-namy",
+      "word": "نیک نامی",
+      "reading": "نیک‌نامی",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "ghza",
+      "word": "قضا",
+      "reading": "قَضا",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "sntvr",
+      "word": "سنتور",
+      "reading": "سَنتور",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "sntvrsazha",
+      "word": "سنتورسازها",
+      "reading": "سَنتورسازها",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "sntvry",
+      "word": "سنتوری",
+      "reading": "سَنتوری",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mzrab-ha",
+      "word": "مضراب‌ها",
+      "reading": "مِضراب‌ها",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "kvksh",
+      "word": "کوکش",
+      "reading": "کوکَش",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "nt",
+      "word": "نت",
+      "reading": "نُت",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "chragh-dar",
+      "word": "چراغ‌دارِ",
+      "reading": "چِراغ‌دارِ",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "chragh-dar-2",
+      "word": "چراغ‌دار",
+      "reading": "چِراغ‌دار",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "fanvs-hay",
+      "word": "فانوس‌های",
+      "reading": "فانوس‌هایِ",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "shkyba",
+      "word": "شکیبا",
+      "reading": "شَکیبا",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "symyn-ava",
+      "word": "سیمین آوا",
+      "reading": "سیمینْ آوا",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "nva",
+      "word": "نوا",
+      "reading": "نَوا",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "nvay",
+      "word": "نوای",
+      "reading": "نَوای",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "sdasaz",
+      "word": "صداساز",
+      "reading": "صِداساز",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mlayk",
+      "word": "ملائک",
+      "reading": "مَلائِک",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mykhanh",
+      "word": "میخانه",
+      "reading": "مِیخانه",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "bsrshtnd",
+      "word": "بسرشتند",
+      "reading": "بِسِرِشتَند",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "pymanh",
+      "word": "پیمانه",
+      "reading": "پِیمانه",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "dm",
+      "word": "دم",
+      "reading": "دَم",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "homograph: must be marked inline per sentence, never replaced globally; kept only as history",
+      "audioSample": null
+    },
+    {
+      "slug": "nvasaz",
+      "word": "نواساز",
+      "reading": "نَواساز",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mshtagh-ly-shah",
+      "word": "مشتاق‌علی‌شاه",
+      "reading": "مُشتاق‌عَلی‌شاه",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mshtagh",
+      "word": "مشتاق",
+      "reading": "مُشتاق",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "thryr",
+      "word": "تحریر",
+      "reading": "تَحریر",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "thryr-2",
+      "word": "تحریرِ",
+      "reading": "تَحریرِ",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "shb-grd",
+      "word": "شب‌گردِ",
+      "reading": "شَب‌گَردِ",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mbtla",
+      "word": "مبتلا",
+      "reading": "مُبتَلا",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "bbkhsha",
+      "word": "ببخشا",
+      "reading": "بِبَخشا",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "jfa",
+      "word": "جفا",
+      "reading": "جَفا",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "zm",
+      "word": "عزمِ",
+      "reading": "عَزمِ",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "rdyf",
+      "word": "ردیفِ",
+      "reading": "رَدیفِ",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "vapsyn",
+      "word": "واپسین",
+      "reading": "واپَسین",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "vlrm",
+      "word": "ولرم",
+      "reading": "وِلَرم",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "jrh-jrh",
+      "word": "جرعه‌جرعه",
+      "reading": "جُرعه‌جُرعه",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "dstgah-bkhvr",
+      "word": "دستگاهِ بخور",
+      "reading": "دستگاهِ بُخور",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "pch-pch",
+      "word": "پچ‌پچ",
+      "reading": "پِچ‌پِچ",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "njvay",
+      "word": "نجوای",
+      "reading": "نَجوای",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "tzad",
+      "word": "تضادِ",
+      "reading": "تَضادِ",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "hm-kvk",
+      "word": "هم‌کوک",
+      "reading": "هَم‌کوک",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "zmzmh",
+      "word": "زمزمه",
+      "reading": "زَمزَمه",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "lghzyd",
+      "word": "لغزید",
+      "reading": "لَغزید",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "khsh",
+      "word": "خش",
+      "reading": "خَش",
+      "status": "suspected",
+      "sources": [
+        "content/youtube/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "ny",
+      "word": "نی",
+      "reading": "نِی",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "homograph: must be marked inline per sentence, never replaced globally; kept only as history",
+      "audioSample": null
+    },
+    {
+      "slug": "ny-namh",
+      "word": "نی‌نامه",
+      "reading": "نِی‌نامه",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "ny-namh-y",
+      "word": "نی‌نامه‌ی",
+      "reading": "نِی‌نامه‌ی",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "nystan",
+      "word": "نیستان",
+      "reading": "نِیستان",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "ny-zn",
+      "word": "نی‌زن",
+      "reading": "نِی‌زَن",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "nfyrm",
+      "word": "نفیرم",
+      "reading": "نَفیرَم",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "shrhh",
+      "word": "شرحه",
+      "reading": "شَرحه",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "rbab",
+      "word": "رباب",
+      "reading": "رَباب",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "sma",
+      "word": "سماع",
+      "reading": "سَماع",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "msnvy",
+      "word": "مثنوی",
+      "reading": "مَثنَوی",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mtrb",
+      "word": "مطرب",
+      "reading": "مُطرِب",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mghny",
+      "word": "مغنی",
+      "reading": "مُغَنّی",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "rdyf-2",
+      "word": "ردیف",
+      "reading": "رَدیف",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "kvk",
+      "word": "کوک",
+      "reading": "کوک",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "symyn-jan",
+      "word": "سیمین جان",
+      "reading": "سیمین‌جان",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "bjryt",
+      "word": "بجریت",
+      "reading": "به جُرئَت",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "zn",
+      "word": "ظن",
+      "reading": "ظَن",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "rndy",
+      "word": "رندی",
+      "reading": "رِندی",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "tghvy",
+      "word": "تقوی",
+      "reading": "تَقوا",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "ava",
+      "word": "آوا",
+      "reading": "آوا",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "kvn",
+      "word": "کون",
+      "reading": "کَون",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "karam",
+      "word": "کآرام",
+      "reading": "که آرام",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "kashvb",
+      "word": "کآشوب",
+      "reading": "که آشوب",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mhml",
+      "word": "محمل",
+      "reading": "مَحمَل",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mshsh",
+      "word": "مشعشع",
+      "reading": "مُشَعشَع",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mlvlm",
+      "word": "ملولم",
+      "reading": "مَلولَم",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "smanm",
+      "word": "عثمانم",
+      "reading": "عُثمانَم",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "zkhmh",
+      "word": "زخمه",
+      "reading": "زَخمه",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mghan",
+      "word": "مغان",
+      "reading": "مُغان",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "btan",
+      "word": "بتان",
+      "reading": "بُتان",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "sdf",
+      "word": "صدف",
+      "reading": "صَدَف",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "khrdy",
+      "word": "خردی",
+      "reading": "خُردی",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mmd",
+      "word": "ممد",
+      "reading": "مُمدّ",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "mfrh",
+      "word": "مفرح",
+      "reading": "مُفرِح",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    },
+    {
+      "slug": "ghvn",
+      "word": "قون",
+      "reading": "قَون",
+      "status": "suspected",
+      "sources": [
+        "content/radio/pronunciations.json"
+      ],
+      "migratedAt": "2026-12-30",
+      "note": "migrated from legacy edge-tts map; not yet confirmed by Kave",
+      "audioSample": null
+    }
+  ]
+}
