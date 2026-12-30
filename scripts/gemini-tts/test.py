@@ -34,16 +34,35 @@ for name in ("KEY1", "KEY0"):
     rep["keys"][name] = info
     print(name, json.dumps(info, ensure_ascii=False))
 
-use = "KEY1" if "KEY1" in models else ("KEY0" if "KEY0" in models else None)
+def gen_body(text, voice):
+    return {"contents": [{"parts": [{"text": text}]}],
+            "generationConfig": {"responseModalities": ["AUDIO"],
+                                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
+
+# Probe generation (not just ListModels) per key and model with one tiny request.
+rep["probes"] = []
+use, order = None, []
+for name in ("KEY1", "KEY0"):
+    if name not in models: continue
+    names = [m["name"].split("/", 1)[1] for m in models[name] if "generateContent" in (m.get("supportedGenerationMethods") or [])]
+    ok = []
+    for model in sorted(names, key=lambda n: (("pro" not in n), ("lite" in n), n)):
+        st, d = call(os.environ[name], f"/models/{model}:generateContent", gen_body("سلام.", "Kore"), timeout=90)
+        pr = {"key": name, "model": model, "status": st}
+        if st != 200: pr["error"] = ((d.get("error") or {}).get("message", ""))[:300]
+        rep["probes"].append(pr); print("probe", json.dumps(pr, ensure_ascii=False))
+        if st == 200: ok.append(model)
+        time.sleep(4)
+    if ok and not use:
+        use = name
+        pro = [n for n in ok if "pro" in n][:1]
+        flash = sorted([n for n in ok if "flash" in n and "lite" not in n], reverse=True)[:1]
+        order = pro + flash
 rep["key_used"] = use
+print("key used:", use, "models:", order)
 if not use:
     json.dump(rep, open(f"{OUT}/report.json", "w"), ensure_ascii=False, indent=1); sys.exit(0)
 key = os.environ[use]
-names = [m["name"].split("/", 1)[1] for m in models[use] if "generateContent" in (m.get("supportedGenerationMethods") or [])]
-pro = sorted([n for n in names if "pro" in n], reverse=True)[:1]
-flash = sorted([n for n in names if "flash" in n and "lite" not in n], reverse=True)[:1]
-order = pro + flash
-print("models to try:", order)
 
 STYLE = ("Read in standard Tehrani Persian, literary and poetic recitation, like a seasoned Iranian radio "
          "poetry reciter; pronounce بیت as beyt; clear word endings; natural pauses at each hemistich. "
@@ -67,6 +86,7 @@ for model in order:
             t0 = time.time(); st, d = call(key, f"/models/{model}:generateContent", body)
             r.update(status=st, seconds=round(time.time() - t0, 1), attempt=attempt + 1)
             if st == 200: break
+            if st == 403: quota_dead = True
             err = d.get("error") or {}
             r["error"] = err.get("message", "")[:400]
             if st == 429:
