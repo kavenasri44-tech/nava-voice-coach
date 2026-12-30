@@ -1,0 +1,31 @@
+name: whisper-check
+# Test only: Whisper round-trip on the ElevenLabs test samples (no TTS calls, no secrets). Publishes nothing.
+on:
+  push:
+    branches: [test/elevenlabs-persian]
+    paths:
+      - ".github/workflows/whisper-check.yml"
+      - "scripts/whisper-check/**"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: elevenlabs-tts
+          path: el
+          run-id: 52697968076
+          github-token: ${{ github.token }}
+      - name: Install
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q faster-whisper
+      - name: Gate
+        run: python3 scripts/whisper-check/gate.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whisper-gate
+          path: gate.json
