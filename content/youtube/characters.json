@@ -17,7 +17,7 @@
     "accent": "#F5B544",
     "style": "با صدای گرم، صمیمی و حرفه‌ای گوینده رادیوی فارسی بخوان؛ شمرده، با مکث‌های طبیعی و حس شاعرانه.",
     "edgeVoice": "fa-IR-DilaraNeural",
-    "edgeRate": "-12%",
+    "edgeRate": "-6%",
     "edgePitch": "-2Hz",
     "portrait": "content/youtube/characters/simin.jpg"
   },
@@ -28,7 +28,7 @@
     "accent": "#7FD1C7",
     "style": "با لحن آرام، مطمئن و دلسوز یک پزشک و مربی صدا بخوان؛ واضح و قدم‌به‌قدم.",
     "edgeVoice": "fa-IR-FaridNeural",
-    "edgeRate": "-8%",
+    "edgeRate": "-5%",
     "edgePitch": "-2Hz",
     "portrait": "content/youtube/characters/sedasaz.jpg"
   },
@@ -39,7 +39,7 @@
     "accent": "#E9BE82",
     "style": "با لحن پخته، مشفقانه و ادیبانه یک استاد آواز ایرانی بخوان؛ آرام و با احترام به شعر.",
     "edgeVoice": "fa-IR-FaridNeural",
-    "edgeRate": "-15%",
+    "edgeRate": "-8%",
     "edgePitch": "-5Hz",
     "portrait": "content/youtube/characters/parvaz.jpg"
   },

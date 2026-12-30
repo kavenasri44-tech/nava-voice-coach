@@ -6,12 +6,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { createGate } from "../tts-check/gate.mjs";
 
 const ROOT = process.cwd();
 const CONTENT = path.join(ROOT, "content/youtube");
 const OUT = path.join(ROOT, "build/youtube");
 const DRY = String(process.env.DRY_RUN || "").toLowerCase() === "true";
-const TTS_MODELS = ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
+// gemini-2.5-*-preview-tts shut down on 2027-01-30; 3.8 Flash TTS lists Iranian Persian. Untested here (no key yet):
+// the narration gate fails the render if the model reads the style line aloud or misreads a word.
+const TTS_MODELS = (process.env.GEMINI_TTS_MODELS || "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-2.5-flash-preview-tts").split(",").map((m) => m.trim()).filter(Boolean);
 const SAMPLE_RATE = 24000;
 // "edge" = free Microsoft neural voice, one narrator for every video (default).
 // "gemini" = per-character Gemini voices (needs a paid Gemini API project).
@@ -149,8 +152,15 @@ const PRON_RE = PRON.length
   : null;
 const forVoice = (text) => (PRON_RE ? String(text).replace(PRON_RE, (_, w, suf) => (PRON_MAP.get(w) ?? w) + suf) : String(text));
 
+// Narration gate: homograph readings + whisper round-trip on every line (scripts/tts-check).
+const gate = createGate({ outDir: OUT, fail, log });
+const POEM_LINES = () => (pkg.poems || []).flatMap((q) => q.lines).map((l) => norm(l)).filter(Boolean);
+const isPoemLine = (t) => POEM_LINES().some((l) => l && norm(t).includes(l));
+
 async function speakOne(text, character, wavFile) {
+  const shown = text;
   text = forVoice(text);
+  gate.record({ id: path.basename(wavFile, ".wav"), text: shown, tts: text, audio: wavFile, poem: isPoemLine(shown) });
   if (TTS_PROVIDER === "gemini") return writeWav(wavFile, await tts(text, character));
   const txt = wavFile.replace(/\.wav$/, ".txt");
   const mp3 = wavFile.replace(/\.wav$/, ".mp3");
@@ -825,6 +835,9 @@ for (const [i, scene] of pkg.scenes.entries()) {
   parts.push({ png, wav, subs, seconds: dur(wav) + 0.3 + (DIALOGUE ? 0.25 : 0), character });
   log(`scene ${i + 1}/${pkg.scenes.length} ready (${parts.at(-1).seconds.toFixed(1)}s, ${cues.length} sentences, ${character.name})`);
 }
+
+// Every narrated line must be heard exactly as written before anything is rendered.
+gate.verify({ publishing: !DRY, accept: pkg.ttsAccept || [] });
 
 // End card: always promotes the site.
 const host = cast[pkg.character];

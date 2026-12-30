@@ -20,6 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, execFile, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
+import { createGate } from "../tts-check/gate.mjs";
 
 const run = promisify(execFile);
 const ROOT = process.cwd();
@@ -219,8 +220,13 @@ function rateWith(base, delta) {
   return `${n >= 0 ? "+" : ""}${n}%`;
 }
 
+// Narration gate: homograph readings + whisper round-trip on every line (scripts/tts-check).
+const gate = createGate({ outDir: OUT, fail, log });
+const VERIFY_DIR = path.join(OUT, "verify");
+fs.mkdirSync(VERIFY_DIR, { recursive: true });
+
 let ttsCount = 0;
-async function speak(text, speaker, wavFile, rateDelta = 0) {
+async function speak(text, speaker, wavFile, rateDelta = 0, poem = false) {
   const ch = cast[speaker];
   const txt = wavFile.replace(/\.wav$/, ".txt");
   const mp3 = wavFile.replace(/\.wav$/, ".mp3");
@@ -234,6 +240,9 @@ async function speak(text, speaker, wavFile, rateDelta = 0) {
         "silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse",
         "-ar", String(VOICE_SR), "-ac", "1", "-c:a", "pcm_s16le", wavFile]);
       if (dur(wavFile) < 0.2) throw new Error("empty audio");
+      const keep = path.join(VERIFY_DIR, path.basename(wavFile));
+      fs.copyFileSync(wavFile, keep);
+      gate.record({ id: path.basename(wavFile, ".wav"), text, tts: forVoice(text), audio: keep, poem });
       ttsCount++;
       return;
     } catch (e) {
@@ -257,7 +266,7 @@ async function pool(items, n, fn) {
 // parts: [{text, speaker, pause, rateDelta}] -> one voice wav (24 kHz mono)
 async function voiceTrack(parts, wavFile) {
   const files = parts.map((_, k) => wavFile.replace(/\.wav$/, `_${k}.wav`));
-  await pool(parts, Number(process.env.TTS_CONCURRENCY || 4), (p, k) => speak(p.text, p.speaker, files[k], p.rateDelta));
+  await pool(parts, Number(process.env.TTS_CONCURRENCY || 4), (p, k) => speak(p.text, p.speaker, files[k], p.rateDelta, !!p.poem));
   const seq = [];
   const lead = wavFile.replace(/\.wav$/, "_lead.wav");
   silence(lead, 0.4);
@@ -290,7 +299,9 @@ function partsOf(seg) {
   if (seg.type === "poem") {
     const p = pkg.poems[seg.poem];
     // Each misra on its own breath: a short rest inside a couplet, a longer one between couplets.
-    return p.lines.map((t, k) => ({ text: t, speaker: seg.speaker, rateDelta: -6, pause: k % 2 === 0 ? 0.9 : 1.7 }));
+    // No extra slow-down on poem lines (A/B 2026-12-30: slower edge-tts rates stretch vowels and blur endings);
+    // the poem breathes through the pauses instead.
+    return p.lines.map((t, k) => ({ text: t, speaker: seg.speaker, rateDelta: Number(process.env.POEM_RATE_DELTA || 0), poem: true, pause: k % 2 === 0 ? 0.9 : 1.7 }));
   }
   return [];
 }
@@ -401,6 +412,8 @@ async function render() {
     voiced += dur(raw);
     log(`voiced ${id} (${seg.type}): ${dur(raw).toFixed(1)}s`);
   }
+  // Every narrated line must be heard exactly as written before the episode is mixed.
+  gate.verify({ publishing: !DRY, accept: pkg.ttsAccept || [] });
   const breaks = pkg.segments.filter((s) => s.type === "music");
   const STING = 9, TAIL = 9;
   const fixed = voiced + spoken.length * 1.2 + (hasMusic ? STING + TAIL : 0);
