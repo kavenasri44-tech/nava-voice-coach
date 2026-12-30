@@ -46,7 +46,7 @@ if s == 200:
                       "cost_factor": m.get("model_rates", {}).get("character_cost_multiplier") if isinstance(m.get("model_rates"), dict) else None})
 report["models"] = mlist; log("models:", json.dumps(mlist, ensure_ascii=False))
 ids = [m["id"] for m in mlist]
-use_models = [m for m in ("eleven_v3", "eleven_v4") if m in ids] or ["eleven_v3"]
+use_models = [m for m in ("eleven_v3", "eleven_v4") if m in ids] or ["eleven_v3", "eleven_v4"]  # key may lack models_read
 if not any(m == "eleven_v3" for m in ids): log("eleven_v3 not listed; will still try it")
 v4like = [m for m in ids if m and "v4" in m and m != "eleven_v4"]
 if v4like and "eleven_v4" not in use_models: use_models.append(v4like[0])
@@ -93,6 +93,11 @@ for g in ("male", "female"):
 if len(picked) < 2:  # fallback: multilingual premade voices
     pre = [v for v in own if v["category"] == "premade"]
     for v in pre[:4 - len(picked)]: picked.append(dict(v, src="premade"))
+if not picked:  # key lacks voices_read: well-known ElevenLabs default (premade) voice ids
+    picked = [{"name": "George", "voice_id": "JBFqnCBsd6RMkjVDRZzb", "gender": "male", "src": "premade-known"},
+              {"name": "Brian", "voice_id": "nPczCjzI2devNBz1zQrb", "gender": "male", "src": "premade-known"},
+              {"name": "Sarah", "voice_id": "EXAVITQu4vr4xnVeOR2A", "gender": "female", "src": "premade-known"},
+              {"name": "Alice", "voice_id": "Xb7hH8MSUJpSbSDYk0k2", "gender": "female", "src": "premade-known"}]
 report["picked"] = [{k: v.get(k) for k in ("name", "voice_id", "gender", "accent", "locale", "src")} for v in picked]
 log("picked:", json.dumps(report["picked"], ensure_ascii=False))
 
@@ -102,8 +107,9 @@ TEXT = ("این بیت از حافظ است.\n\n"
         "ای دل غمدیده، حالت بِه شود، دل بَد مکن\n"
         "وین سرِ شوریده باز آید به سامان غم مخور")
 report["text"] = TEXT; report["text_chars"] = len(TEXT); log("text chars:", len(TEXT))
-added = []
+added = []; dead_models = set(); STOP = [False]
 def tts(model, v, tag):
+    if STOP[0] or model in dead_models: return None
     if report["chars_used"] + len(TEXT) > MAX_CHARS: log("budget stop"); return None
     body = {"text": TEXT, "model_id": model, "language_code": "fa",
             "voice_settings": {"stability": 0.5, "similarity_boost": 0.75, "style": 0.0, "use_speaker_boost": True}}
@@ -117,6 +123,8 @@ def tts(model, v, tag):
             report["chars_used"] += len(TEXT); rec["file"] = fn; report["renders"].append(rec); log("OK", tag, len(d), "bytes", rec["char_header"]); return fn
         err = d.get("error", "") if isinstance(d, dict) else ""
         rec["error"] = err[:300]; report["calls"].append(rec); log("FAIL", tag, s, err[:300])
+        if s == 401 or "quota" in err.lower(): STOP[0] = True; return None
+        if "model" in err.lower() and s in (400, 404, 422) and "language_code" not in err: dead_models.add(model); return None
         if attempt == 0 and "language_code" in err:
             body.pop("language_code", None); continue
         if attempt == 0 and v.get("src") == "shared" and s in (400, 404, 422) and "voice" in err.lower() and v["voice_id"] not in added:
