@@ -1,0 +1,32 @@
+name: gemini-tts-test
+# Manual test only: checks the Gemini API keys and renders Persian TTS samples. Publishes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Keys, models and renders
+        env:
+          KEY1: ${{ secrets.GEMINI_API_KEY1 }}
+          KEY0: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 scripts/gemini-tts/test.py
+      - name: Convert to mp3
+        run: |
+          shopt -s nullglob
+          for f in out/*.wav; do ffmpeg -v error -y -i "$f" -b:a 160k "${f%.wav}.mp3"; done
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gemini-tts
+          path: |
+            out/*.mp3
+            out/*.wav
+            out/report.json
+          if-no-files-found: warn
