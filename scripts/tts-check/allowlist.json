@@ -1,0 +1,14 @@
+{
+  "_note": "Whisper spellings that are NOT pronunciation errors. Keep this list small: each pair was seen on a master human reciter (Ganjoor, Hafez ghazal 255, Farahandouz and Zandi) or is a pure spelling variant. Anything else that differs fails the render. Per-package confirmations go in the package's \"ttsAccept\" list, only after a person listened.",
+  "heardAs": [
+    ["جمله", "جمعه"],
+    ["کنعان", "کنان"],
+    ["کنعان", "کن آن"],
+    ["کنعان", "کنه آن"],
+    ["تو را", "ترا"],
+    ["نه ای", "نئی"],
+    ["ز", "زی"],
+    ["کز", "کز"]
+  ],
+  "ignoreWords": []
+}

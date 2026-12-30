@@ -1,0 +1,266 @@
+{
+  "_note": "Persian words written the same but read differently by meaning. Any of these (alone or with a common suffix) that reaches the narrator without harakat fails the render: write the reading inline in the package text (e.g. «رَو سر بنه», «گُل», «مُرد») so subtitles and voice agree. Do NOT add these to pronunciations.json: one global spelling is wrong in some lines. Readings are listed as a hint for the author.",
+  "words": {
+    "رو": [
+      "رُو (rū, face / on)",
+      "رَو (raw, go!)"
+    ],
+    "مرد": [
+      "مَرد (mard, man)",
+      "مُرد (mord, died)"
+    ],
+    "کرد": [
+      "کَرد (kard, did)",
+      "کُرد (kord, Kurd)"
+    ],
+    "گرد": [
+      "گَرد (gard, dust)",
+      "گِرد (gerd, round)",
+      "گُرد (gord, hero)"
+    ],
+    "کشت": [
+      "کِشت (kesht, sowing)",
+      "کُشت (kosht, killed)"
+    ],
+    "کشته": [
+      "کُشته (koshte, slain)",
+      "کِشته (keshte, sown)"
+    ],
+    "کشتی": [
+      "کَشتی (kashti, ship)",
+      "کُشتی (koshti, wrestling)"
+    ],
+    "بکشد": [
+      "بِکِشد (bekeshad, pull)",
+      "بُکُشد (bokoshad, kill)"
+    ],
+    "بکش": [
+      "بِکِش",
+      "بُکُش"
+    ],
+    "گل": [
+      "گُل (gol, flower)",
+      "گِل (gel, clay)"
+    ],
+    "سر": [
+      "سَر (sar, head)",
+      "سِرّ (serr, secret)"
+    ],
+    "بر": [
+      "بَر (bar, on/fruit)",
+      "بُر (bor)",
+      "بِر (ber)"
+    ],
+    "پر": [
+      "پَر (par, feather)",
+      "پُر (por, full)"
+    ],
+    "مهر": [
+      "مِهر (mehr, love/sun)",
+      "مُهر (mohr, seal)"
+    ],
+    "خرد": [
+      "خِرَد (kherad, wisdom)",
+      "خُرد (khord, small)"
+    ],
+    "خردی": [
+      "خُردی (khordi)",
+      "خِرَدی"
+    ],
+    "قدر": [
+      "قَدر (qadr, worth)",
+      "قَدَر (qadar, fate)"
+    ],
+    "علم": [
+      "عِلم (elm, knowledge)",
+      "عَلَم (alam, banner)"
+    ],
+    "عالم": [
+      "عالَم (ālam, world)",
+      "عالِم (ālem, scholar)"
+    ],
+    "ملک": [
+      "مُلک (molk, realm)",
+      "مَلِک (malek, king)",
+      "مَلَک (malak, angel)",
+      "مِلک (melk, estate)"
+    ],
+    "شکر": [
+      "شِکَر (shekar, sugar)",
+      "شُکر (shokr, thanks)"
+    ],
+    "سحر": [
+      "سَحَر (sahar, dawn)",
+      "سِحر (sehr, magic)"
+    ],
+    "دم": [
+      "دَم (dam, breath/moment)",
+      "دُم (dom, tail)"
+    ],
+    "دمی": [
+      "دَمی (dami, a moment)",
+      "دُمی"
+    ],
+    "روی": [
+      "رویِ (ruy-e, face/on)",
+      "رَوی (ravi, you go)"
+    ],
+    "نی": [
+      "نِی (ney, reed)",
+      "نی (ni, = not, old)"
+    ],
+    "دین": [
+      "دین (din, faith)",
+      "دِین (deyn, debt)"
+    ],
+    "شل": [
+      "شُل (shol, loose)",
+      "شَل (shal, lame)"
+    ],
+    "بت": [
+      "بُت (bot, idol)",
+      "بِت (bet)"
+    ],
+    "بتان": [
+      "بُتان (botān, idols)"
+    ],
+    "کرم": [
+      "کَرَم (karam, generosity)",
+      "کِرم (kerm, worm)"
+    ],
+    "برد": [
+      "بُرد (bord, took/won)",
+      "بَرد (bard, cold)"
+    ],
+    "خم": [
+      "خَم (kham, bend)",
+      "خُم (khom, wine jar)"
+    ],
+    "کند": [
+      "کُنَد (konad, does)",
+      "کُند (kond, slow)",
+      "کَنَد (kanad, digs)"
+    ],
+    "بکند": [
+      "بُکُنَد (bokonad)",
+      "بِکَنَد (bekanad, digs out)"
+    ],
+    "ببر": [
+      "بَبر (babr, tiger)",
+      "بِبَر (bebar, take)",
+      "بِبُر (bebor, cut)"
+    ],
+    "سرور": [
+      "سُرور (sorur, joy)",
+      "سَرور (sarvar, master)"
+    ],
+    "جرم": [
+      "جُرم (jorm, crime)",
+      "جِرم (jerm, body)"
+    ],
+    "کره": [
+      "کُره (kore, sphere)",
+      "کَره (kare, butter)",
+      "کُرّه (korre, foal)"
+    ],
+    "مرده": [
+      "مُرده (morde, dead)",
+      "مَرده (marde)"
+    ],
+    "مثل": [
+      "مِثل (mesl, like)",
+      "مَثَل (masal, proverb)"
+    ],
+    "قسم": [
+      "قَسَم (qasam, oath)",
+      "قِسم (qesm, kind)"
+    ],
+    "حکم": [
+      "حُکم (hokm, order)",
+      "حَکَم (hakam, judge)"
+    ],
+    "کون": [
+      "کَون (kawn, being — poetic)"
+    ],
+    "ملکی": [
+      "مَلَکی",
+      "مُلکی",
+      "مِلکی"
+    ],
+    "سیر": [
+      "سِیر (seyr, journey)",
+      "سیر (sir, full / garlic)"
+    ],
+    "کی": [
+      "کِی (key, when)",
+      "کی (ki, who)"
+    ],
+    "مه": [
+      "مَه (mah, moon)",
+      "مِه (meh, fog)"
+    ],
+    "ور": [
+      "وَر (var, = and if)",
+      "وَر (side)"
+    ],
+    "زین": [
+      "زین (zin, saddle)",
+      "زین (= از این)"
+    ]
+  },
+  "poemOnly": {
+    "_note": "Flagged only in poem lines; in our prose the usual reading is the only one used.",
+    "words": [
+      "سر",
+      "بر",
+      "کی",
+      "سیر",
+      "مه",
+      "ور",
+      "زین",
+      "مثل",
+      "کون",
+      "روی",
+      "کند",
+      "بکند",
+      "خم",
+      "برد",
+      "سرور",
+      "کره"
+    ]
+  },
+  "notHomographs": {
+    "_note": "Words that start with a listed homograph but have one reading.",
+    "words": [
+      "مردم",
+      "مردمان",
+      "قسمت",
+      "قسمتی",
+      "نیت",
+      "قدرت",
+      "قدرتی",
+      "کردم",
+      "کردی",
+      "کردیم",
+      "کردید",
+      "کردند",
+      "کرده",
+      "کردن",
+      "گردیم",
+      "گردید",
+      "گردند",
+      "بردم",
+      "بردی",
+      "بردیم",
+      "بردند",
+      "برده",
+      "روم",
+      "پرسش",
+      "نیز",
+      "سرد",
+      "سرما",
+      "بری",
+      "خردمند"
+    ]
+  }
+}
