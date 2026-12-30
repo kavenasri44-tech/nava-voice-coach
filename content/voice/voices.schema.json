@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Studio Nava voices of record",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "characters"
+  ],
+  "properties": {
+    "_note": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "characters": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/character"
+      }
+    }
+  },
+  "$defs": {
+    "character": {
+      "type": "object",
+      "required": [
+        "name",
+        "status",
+        "engine",
+        "model",
+        "modelVersion",
+        "voiceId",
+        "rate",
+        "tone",
+        "referenceSample",
+        "approvedBy",
+        "approvedAt"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pending-trial",
+            "approved",
+            "retired"
+          ]
+        },
+        "engine": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Engine id from scripts/voice/engines (e.g. open-source:<name>, elevenlabs). edge is preview-only and never valid here."
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modelVersion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Exact, pinned model version or checkpoint hash."
+        },
+        "voiceId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rate": {
+          "type": [
+            "number",
+            "string",
+            "null"
+          ]
+        },
+        "pitch": {
+          "type": [
+            "number",
+            "string",
+            "null"
+          ]
+        },
+        "tone": {
+          "type": "string"
+        },
+        "referenceSample": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^content/voice/references/[a-z0-9-]+\\.(mp3|wav|flac)$",
+          "description": "Approved reference recording for this character."
+        },
+        "approvedBy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "approvedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "legacy": {
+          "type": "object"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "approved"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "engine": {
+                "type": "string",
+                "not": {
+                  "pattern": "^edge"
+                }
+              },
+              "model": {
+                "type": "string"
+              },
+              "modelVersion": {
+                "type": "string"
+              },
+              "voiceId": {
+                "type": "string"
+              },
+              "referenceSample": {
+                "type": "string"
+              },
+              "approvedBy": {
+                "type": "string"
+              },
+              "approvedAt": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

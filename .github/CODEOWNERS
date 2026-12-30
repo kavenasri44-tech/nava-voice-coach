@@ -1,0 +1,9 @@
+# Voice of record: changes need Kave's review (and the voice-change-approved label, enforced by CI).
+/content/voice/voices.json               @kavenasri44-tech
+/content/voice/voices.schema.json        @kavenasri44-tech
+/content/voice/references/               @kavenasri44-tech
+/content/voice/lexicon/approved.json     @kavenasri44-tech
+/content/voice/lexicon/rejected.json     @kavenasri44-tech
+/content/voice/lexicon/audio/            @kavenasri44-tech
+/content/voice/usage-caps.json           @kavenasri44-tech
+/.github/                                @kavenasri44-tech

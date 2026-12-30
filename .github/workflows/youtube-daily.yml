@@ -19,8 +19,9 @@ on:
         type: boolean
         default: false
 
+# Least privilege: read-only by default; only the job that commits logs/branches gets write.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: youtube-daily
@@ -29,6 +30,8 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # commits the publish log, pushes the media and youtube-preview branches
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,126 @@
+{
+  "_note": "Voice of record per character. Phase 0: no engine approved, so every character is pending-trial. ANY change to engine, model, modelVersion, voiceId, rate, pitch, tone, referenceSample or status needs Kave's approval: the PR must carry the label voice-change-approved (CI job voices-guard) and is owned by @kavenasri44-tech in CODEOWNERS. The previous edge-tts voices are kept under legacy for history only; they were rejected on 2026-12-30.",
+  "schemaVersion": 1,
+  "characters": {
+    "nava": {
+      "name": "نوا",
+      "role": "خواننده مجازی استودیو نوا",
+      "status": "pending-trial",
+      "engine": null,
+      "model": null,
+      "modelVersion": null,
+      "voiceId": null,
+      "rate": null,
+      "pitch": null,
+      "tone": "جوان، گرم و آهنگین؛ صمیمی و پرانرژی",
+      "referenceSample": null,
+      "approvedBy": null,
+      "approvedAt": null,
+      "legacy": {
+        "engine": "edge-tts",
+        "voiceId": "fa-IR-DilaraNeural",
+        "rate": "-4%",
+        "pitch": "+3Hz",
+        "status": "rejected",
+        "rejectedAt": "2026-12-30",
+        "reason": "Kave: mispronounces «بیت», colloquializes poetry, clips word endings"
+      }
+    },
+    "simin": {
+      "name": "سیمین آوا",
+      "role": "گوینده و مربی فن بیان",
+      "status": "pending-trial",
+      "engine": null,
+      "model": null,
+      "modelVersion": null,
+      "voiceId": null,
+      "rate": null,
+      "pitch": null,
+      "tone": "گرم، صمیمی و حرفه‌ای گویندهٔ رادیو؛ شمرده با مکث‌های طبیعی",
+      "referenceSample": null,
+      "approvedBy": null,
+      "approvedAt": null,
+      "legacy": {
+        "engine": "edge-tts",
+        "voiceId": "fa-IR-DilaraNeural",
+        "rate": "-12%",
+        "pitch": "-2Hz",
+        "status": "rejected",
+        "rejectedAt": "2026-12-30",
+        "reason": "Kave: mispronounces «بیت», colloquializes poetry, clips word endings"
+      }
+    },
+    "sedasaz": {
+      "name": "دکتر صداساز",
+      "role": "مربی بهداشت و صداسازی",
+      "status": "pending-trial",
+      "engine": null,
+      "model": null,
+      "modelVersion": null,
+      "voiceId": null,
+      "rate": null,
+      "pitch": null,
+      "tone": "آرام، مطمئن و دلسوز؛ واضح و قدم‌به‌قدم",
+      "referenceSample": null,
+      "approvedBy": null,
+      "approvedAt": null,
+      "legacy": {
+        "engine": "edge-tts",
+        "voiceId": "fa-IR-FaridNeural",
+        "rate": "-8%",
+        "pitch": "-2Hz",
+        "status": "rejected",
+        "rejectedAt": "2026-12-30",
+        "reason": "Kave: mispronounces «بیت», colloquializes poetry, clips word endings"
+      }
+    },
+    "parvaz": {
+      "name": "استاد پرواز",
+      "role": "استاد آواز سنتی",
+      "status": "pending-trial",
+      "engine": null,
+      "model": null,
+      "modelVersion": null,
+      "voiceId": null,
+      "rate": null,
+      "pitch": null,
+      "tone": "پخته، مشفق و ادیبانه؛ آرام و با احترام به شعر",
+      "referenceSample": null,
+      "approvedBy": null,
+      "approvedAt": null,
+      "legacy": {
+        "engine": "edge-tts",
+        "voiceId": "fa-IR-FaridNeural",
+        "rate": "-15%",
+        "pitch": "-5Hz",
+        "status": "rejected",
+        "rejectedAt": "2026-12-30",
+        "reason": "Kave: mispronounces «بیت», colloquializes poetry, clips word endings"
+      }
+    },
+    "navasaz": {
+      "name": "استاد نواساز",
+      "role": "مربی ساز و ریتم",
+      "status": "pending-trial",
+      "engine": null,
+      "model": null,
+      "modelVersion": null,
+      "voiceId": null,
+      "rate": null,
+      "pitch": null,
+      "tone": "پرشور و دقیق؛ ریتمیک و روشن",
+      "referenceSample": null,
+      "approvedBy": null,
+      "approvedAt": null,
+      "legacy": {
+        "engine": "edge-tts",
+        "voiceId": "fa-IR-FaridNeural",
+        "rate": "-5%",
+        "pitch": "+0Hz",
+        "status": "rejected",
+        "rejectedAt": "2026-12-30",
+        "reason": "Kave: mispronounces «بیت», colloquializes poetry, clips word endings"
+      }
+    }
+  }
+}

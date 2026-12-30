@@ -1,0 +1,8 @@
+{
+  "_note": "Monthly caps per engine, checked BEFORE every paid call by scripts/voice/usage. Tightening a cap is fine; raising one or adding a paid engine needs Kave's approval (label voice-change-approved). Caps reset each UTC calendar month, matching provider billing.",
+  "engines": {
+    "elevenlabs": { "unit": "credits", "monthlyCap": 0, "perRunCap": 0, "note": "0 = blocked. Kave sets a number only after approving ElevenLabs and its payment route (payments from Iran may not be possible)." },
+    "edge": { "unit": "chars", "monthlyCap": null, "perRunCap": null, "note": "free, preview only; logged for visibility" },
+    "open-source": { "unit": "seconds", "monthlyCap": null, "perRunCap": null, "note": "free; logs compute seconds of CI/local runs" }
+  }
+}
