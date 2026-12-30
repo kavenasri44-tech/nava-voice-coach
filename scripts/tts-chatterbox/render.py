@@ -100,6 +100,17 @@ def trim_fade(y, sr):
     return y
 
 
+def loudnorm_mp3(src, dst, I=-16, TP=-1.5):
+    """Two-pass EBU R128 loudnorm (single pass undershoots on narration with pauses)."""
+    pre = "highpass=f=70,alimiter=limit=0.9:level=false"
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(src), "-af", f"{pre},loudnorm=I={I}:TP={TP}:LRA=11:print_format=json",
+                        "-f", "null", "-"], capture_output=True, text=True)
+    m = json.loads(r.stderr[r.stderr.rindex("{"):r.stderr.rindex("}") + 1])
+    af = (f"{pre},loudnorm=I={I}:TP={TP}:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
+          f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-af", af, "-ar", "44100", "-b:a", "192k", str(dst)], check=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date"); ap.add_argument("--text"); ap.add_argument("--voice", default="auto")
@@ -141,9 +152,7 @@ def main():
             print(f"scene {i} chunk {j}: {len(y)/sr:.2f}s audio in {dt:.1f}s  {c}", flush=True)
         sw = np.concatenate(segs); sf.write(out / f"scene_{i}.wav", sw, sr); allseg.append(sw)
     full = np.concatenate(allseg); sf.write(out / "narration.wav", full, sr)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(out / "narration.wav"), "-af",
-                    "highpass=f=70,loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "44100", "-b:a", "192k",
-                    str(out / "narration.mp3")], check=True)
+    loudnorm_mp3(out / "narration.wav", out / "narration.mp3")
     dur = len(full) / sr
     summary = {"engine": f"{BASE_REPO}@{BASE_REV[:7]} + {FA_REPO}@{FA_REV[:7]}", "voice": voice,
                "reference": REFS[voice].name, "date": a.date, "character": char, "audio_s": round(dur, 1),
