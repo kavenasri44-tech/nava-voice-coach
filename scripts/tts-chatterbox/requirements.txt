@@ -1,0 +1,4 @@
+chatterbox-tts==0.1.7
+soundfile
+huggingface_hub
+safetensors==0.5.3
