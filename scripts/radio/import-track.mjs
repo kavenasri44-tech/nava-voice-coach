@@ -37,9 +37,9 @@ async function api(method, p, { token, body } = {}) {
   return json;
 }
 
-// The import endpoint must be deployed: unauthenticated POST answers 401 (exists) not 404.
+// The import endpoint must be deployed: an unauthenticated POST answers 401 there (unknown paths answer 404/405).
 const probe = await fetch(`${SITE}/api/radio/admin/tracks/import`, { method: "POST", headers: { "User-Agent": UA }, body: "{}" });
-if (probe.status === 404) fail("/api/radio/admin/tracks/import is not deployed yet (merge and deploy the worker first). Nothing was published.");
+if (probe.status !== 401) fail(`(probe HTTP ${probe.status}) /api/radio/admin/tracks/import is not deployed yet (merge and deploy the worker first). Nothing was published.`);
 if (DRY) { log("dry run: endpoint present, metadata and audio OK."); process.exit(0); }
 if (!(process.env.RADIO_ADMIN_PASSWORD || "").trim()) fail("RADIO_ADMIN_PASSWORD secret is missing.");
 
