@@ -28,7 +28,20 @@ import {
   DEFAULT_PODCAST_OWNER_EMAIL,
   normalizeRssAudioMime,
 } from './shared/podcastRss.ts';
-import { buildRobotsTxt, buildSitemapXml, injectEpisodeSeo, injectRouteSeo, runLiveSeoAudit, seoRouteFor } from './shared/seo.ts';
+import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  canonicalAppPath,
+  injectEpisodeSeo,
+  injectNotFoundSeo,
+  injectRouteSeo,
+  isEpisodeIndexable,
+  isKnownAppPath,
+  runLiveSeoAudit,
+  SEO_ROUTES,
+  seoRouteFor,
+  type SeoEpisodeLink,
+} from './shared/seo.ts';
 import { publicCacheControl } from './shared/perfCache.ts';
 import {
   accessLevelForCalendarChannel,
@@ -1903,7 +1916,16 @@ async function startServer() {
         .slice()
         .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
         .slice(0, 500)
-        .map((e) => ({ id: e.id, publishedAt: e.publishedAt, updatedAt: e.updatedAt }));
+        .map((e) => ({
+          id: e.id,
+          publishedAt: e.publishedAt,
+          updatedAt: e.updatedAt,
+          indexable: isEpisodeIndexable({
+            hasAudio: Boolean(e.audioUrl),
+            transcriptChars: String(e.transcript || '').trim().length,
+            title: e.title,
+          }),
+        }));
       res.send(buildSitemapXml(origin, approved, episodes));
     } catch (err) {
       console.error('Failed to build sitemap.xml:', err);
@@ -7408,6 +7430,32 @@ ${sectionList.join('\n')}
     return `${proto}://${host}`;
   };
 
+  // Published, indexable episodes (newest first) for internal-link blocks.
+  const seoEpisodeLinks = (
+    episodes: Array<{ id: string; title: string; status: string; publishedAt: string; audioUrl?: string | null; transcript?: string; categoryLabel?: string }>,
+    excludeId = '',
+    category = ''
+  ): SeoEpisodeLink[] =>
+    episodes
+      .filter(
+        (e) =>
+          e.status === 'published' &&
+          e.id !== excludeId &&
+          e.title &&
+          isEpisodeIndexable({
+            hasAudio: Boolean(e.audioUrl),
+            transcriptChars: String(e.transcript || '').trim().length,
+            title: e.title,
+          })
+      )
+      .slice()
+      .sort(
+        (a, b) =>
+          Number(Boolean(category) && b.categoryLabel === category) - Number(Boolean(category) && a.categoryLabel === category) ||
+          new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+      )
+      .map((e) => ({ id: e.id, title: e.title }));
+
   app.get('/radio/episode/:id', async (req, res) => {
     try {
       const radio2 = await readRadio2Store();
@@ -7433,6 +7481,12 @@ ${sectionList.join('\n')}
             updatedAt: episode.updatedAt,
             audioUrl: episode.audioUrl || `/api/radio2/audio/${encodeURIComponent(episode.id)}.${ext}`,
             audioMimeType: episode.mimeType,
+            related: seoEpisodeLinks(radio2.episodes, episode.id, episode.categoryLabel).slice(0, 6),
+            indexable: isEpisodeIndexable({
+              hasAudio: Boolean(episode.audioUrl),
+              transcriptChars: String(episode.transcript || '').trim().length,
+              title: episode.title,
+            }),
           })
         );
     } catch {
@@ -7441,18 +7495,19 @@ ${sectionList.join('\n')}
   });
 
   app.get(
-    ['/hafez', '/voice-card', '/challenge', '/radio', '/studio', '/coaches', '/karaoke', '/community', '/discover'],
+    SEO_ROUTES.map((r) => r.path),
     async (req, res, next) => {
       if (process.env.NODE_ENV !== 'production') return next();
       const route = seoRouteFor(req.path);
       if (!route) return next();
       try {
         const html = await readSpaIndexHtml();
+        const radio2 = await readRadio2Store().catch(() => ({ episodes: [] as RadioEpisode[] }));
         res
           .status(200)
           .type('text/html; charset=utf-8')
           .setHeader('Cache-Control', 'public, max-age=300')
-          .send(injectRouteSeo(html, requestOrigin(req), route));
+          .send(injectRouteSeo(html, requestOrigin(req), route, seoEpisodeLinks(radio2.episodes)));
       } catch {
         next();
       }
@@ -7473,7 +7528,21 @@ ${sectionList.join('\n')}
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
+    app.get('*', async (req, res) => {
+      const slashless = canonicalAppPath(req.path);
+      if (slashless) {
+        const qs = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+        return res.redirect(301, `${slashless}${qs}`);
+      }
+      if (!isKnownAppPath(req.path)) {
+        // Unknown path: real 404 (not a soft 404 with the home page).
+        const html = await readSpaIndexHtml();
+        return res
+          .status(404)
+          .type('text/html; charset=utf-8')
+          .setHeader('X-Robots-Tag', 'noindex')
+          .send(injectNotFoundSeo(html, requestOrigin(req)));
+      }
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

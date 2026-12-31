@@ -230,6 +230,7 @@ function NavaAppShell() {
         '/community': 'community',
         '/discover': 'discover',
         '/karaoke': 'karaoke',
+        '/voice-warmup': 'breath',
       };
       if (pathTabs[path]) return pathTabs[path];
       if (path.startsWith('/radio/episode/')) return 'radio';
