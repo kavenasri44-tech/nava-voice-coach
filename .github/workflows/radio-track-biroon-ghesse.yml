@@ -1,0 +1,33 @@
+name: Radio one-off track import («بیرون قصه»)
+
+# One-off: adds Studio Nava's own song to the 24/7 radio rotation through the admin import API.
+# Runs only on a push to this branch. No schedule; radio-daily.yml stays disabled.
+# Needs /api/radio/admin/tracks/import live on studionava.ir (PR feat/radio-admin-track-import).
+on:
+  push:
+    branches: ["publish/radio-track-biroon-ghesse"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: radio-track-biroon-ghesse
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Import and verify the track
+        env:
+          RADIO_ADMIN_PASSWORD: ${{ secrets.RADIO_ADMIN_PASSWORD }}
+          TRACK_FILE: content/radio/tracks/track-nava-biroon-ghesse-001.json
+        run: node scripts/radio/import-track.mjs
+      - name: Show log
+        if: always()
+        run: cat content/radio/tracks/log/track-nava-biroon-ghesse-001.json 2>/dev/null || true
