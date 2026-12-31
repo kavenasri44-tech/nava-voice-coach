@@ -69,9 +69,18 @@ jobs:
           TOKEN=$(curl -s https://oauth2.googleapis.com/token -d client_id="$YOUTUBE_CLIENT_ID" -d client_secret="$YOUTUBE_CLIENT_SECRET" -d refresh_token="$YOUTUBE_REFRESH_TOKEN" -d grant_type=refresh_token | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).access_token||''))")
           echo "new video status:"
           curl -s -H "Authorization: Bearer $TOKEN" "https://www.googleapis.com/youtube/v3/videos?part=status,contentDetails&id=$NEW_ID" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const v=JSON.parse(s).items?.[0];console.log(JSON.stringify({id:v?.id,status:v?.status,duration:v?.contentDetails?.duration}))})"
-          curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-            "https://www.googleapis.com/youtube/v3/videos?part=status" \
-            -d "{\"id\":\"$OLD_ID\",\"status\":{\"privacyStatus\":\"private\",\"selfDeclaredMadeForKids\":false,\"containsSyntheticMedia\":true}}" > /tmp/old_update.json
+          put() { curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "https://www.googleapis.com/youtube/v3/videos?part=status" -d "$1"; }
+          has_pa() { curl -s -H "Authorization: Bearer $TOKEN" "https://www.googleapis.com/youtube/v3/videos?part=status&id=$OLD_ID" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const v=JSON.parse(s).items?.[0];console.log(v?.status?.publishAt?'yes':'no')})"; }
+          # 1) explicit null publishAt
+          put "{\"id\":\"$OLD_ID\",\"status\":{\"privacyStatus\":\"private\",\"publishAt\":null,\"selfDeclaredMadeForKids\":false,\"containsSyntheticMedia\":true}}" > /tmp/old_update.json
+          echo "after null publishAt: $(has_pa)"
+          # 2) fallback: unlisted for a moment (clears the schedule), then straight back to private
+          if [ "$(has_pa)" = yes ]; then
+            put "{\"id\":\"$OLD_ID\",\"status\":{\"privacyStatus\":\"unlisted\",\"selfDeclaredMadeForKids\":false,\"containsSyntheticMedia\":true}}" > /tmp/old_update_unlisted.json
+            put "{\"id\":\"$OLD_ID\",\"status\":{\"privacyStatus\":\"private\",\"selfDeclaredMadeForKids\":false,\"containsSyntheticMedia\":true}}" > /tmp/old_update.json
+            echo "after unlisted->private: $(has_pa)"
+          fi
+          for f in /tmp/old_update*.json; do echo "== $f"; head -c 1500 "$f"; echo; done
           echo "old video after update:"
           curl -s -H "Authorization: Bearer $TOKEN" "https://www.googleapis.com/youtube/v3/videos?part=status&id=$OLD_ID" | tee /tmp/old_status.json
           node -e "const v=JSON.parse(require('fs').readFileSync('/tmp/old_status.json','utf8')).items?.[0];if(!v){console.log('::warning::old video not found');process.exit(0)}if(v.status.publishAt){console.log('::error::old video still has publishAt '+v.status.publishAt);console.log(require('fs').readFileSync('/tmp/old_update.json','utf8'));process.exit(1)}console.log('old video '+v.id+' is '+v.status.privacyStatus+' with no publishAt')"
