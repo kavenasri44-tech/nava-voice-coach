@@ -3280,6 +3280,126 @@ export default {
       }
     }
 
+    // Admin-only: add a studio-owned track (e.g. Studio Nava's own song) straight to the radio rotation.
+    // Unlike /api/radio/submit it needs no coach-score token, accepts a fixed id and longer files,
+    // and never auto-posts to Telegram. Re-importing the same id replaces it (idempotent for one-off workflows).
+    if (url.pathname === "/api/radio/admin/tracks/import" && request.method === "POST") {
+      if (!(await isRequestAdmin(request, env))) {
+        return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
+      }
+      if (!env.RADIO_DB) {
+        return Response.json({ error: "رادیو آماده نیست." }, { status: 503 });
+      }
+      try {
+        const body = (await request.json()) as {
+          id?: string;
+          title?: string;
+          performerName?: string;
+          author?: string;
+          farsiCategory?: string;
+          category?: string;
+          description?: string;
+          lyrics?: string;
+          durationSeconds?: number;
+          mimeType?: string;
+          audioBase64?: string;
+          status?: string;
+        };
+        const id = String(body.id || "").trim();
+        const title = String(body.title || "").trim();
+        const performerName = String(body.performerName || "").trim();
+        const author = String(body.author || performerName).trim();
+        const farsiCategory = String(body.farsiCategory || "").trim();
+        const category = String(body.category || "").trim();
+        const description = String(body.description || "").trim();
+        const lyrics = String(body.lyrics || "").trim();
+        const durationSeconds = Math.round(Number(body.durationSeconds) || 0);
+        const mimeType = String(body.mimeType || "audio/mpeg").split(";")[0].trim();
+        const status = body.status === "pending" ? "pending" : "approved";
+        const audioBase64 = typeof body.audioBase64 === "string" ? body.audioBase64.replace(/\s+/g, "") : "";
+
+        if (!/^track-[a-z0-9-]{3,70}$/.test(id)) {
+          return Response.json({ error: "شناسه باید با track- شروع شود (حروف کوچک لاتین، عدد و خط تیره)." }, { status: 400 });
+        }
+        if (!title || title.length > 120 || !performerName || performerName.length > 80 || !farsiCategory) {
+          return Response.json({ error: "عنوان، نام هنرمند و دسته فارسی لازم است." }, { status: 400 });
+        }
+        if (!mimeType.startsWith("audio/")) {
+          return Response.json({ error: "نوع فایل صوتی نامعتبر است." }, { status: 400 });
+        }
+        if (durationSeconds < 8 || durationSeconds > 3600) {
+          return Response.json({ error: "مدت صوت باید بین ۸ ثانیه و ۶۰ دقیقه باشد." }, { status: 400 });
+        }
+        if (!audioBase64 || audioBase64.length > 20_000_000) {
+          return Response.json({ error: "فایل صوتی نیست یا بیش از ۱۵ مگابایت است." }, { status: 413 });
+        }
+        if (description.length > 2000 || lyrics.length > 8000) {
+          return Response.json({ error: "توضیح یا متن ترانه بیش از حد طولانی است." }, { status: 400 });
+        }
+
+        await ensureRadioSchema(env.RADIO_DB);
+        try {
+          await env.RADIO_DB.prepare(`ALTER TABLE radio_tracks ADD COLUMN lyrics TEXT DEFAULT ''`).run();
+        } catch {
+          // Column already exists
+        }
+
+        const audioBytes = base64ToUint8Array(audioBase64);
+        const byteSize = audioBytes.byteLength;
+        let storageType = "d1";
+        let r2Key: string | null = null;
+
+        await env.RADIO_DB.prepare(`DELETE FROM radio_audio_chunks WHERE track_id = ?`).bind(id).run();
+        if (env.RADIO_AUDIO) {
+          storageType = "r2";
+          const ext = mimeType.includes("mpeg") || mimeType.includes("mp3") ? "mp3" : mimeType.includes("mp4") ? "m4a" : "audio";
+          r2Key = `radio/${id}.${ext}`;
+          await env.RADIO_AUDIO.put(r2Key, audioBytes, { httpMetadata: { contentType: mimeType } });
+        } else {
+          const CHUNK_SIZE = 450_000;
+          const total = Math.ceil(audioBase64.length / CHUNK_SIZE);
+          for (let i = 0; i < total; i++) {
+            await env.RADIO_DB.prepare(
+              `INSERT INTO radio_audio_chunks (track_id, chunk_index, chunk_data) VALUES (?, ?, ?)`
+            )
+              .bind(id, i, audioBase64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE))
+              .run();
+          }
+        }
+
+        const existing = await env.RADIO_DB.prepare(`SELECT created_at, likes FROM radio_tracks WHERE id = ?`)
+          .bind(id)
+          .first<{ created_at: string; likes: number }>();
+        const createdAt = existing?.created_at || new Date().toISOString();
+        const likes = Number(existing?.likes || 0);
+
+        await env.RADIO_DB.prepare(
+          `INSERT OR REPLACE INTO radio_tracks (
+            id, performer_name, title, author, farsi_category, category, score_overall, coach_feedback,
+            duration_seconds, mime_type, storage_type, r2_key, byte_size, likes, status, user_id, created_at, lyrics
+          ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)`
+        )
+          .bind(
+            id, performerName, title, author, farsiCategory, category, description,
+            durationSeconds, mimeType, storageType, r2Key, byteSize, likes, status, createdAt, lyrics
+          )
+          .run();
+
+        return Response.json({
+          ok: true,
+          id,
+          status,
+          byteSize,
+          storageType,
+          audioUrl: `/api/radio/audio/${id}`,
+          stationUrl: `${url.origin}/?station=${id}`,
+        });
+      } catch (err) {
+        console.error("Worker admin track import failed:", err);
+        return Response.json({ error: "خطا در افزودن اثر به رادیو." }, { status: 500 });
+      }
+    }
+
     if (url.pathname.startsWith("/api/radio/admin/tracks/") && url.pathname.endsWith("/approve") && request.method === "POST") {
       if (!(await isRequestAdmin(request, env))) {
         return Response.json({ error: "دسترسی مدیریت تایید نشده است." }, { status: 401 });
