@@ -1,0 +1,21 @@
+name: YouTube one-off metadata («بیرون قصه»)
+# One-off: sets the title/description of Kave's music video 5jDG5Z-RRQg. Push-only, no schedule.
+on:
+  push:
+    branches: ["publish/yt-meta-biroon-ghesse"]
+permissions:
+  contents: read
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          META_FILE: content/youtube/meta/5jDG5Z-RRQg.json
+        run: node scripts/youtube/update-meta.mjs
