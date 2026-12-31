@@ -805,12 +805,30 @@ const DIALOGUE = pkg.type === "dialogue";
 // Dialogue: the first listed character sits on the right (where Persian reading starts), the second on the left.
 const seats = Object.fromEntries((pkg.characters || []).map((id, k) => [id, k % 2 ? "left" : "right"]));
 
+// Pre-rendered narration (approved voice): content/youtube/voice/<date>/scene<i>.wav + cues.json.
+// Nothing is synthesized; subtitle timing comes from the real audio.
+const PRE = TTS_PROVIDER === "prerecorded";
+const PRE_DIR = path.join(ROOT, (pkg.voice && pkg.voice.dir) || `content/youtube/voice/${date}`);
+const PRE_CUES = PRE ? JSON.parse(fs.readFileSync(path.join(PRE_DIR, "cues.json"), "utf8")) : null;
+function preCues(i, wav) {
+  const src = path.join(PRE_DIR, `scene${i}.wav`);
+  if (!fs.existsSync(src)) fail(`Pre-rendered narration missing: ${src}`);
+  fs.copyFileSync(src, wav);
+  const c = PRE_CUES[i];
+  if (!Array.isArray(c) || !c.length) fail(`No cues for scene ${i + 1}`);
+  const want = sentences(pkg.scenes[i].narration);
+  if (want.length !== c.length) fail(`Scene ${i + 1}: ${want.length} sentences but ${c.length} cues`);
+  return c.map((x, k) => ({ text: want[k], start: x.start, end: k + 1 < c.length ? c[k + 1].start : dur(wav) }));
+}
+
 const parts = [];
 for (const [i, scene] of pkg.scenes.entries()) {
   const character = cast[scene.character || (DIALOGUE ? scene.lines?.[0]?.speaker : null) || pkg.character];
   if (!character) fail(`Unknown character "${scene.character || pkg.character}" in scene ${i + 1}.`);
   const wav = path.join(OUT, `s${i}.wav`);
-  const cues = DIALOGUE && Array.isArray(scene.lines)
+  const cues = PRE
+    ? preCues(i, wav)
+    : DIALOGUE && Array.isArray(scene.lines)
     ? await narrateDialogue(scene.lines, cast, wav)
     : await narrate(scene.narration, character, wav);
   const png = path.join(OUT, `s${i}.png`);
@@ -1048,7 +1066,7 @@ if (CINEMATIC) {
 }
 // Broadcast-style voice: rumble cut, gentle compression, warm low end, -16 LUFS.
 execFileSync("ffmpeg", ["-y", "-i", rawCat, "-c:v", "copy", "-af",
-  "highpass=f=75,equalizer=f=180:t=q:w=1:g=2,acompressor=threshold=-20dB:ratio=3:attack=10:release=200,loudnorm=I=-16:TP=-1.5:LRA=9",
+  PRE ? "loudnorm=I=-16:TP=-1.5:LRA=11" : "highpass=f=75,equalizer=f=180:t=q:w=1:g=2,acompressor=threshold=-20dB:ratio=3:attack=10:release=200,loudnorm=I=-16:TP=-1.5:LRA=9",
   "-c:a", "aac", "-b:a", "192k", "-ar", "48000", voiceOnly], { stdio: "ignore" });
 
 // Optional background music from the Nava archive, kept low under the voice.
