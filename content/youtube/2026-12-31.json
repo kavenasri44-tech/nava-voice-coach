@@ -2,7 +2,7 @@
   "format": "long",
   "character": "simin",
   "title": "قصه شب: چراغ‌دار کوچه سنتورسازها 🌙 | رادیو نوا",
-  "description": "قصه‌ای تازه از رادیو نوا برای آخرین شب سال میلادی؛ درباره پسری که صدای خاموش یک سنتور قدیمی را پیدا می‌کند.\n\n🎙️ استودیوی هوشمند نوا: صدات رو ضبط کن، با هوش مصنوعی نمره بگیر و با مربی‌های نوا تمرین کن\n👉 https://studionava.ir\n📻 رادیو ۲۴ ساعته نوا · تلگرام: https://t.me/studonava\n\nاین ویدیو با کمک هوش مصنوعی ساخته شده است.\nPowered by tiny-ava (Mehdi Allahyari / OncillaAI), CC-BY-4.0",
+  "description": "قصه‌ای تازه از رادیو نوا برای آخرین شب سال میلادی؛ درباره پسری که صدای خاموش یک سنتور قدیمی را پیدا می‌کند.\n\n🎙️ استودیوی هوشمند نوا: صدات رو ضبط کن، با هوش مصنوعی نمره بگیر و با مربی‌های نوا تمرین کن\n👉 https://studionava.ir\n📻 رادیو ۲۴ ساعته نوا · تلگرام: https://t.me/studonava\n\nاین ویدیو با کمک هوش مصنوعی ساخته شده است.\nPowered by tiny-ava (Mehdi Allahyari / OncillaAI), CC-BY-4.0\nMusic: \"Santur\" by Peyman Heydarian, recorded by Xavier Serra (freesound.org/s/125654), CC BY 4.0, edited",
   "tags": [
     "قصه شب",
     "داستان صوتی",
@@ -54,7 +54,7 @@
   ],
   "endCard": "قصه‌های شب را در رادیو نوا بشنوید\nstudionava.ir",
   "pinnedComment": "اگه شما جای آرش بودید، اولین نتتون رو برای کی می‌زدید؟ 🌙",
-  "music": "content/youtube/music/shab-aram.mp3",
+  "music": "content/youtube/music/santur-peyman-heydarian.mp3",
   "checks": {
     "original": true,
     "musicFromNavaArchive": true
@@ -65,5 +65,6 @@
     "engine": "tiny-ava mana vB (pitch 0.15, speed 1.0)",
     "dir": "content/youtube/voice/2026-12-31",
     "approvedBy": "Kave 2026-12-31 09:03 Tehran"
-  }
+  },
+  "musicGainDb": -7.5
 }

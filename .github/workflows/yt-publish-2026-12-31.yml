@@ -56,6 +56,25 @@ jobs:
           ffmpeg -v error -y -i $V -vf scale=640:-2 -c:v libx264 -crf 30 -preset veryfast -c:a aac -b:a 96k /tmp/preview/preview_640.mp4 || true
           ffprobe -v error -show_entries format=duration -of csv=p=0 $V > /tmp/preview/duration.txt
           ffmpeg -hide_banner -i $V -af ebur128 -f null - 2>&1 | grep -A2 "Integrated" > /tmp/preview/loudness.txt || true
+      - name: Unschedule the earlier voice-only upload (keep it private, no publishAt)
+        if: success() && steps.mode.outputs.mode == 'upload'
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID || vars.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET || vars.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN || vars.YOUTUBE_REFRESH_TOKEN }}
+          OLD_ID: WkFxupiW_rY
+        run: |
+          NEW_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('content/youtube/log/2026-12-31.json','utf8')).videoId)")
+          [ -n "$NEW_ID" ] && [ "$NEW_ID" != "$OLD_ID" ] || { echo "::error::no new upload id"; exit 1; }
+          TOKEN=$(curl -s https://oauth2.googleapis.com/token -d client_id="$YOUTUBE_CLIENT_ID" -d client_secret="$YOUTUBE_CLIENT_SECRET" -d refresh_token="$YOUTUBE_REFRESH_TOKEN" -d grant_type=refresh_token | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).access_token||''))")
+          echo "new video status:"
+          curl -s -H "Authorization: Bearer $TOKEN" "https://www.googleapis.com/youtube/v3/videos?part=status,contentDetails&id=$NEW_ID" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const v=JSON.parse(s).items?.[0];console.log(JSON.stringify({id:v?.id,status:v?.status,duration:v?.contentDetails?.duration}))})"
+          curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            "https://www.googleapis.com/youtube/v3/videos?part=status" \
+            -d "{\"id\":\"$OLD_ID\",\"status\":{\"privacyStatus\":\"private\",\"selfDeclaredMadeForKids\":false,\"containsSyntheticMedia\":true}}" > /tmp/old_update.json
+          echo "old video after update:"
+          curl -s -H "Authorization: Bearer $TOKEN" "https://www.googleapis.com/youtube/v3/videos?part=status&id=$OLD_ID" | tee /tmp/old_status.json
+          node -e "const v=JSON.parse(require('fs').readFileSync('/tmp/old_status.json','utf8')).items?.[0];if(!v){console.log('::warning::old video not found');process.exit(0)}if(v.status.publishAt){console.log('::error::old video still has publishAt '+v.status.publishAt);console.log(require('fs').readFileSync('/tmp/old_update.json','utf8'));process.exit(1)}console.log('old video '+v.id+' is '+v.status.privacyStatus+' with no publishAt')"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

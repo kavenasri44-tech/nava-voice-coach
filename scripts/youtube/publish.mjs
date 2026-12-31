@@ -5,7 +5,7 @@
 // YouTube as private with publishAt = 21:00 Tehran.
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const ROOT = process.cwd();
 const CONTENT = path.join(ROOT, "content/youtube");
@@ -1073,11 +1073,27 @@ execFileSync("ffmpeg", ["-y", "-i", rawCat, "-c:v", "copy", "-af",
 const final = path.join(OUT, `${date}.mp4`);
 const music = pkg.music && path.join(ROOT, pkg.music);
 if (music && fs.existsSync(music)) {
-  execFileSync("ffmpeg", [
-    "-y", "-i", voiceOnly, "-stream_loop", "-1", "-i", music,
-    "-filter_complex", "[1:a]volume=0.10[m];[0:a][m]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[a]",
-    "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", final,
-  ], { stdio: "ignore" });
+  // Music bed under the voice: sidechain-ducked ~23 dB below speech, 2 s fade-in,
+  // fade-out over the end card, then the whole mix to -16 LUFS / TP -1.5 (two-pass, linear).
+  const T = dur(voiceOnly);
+  const gain = Number(pkg.musicGainDb ?? -7.5);
+  const fo = Math.max(0, T - END_SECONDS - 0.3);
+  const mixWav = path.join(OUT, "mix.wav");
+  const fc = "[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v][sc];" +
+    `[1:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:${T.toFixed(2)},asetpts=N/SR/TB,volume=${gain}dB[m0];` +
+    "[m0][sc]sidechaincompress=threshold=0.015:ratio=5:attack=150:release=1200:knee=4:makeup=1[md];" +
+    `[md]afade=t=in:d=2,afade=t=out:st=${fo.toFixed(2)}:d=${(END_SECONDS + 0.2).toFixed(2)}[m];` +
+    "[v][m]amix=inputs=2:duration=first:normalize=0[a]";
+  execFileSync("ffmpeg", ["-y", "-i", voiceOnly, "-stream_loop", "-1", "-i", music, "-filter_complex", fc,
+    "-map", "[a]", "-c:a", "pcm_s24le", mixWav], { stdio: "pipe" });
+  let ln = "loudnorm=I=-16:TP=-1.5:LRA=11";
+  const pr = spawnSync("ffmpeg", ["-hide_banner", "-i", mixWav, "-af", `${ln}:print_format=json`, "-f", "null", "-"], { encoding: "utf8" });
+  const mj = String(pr.stderr || "").match(/\{[^{}]*"input_i"[^{}]*\}/);
+  const j = mj ? JSON.parse(mj[0]) : null;
+  if (j) ln += `:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true`;
+  execFileSync("ffmpeg", ["-y", "-i", voiceOnly, "-i", mixWav, "-map", "0:v", "-map", "1:a", "-af", `${ln},aresample=48000`,
+    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", final], { stdio: "pipe" });
+  log(`music bed mixed: ${pkg.music} (gain ${gain} dB, ducked under voice)`);
 } else {
   if (pkg.music) console.warn(`::warning::Music file ${pkg.music} not found; publishing voice only.`);
   fs.copyFileSync(voiceOnly, final);
