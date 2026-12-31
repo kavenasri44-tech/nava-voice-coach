@@ -55,8 +55,11 @@ function tehranDate() {
 
 const date = (process.env.PACKAGE_DATE || "").trim() || tehranDate();
 if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(`Bad date "${date}" (use YYYY-MM-DD).`);
-const pkgFile = path.join(CONTENT, `${date}.json`);
-const logFile = path.join(CONTENT, "log", `${date}.json`);
+// PACKAGE_FILE: publish another package file (e.g. a hand-made one-off episode) instead of content/radio/<date>.json.
+// PRERENDERED_MP3: skip the edge-tts render and publish this already rendered and checked MP3 (PRERENDERED_SECONDS = its length).
+const PRE_MP3 = (process.env.PRERENDERED_MP3 || "").trim();
+const pkgFile = process.env.PACKAGE_FILE ? path.join(ROOT, process.env.PACKAGE_FILE) : path.join(CONTENT, `${date}.json`);
+const logFile = path.join(CONTENT, "log", path.basename(pkgFile));
 if (!fs.existsSync(pkgFile)) fail(`No radio package for ${date}: ${path.relative(ROOT, pkgFile)}`);
 if (fs.existsSync(logFile) && !DRY) {
   log(`${date} is already published (${path.relative(ROOT, logFile)}); nothing to do.`);
@@ -145,7 +148,7 @@ function checkPackage() {
   // Not a repeat of another radio package.
   const mine = shingles(spokenOf(pkg));
   for (const f of fs.readdirSync(CONTENT)) {
-    if (!/^\d{4}-\d{2}-\d{2}\.json$/.test(f) || f.startsWith(date)) continue;
+    if (!/^\d{4}-\d{2}-\d{2}\.json$/.test(f) || path.join(CONTENT, f) === pkgFile) continue;
     const other = JSON.parse(fs.readFileSync(path.join(CONTENT, f), "utf8"));
     const o = overlap(mine, shingles(spokenOf(other)));
     if (o > 0.12) fail(`Script repeats ${f} (${Math.round(o * 100)}% shared phrases).`);
@@ -504,9 +507,19 @@ async function publish(mp3, seconds, text) {
     .catch((e) => fail(`Admin login failed (${e.message}). Check the RADIO_ADMIN_PASSWORD secret.`));
   if (!token) fail("Admin login returned no token.");
   const dash = await api("GET", "/api/admin/radio2/dashboard", { token });
-  let license = (dash.licenses || []).find((l) => l.aiGenerated && l.siteAllowed && /edge|نوا/i.test(`${l.sourceName} ${l.title}`))
-    || (dash.licenses || []).find((l) => l.aiGenerated && l.siteAllowed);
+  const lic = pkg.voiceLicense; // optional: {match, title, sourceName, attributionText}
+  let license = lic
+    ? (dash.licenses || []).find((l) => l.aiGenerated && l.siteAllowed && new RegExp(lic.match, "i").test(`${l.sourceName} ${l.title}`))
+    : (dash.licenses || []).find((l) => l.aiGenerated && l.siteAllowed && /edge|نوا/i.test(`${l.sourceName} ${l.title}`))
+      || (dash.licenses || []).find((l) => l.aiGenerated && l.siteAllowed);
   let licenseId = license?.id;
+  if (!licenseId && lic) {
+    const r = await api("POST", "/api/admin/radio2/licenses", {
+      token,
+      body: { title: lic.title, sourceName: lic.sourceName, scope: "ai_generated", siteAllowed: true, youtubeAllowed: true, aiGenerated: true, attributionText: lic.attributionText, notes: lic.notes || "" },
+    });
+    licenseId = r.id;
+  }
   if (!licenseId) {
     const r = await api("POST", "/api/admin/radio2/licenses", {
       token,
@@ -547,7 +560,7 @@ async function publish(mp3, seconds, text) {
       publisherDescription: pkg.description,
       researchSummary: pkg.description,
       aiDisclosureRequired: true,
-      editorNotes: `خط تولید خودکار رادیو نوا · بسته content/radio/${date}.json`,
+      editorNotes: `رادیو نوا · بسته ${path.relative(ROOT, pkgFile)}`,
     },
   });
   const pub = await api("POST", `/api/admin/radio2/jobs/${encodeURIComponent(jobId)}/publish-episode`, { token, ms: 120000, tries: 2 });
@@ -555,9 +568,20 @@ async function publish(mp3, seconds, text) {
 }
 
 // ---------- main ----------
+async function prerendered() {
+  const mp3 = path.join(ROOT, PRE_MP3);
+  if (!fs.existsSync(mp3)) fail(`PRERENDERED_MP3 not found: ${PRE_MP3}`);
+  const bytes = fs.statSync(mp3).size;
+  if (bytes > 24 * 1048576) fail(`Episode MP3 is ${(bytes / 1048576).toFixed(1)} MB; the site takes up to 24 MB.`);
+  const seconds = Number(process.env.PRERENDERED_SECONDS) || dur(mp3);
+  if (!(seconds >= MIN_SECONDS && seconds <= MAX_SECONDS)) fail(`Episode is ${(seconds / 60).toFixed(1)} min; it must be 10 to 20 minutes.`);
+  log(`using pre-rendered episode ${PRE_MP3}: ${(seconds / 60).toFixed(2)} min, ${(bytes / 1048576).toFixed(1)} MB`);
+  return { mp3, seconds };
+}
+
 checkPackage();
 await verifyPoems();
-const { mp3, seconds } = await render();
+const { mp3, seconds } = PRE_MP3 ? await prerendered() : await render();
 const text = transcript();
 fs.writeFileSync(path.join(OUT, `${date}.txt`), text);
 fs.writeFileSync(path.join(OUT, `${date}.meta.json`), JSON.stringify({ date, title: pkg.title, showId: pkg.showId, host: pkg.hostName, category: pkg.category, seconds: Math.round(seconds), bytes: fs.statSync(mp3).size }, null, 2));

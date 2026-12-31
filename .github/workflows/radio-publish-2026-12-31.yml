@@ -1,0 +1,45 @@
+name: Radio one-off publish (2026-12-31 night, tiny-ava)
+
+# One-off: publishes the pre-rendered, checked episode committed on this branch.
+# Runs only on a push to this branch. No schedule; radio-daily.yml stays disabled.
+on:
+  push:
+    branches: ["publish/radio-2026-12-31"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: radio-oneoff-2026-12-31
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check package, verify poems on Ganjoor, publish pre-rendered MP3
+        env:
+          RADIO_ADMIN_PASSWORD: ${{ secrets.RADIO_ADMIN_PASSWORD }}
+          PACKAGE_DATE: "2026-12-31"
+          PACKAGE_FILE: content/radio/2026-12-31-night.json
+          PRERENDERED_MP3: content/radio/audio/2026-12-31-night.mp3
+          PRERENDERED_SECONDS: "697.364898"
+        run: node scripts/radio/publish-episode.mjs
+      - name: Show publish log
+        if: always()
+        run: cat content/radio/log/2026-12-31-night.json 2>/dev/null || true
+      - name: Keep publish log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: radio-oneoff-${{ github.run_id }}
+          path: |
+            content/radio/log/2026-12-31-night.json
+            build/radio/*.txt
+          if-no-files-found: ignore
+          retention-days: 30
