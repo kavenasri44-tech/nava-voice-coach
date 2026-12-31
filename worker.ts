@@ -20,7 +20,19 @@ import {
   DEFAULT_PODCAST_OWNER_EMAIL,
   normalizeRssAudioMime,
 } from "./shared/podcastRss.ts";
-import { buildRobotsTxt, buildSitemapXml, injectEpisodeSeo, injectRouteSeo, runLiveSeoAudit, seoRouteFor } from "./shared/seo.ts";
+import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  canonicalAppPath,
+  injectEpisodeSeo,
+  injectNotFoundSeo,
+  injectRouteSeo,
+  isEpisodeIndexable,
+  isKnownAppPath,
+  runLiveSeoAudit,
+  seoRouteFor,
+  type SeoEpisodeLink,
+} from "./shared/seo.ts";
 import { isPublicCacheable, publicCacheControl } from "./shared/perfCache.ts";
 import {
   accessLevelForCalendarChannel,
@@ -2316,6 +2328,46 @@ async function telegramBotStatus(env: Env): Promise<Record<string, unknown>> {
 }
 
 
+/**
+ * Published, indexable radio episodes (newest first) for internal-link blocks
+ * on landing and episode pages. Same-category episodes come first when
+ * `category` is given. Never throws: SEO links are optional.
+ */
+async function loadSeoEpisodeLinks(
+  env: Env,
+  limit: number,
+  excludeId = "",
+  category = ""
+): Promise<SeoEpisodeLink[]> {
+  if (!env.RADIO_DB) return [];
+  try {
+    await ensureRadioSchema(env.RADIO_DB);
+    const res = await env.RADIO_DB.prepare(
+      `SELECT id, title, storage_type, LENGTH(COALESCE(transcript, '')) AS transcript_chars
+       FROM radio_episodes
+       WHERE status = 'published' AND id != ?
+       ORDER BY (category_label = ? AND ? != '') DESC, published_at DESC
+       LIMIT ?`
+    )
+      .bind(excludeId, category, category, limit + 10)
+      .all<{ id: string; title: string; storage_type: string; transcript_chars: number }>();
+    return (res.results || [])
+      .filter((r) =>
+        isEpisodeIndexable({
+          hasAudio: String(r.storage_type || "none") !== "none",
+          transcriptChars: Number(r.transcript_chars || 0),
+          title: String(r.title || ""),
+        })
+      )
+      .map((r) => ({ id: String(r.id), title: String(r.title || "") }))
+      .filter((r) => r.title)
+      .slice(0, limit);
+  } catch (err) {
+    console.error("SEO episode links failed:", err);
+    return [];
+  }
+}
+
 export default {
   async fetch(
     request: Request,
@@ -2941,7 +2993,7 @@ export default {
     if (url.pathname === "/sitemap.xml" && request.method === "GET") {
       try {
         let rows: Array<{ id: string; created_at: string }> = [];
-        let episodeRows: Array<{ id: string; published_at: string; updated_at: string }> = [];
+        let episodeRows: Array<{ id: string; title: string; published_at: string; updated_at: string; storage_type: string; transcript_chars: number }> = [];
         if (env.RADIO_DB) {
           await ensureRadioSchema(env.RADIO_DB);
           const [trackRes, epRes] = await Promise.all([
@@ -2949,8 +3001,9 @@ export default {
               `SELECT id, created_at FROM radio_tracks WHERE status = 'approved' ORDER BY created_at DESC LIMIT 500`
             ).all<{ id: string; created_at: string }>(),
             env.RADIO_DB.prepare(
-              `SELECT id, published_at, updated_at FROM radio_episodes WHERE status = 'published' ORDER BY published_at DESC LIMIT 500`
-            ).all<{ id: string; published_at: string; updated_at: string }>(),
+              `SELECT id, title, published_at, updated_at, storage_type, LENGTH(COALESCE(transcript, '')) AS transcript_chars
+               FROM radio_episodes WHERE status = 'published' ORDER BY published_at DESC LIMIT 500`
+            ).all<{ id: string; title: string; published_at: string; updated_at: string; storage_type: string; transcript_chars: number }>(),
           ]);
           rows = trackRes.results || [];
           episodeRows = epRes.results || [];
@@ -2958,7 +3011,16 @@ export default {
         const xml = buildSitemapXml(
           url.origin,
           rows.map((r) => ({ id: r.id, createdAt: r.created_at })),
-          episodeRows.map((r) => ({ id: r.id, publishedAt: r.published_at, updatedAt: r.updated_at }))
+          episodeRows.map((r) => ({
+            id: r.id,
+            publishedAt: r.published_at,
+            updatedAt: r.updated_at,
+            indexable: isEpisodeIndexable({
+              hasAudio: String(r.storage_type || "none") !== "none",
+              transcriptChars: Number(r.transcript_chars || 0),
+              title: String(r.title || ""),
+            }),
+          }))
         );
         return new Response(xml, {
           headers: {
@@ -9280,6 +9342,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       const contentType = assetResponse.headers.get("content-type") || "";
       if (assetResponse.ok && contentType.includes("text/html")) {
         const html = await assetResponse.text();
+        const related = await loadSeoEpisodeLinks(env, 6, String(episode.id), String(episode.category_label || ""));
         const ext = String(episode.mime_type || "").includes("wav") ? "wav" : String(episode.mime_type || "").includes("webm") ? "webm" : "mp3";
         return new Response(
           injectEpisodeSeo(html, url.origin, {
@@ -9298,6 +9361,12 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
                 ? `/api/radio2/audio/${encodeURIComponent(String(episode.id))}.${ext}`
                 : undefined,
             audioMimeType: String(episode.mime_type || ""),
+            related,
+            indexable: isEpisodeIndexable({
+              hasAudio: String(episode.storage_type || "none") !== "none",
+              transcriptChars: String(episode.transcript || "").trim().length,
+              title: String(episode.title || ""),
+            }),
           }),
           {
             status: 200,
@@ -9308,20 +9377,50 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       return assetResponse;
     }
 
+    const isPageRequest = request.method === "GET" || request.method === "HEAD";
+    if (isPageRequest) {
+      const slashless = canonicalAppPath(url.pathname);
+      if (slashless) {
+        return Response.redirect(`${url.origin}${slashless}${url.search}`, 301);
+      }
+    }
+
     const seoRoute = request.method === "GET" ? seoRouteFor(url.pathname) : undefined;
     if (seoRoute) {
       const assetResponse = await env.ASSETS.fetch(request);
       const contentType = assetResponse.headers.get("content-type") || "";
       if (assetResponse.ok && contentType.includes("text/html")) {
         const html = await assetResponse.text();
-        return new Response(injectRouteSeo(html, url.origin, seoRoute), {
+        const episodes = await loadSeoEpisodeLinks(env, 60);
+        return new Response(injectRouteSeo(html, url.origin, seoRoute, episodes), {
           status: assetResponse.status,
           headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" },
         });
       }
       return assetResponse;
     }
-    return env.ASSETS.fetch(request);
+
+    const fallback = await env.ASSETS.fetch(request);
+    // not_found_handling = "single-page-application" answers every unknown
+    // path with index.html and 200 (a soft 404). Real asset files keep their
+    // own content type, so an HTML answer for a path the app does not render
+    // is the SPA fallback: send it as a real 404 with noindex.
+    if (
+      isPageRequest &&
+      !isKnownAppPath(url.pathname) &&
+      (fallback.headers.get("content-type") || "").includes("text/html")
+    ) {
+      const html = request.method === "GET" ? await fallback.text() : "";
+      return new Response(request.method === "GET" ? injectNotFoundSeo(html, url.origin) : null, {
+        status: 404,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
+          "X-Robots-Tag": "noindex",
+        },
+      });
+    }
+    return fallback;
   },
 
   // Cron dispatch: daily 05:30 UTC = Telegram daily post (09:00 Tehran);

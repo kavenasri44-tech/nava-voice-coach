@@ -10,6 +10,36 @@ export interface SitemapEpisodeEntry {
   id: string;
   publishedAt?: string;
   updatedAt?: string;
+  /** false = thin page (no audio and no transcript): served noindex, left out of the sitemap. */
+  indexable?: boolean;
+}
+
+/** A link to a published radio episode, for internal linking blocks. */
+export interface SeoEpisodeLink {
+  id: string;
+  title: string;
+}
+
+/**
+ * Date the prerendered landing-page text (shared/seo-content.ts and the route
+ * titles/descriptions below) last changed. Used as <lastmod> for the static
+ * routes. Bump it whenever that text changes; never set it to "today" blindly.
+ */
+export const SEO_CONTENT_UPDATED = '2026-12-30';
+
+/**
+ * Minimum transcript length for an episode without audio to count as a real
+ * page. Below this, and with no audio, the page is thin and is kept out of the
+ * index.
+ */
+export const EPISODE_MIN_TRANSCRIPT_CHARS = 300;
+
+/** Titles of test/pilot uploads ("تست صدای رادیو نوا", "test 2"): never indexed. */
+const TEST_EPISODE_TITLE = /(^|[\s«(])(تست|آزمایشی|test)([\s»):،]|$)/i;
+
+export function isEpisodeIndexable(e: { hasAudio: boolean; transcriptChars: number; title?: string }): boolean {
+  if (e.title && TEST_EPISODE_TITLE.test(e.title)) return false;
+  return e.hasAudio || e.transcriptChars >= EPISODE_MIN_TRANSCRIPT_CHARS;
 }
 
 export interface SeoEpisodeMeta {
@@ -25,6 +55,10 @@ export interface SeoEpisodeMeta {
   updatedAt?: string;
   audioUrl?: string;
   audioMimeType?: string;
+  /** Other published episodes to link to from this page. */
+  related?: SeoEpisodeLink[];
+  /** false = thin page: served with robots noindex (still followable). */
+  indexable?: boolean;
 }
 
 function escapeXml(value: string): string {
@@ -92,7 +126,9 @@ export function buildSitemapXml(
 ): string {
   const base = normalizeOrigin(origin);
   const cleanTracks = tracks.filter((t) => String(t.id || '').trim()).slice(0, 500);
-  const cleanEpisodes = episodes.filter((e) => String(e.id || '').trim()).slice(0, 500);
+  const cleanEpisodes = episodes
+    .filter((e) => String(e.id || '').trim() && e.indexable !== false)
+    .slice(0, 500);
   const latestContent = latestDate(
     ...cleanTracks.map((t) => t.updatedAt || t.createdAt),
     ...cleanEpisodes.map((e) => e.updatedAt || e.publishedAt)
@@ -101,12 +137,15 @@ export function buildSitemapXml(
 
   type UrlEntry = { loc: string; lastmod: string | null; changefreq: string; priority: string };
   const urls: UrlEntry[] = [
-    { loc: `${base}/`, lastmod: latestContent, changefreq: 'daily', priority: '1.0' },
+    { loc: `${base}/`, lastmod: latestDate(latestContent || undefined, SEO_CONTENT_UPDATED), changefreq: 'daily', priority: '1.0' },
     ...SEO_ROUTES.map((r) => ({
       loc: `${base}${r.path}`,
-      // Only the radio landing page has a real content date we know about;
-      // other static growth routes omit lastmod instead of claiming "today".
-      lastmod: r.path === '/radio' ? latestEpisode || latestContent : null,
+      // /radio changes with every new episode; the other landing pages change
+      // only when their prerendered text does (SEO_CONTENT_UPDATED).
+      lastmod:
+        r.path === '/radio'
+          ? latestDate(latestEpisode || undefined, SEO_CONTENT_UPDATED)
+          : SEO_CONTENT_UPDATED,
       changefreq: 'weekly',
       priority: r.priority,
     })),
@@ -124,17 +163,9 @@ export function buildSitemapXml(
       priority: '0.8',
     });
   }
-  for (const track of cleanTracks) {
-    const loc = `${base}/?station=${encodeURIComponent(String(track.id).trim())}`;
-    if (seen.has(loc)) continue;
-    seen.add(loc);
-    urls.push({
-      loc,
-      lastmod: formatLastMod(track.updatedAt || track.createdAt),
-      changefreq: 'weekly',
-      priority: '0.7',
-    });
-  }
+  // Approved user tracks only feed the home page's lastmod. Their
+  // "/?station=<id>" links canonicalise to "/" (same HTML as home), so listing
+  // them would put non-canonical duplicates in the sitemap.
 
   const body = urls
     .map((entry) =>
@@ -163,14 +194,149 @@ export interface SeoRoute { path: string; title: string; description: string; pr
 export const SEO_ROUTES: SeoRoute[] = [
   { path: '/hafez', title: 'فال حافظ صوتی رایگان | استودیو نوا', description: 'نیت کن و فال حافظ آنلاین را با تعبیر شاعرانه رایگان بگیر، بدون ثبت‌نام؛ بعد همان بیت را با صدای خودت بخوان و ضبط کن.', priority: '0.95' },
   { path: '/voice-card', title: 'کارت شخصیت صدا؛ صدای تو چه حال‌وهوایی دارد؟ | استودیو نوا', description: 'چند ثانیه حرف بزن یا به سه پرسش شاعرانه جواب بده و کارت رایگان حال‌وهوای صدات را با شاعر و ساز هم‌طنین بگیر.', priority: '0.95' },
-  { path: '/challenge', title: 'چالش هفتگی آواز و دکلمه | استودیو نوا', description: 'در چالش هفتگی رایگان آواز و دکلمه شرکت کن، اجرا منتشر کن و از جامعه نوا بازخورد بگیر.', priority: '0.9' },
-  { path: '/radio', title: 'رادیو نوا ۲۴ساعته؛ موسیقی، گفتگو و آموزش صدا', description: 'رادیوی آنلاین ۲۴ساعته فارسی با موسیقی، دکلمه، آموزش آواز و گفتگو؛ بدون وقفه گوش بده.', priority: '0.9' },
+  { path: '/challenge', title: 'چالش هفتگی آواز و دکلمه | استودیو نوا', description: 'در چالش هفتگی رایگان آواز و دکلمه شرکت کن، قطعه هفته را ضبط کن و تحلیل هوشمند بگیر؛ برترین اجراها در رادیو نوا معرفی می‌شوند.', priority: '0.9' },
+  { path: '/radio', title: 'رادیو نوا ۲۴ساعته؛ موسیقی، گفتگو و آموزش صدا', description: 'رادیوی آنلاین ۲۴ساعته فارسی با موسیقی، دکلمه، قصه شب، آموزش آواز و گفتگو؛ رایگان و بدون نصب برنامه گوش بده و آرشیو قسمت‌ها را بشنو.', priority: '0.9' },
   { path: '/studio', title: 'استودیو ضبط آنلاین رایگان | استودیو نوا', description: 'صدایت را آنلاین ضبط کن، موج صدا و پوستر بساز و با مربی هوشمند آواز تمرین کن؛ کاملاً رایگان.', priority: '0.9' },
   { path: '/coaches', title: 'مربی هوشمند آواز و بیان | استودیو نوا', description: 'با مربی‌های هوشمند آواز سنتی، بیان و فن سخنوری، سلامت صدا و تئوری موسیقی رایگان تمرین کن.', priority: '0.85' },
   { path: '/karaoke', title: 'کارائوکه فارسی آنلاین رایگان | استودیو نوا', description: 'آهنگ دلخواهت را بارگذاری کن، صدای خواننده را کم کن، با متن هم‌زمان ترانه (LRC) بخوان و اجرایت را ضبط کن و امتیاز بگیر.', priority: '0.85' },
   { path: '/community', title: 'جامعه هنرمندان نوا؛ اجراهای آواز و دکلمه', description: 'اجراهای کاربران را بشنو، دنبال کن و اجرای خودت را با جامعه فارسی موسیقی و شعر به اشتراک بگذار.', priority: '0.8' },
-  { path: '/discover', title: 'کشف موسیقی و اجراهای تازه | استودیو نوا', description: 'تازه‌ترین اجراها، آثار آرشیوی و پیشنهادهای موسیقی فارسی را در استودیو نوا کشف کن.', priority: '0.8' },
+  { path: '/discover', title: 'کشف موسیقی و اجراهای تازه | استودیو نوا', description: 'تازه‌ترین اجراهای آواز، دکلمه و نوازندگی کاربران و آثار منتخب رادیو نوا را دسته‌بندی‌شده بشنو و موسیقی فارسی تازه کشف کن.', priority: '0.8' },
+  { path: '/voice-warmup', title: 'تمرین گرم کردن صدا قبل از آواز و دکلمه | استودیو نوا', description: 'برنامه پنج‌دقیقه‌ای گرم کردن صدا: تنفس دیافراگمی، لرزش لب، زمزمه و تمرین بیان، با تمرین تنفس هم‌گام و تیونر زنده آواز نوا؛ رایگان.', priority: '0.85' },
 ];
+
+/** Breadcrumb label for each landing page (Home > label). */
+const BREADCRUMB_LABEL: Record<string, string> = {
+  '/hafez': 'فال حافظ',
+  '/voice-card': 'کارت شخصیت صدا',
+  '/challenge': 'چالش هفتگی',
+  '/radio': 'رادیو نوا',
+  '/studio': 'استودیو ضبط',
+  '/coaches': 'مربیان هوشمند',
+  '/karaoke': 'کارائوکه',
+  '/community': 'جامعه هنرمندان',
+  '/discover': 'کشف اجراها',
+  '/voice-warmup': 'گرم کردن صدا',
+};
+
+/** Episode title keywords used to pick related radio episodes for a landing page. */
+export const ROUTE_EPISODE_KEYWORDS: Record<string, string[]> = {
+  '/voice-warmup': ['گرم', 'نفس', 'صدای بهتر', 'گلو'],
+  '/coaches': ['آموزش', 'صدای بهتر', 'سازشناسی'],
+  '/hafez': ['حافظ', 'شاعر', 'دکلمه'],
+  '/challenge': ['چالش'],
+};
+
+/** Paths the SPA itself renders (everything else that is not a file is a 404). */
+export function isKnownAppPath(pathname: string): boolean {
+  if (pathname === '/' || pathname === '/index.html') return true;
+  if (seoRouteFor(pathname)) return true;
+  return /^\/radio\/episode\/[^/]+$/.test(pathname);
+}
+
+/**
+ * "/hafez/" -> "/hafez" when the slash-less path is a known page, so trailing
+ * slash variants 301 to one URL instead of serving duplicate (or 404) pages.
+ */
+export function canonicalAppPath(pathname: string): string | null {
+  if (pathname.length > 1 && pathname.endsWith('/')) {
+    const trimmed = pathname.replace(/\/+$/, '') || '/';
+    if (isKnownAppPath(trimmed)) return trimmed;
+  }
+  return null;
+}
+
+/**
+ * Up to `limit` episodes to link from a landing page: newest first for /radio,
+ * title-keyword matches for routes listed in ROUTE_EPISODE_KEYWORDS, none for
+ * the rest. `episodes` must already be published + indexable, newest first.
+ */
+export function relatedEpisodesForRoute(path: string, episodes: SeoEpisodeLink[], limit = 8): SeoEpisodeLink[] {
+  const clean = episodes.filter((e) => e && e.id && e.title);
+  if (path === '/radio') return clean.slice(0, Math.max(limit, 12));
+  const keywords = ROUTE_EPISODE_KEYWORDS[path];
+  if (!keywords) return [];
+  return clean.filter((e) => keywords.some((k) => e.title.includes(k))).slice(0, limit);
+}
+
+function breadcrumbJsonLd(base: string, trail: Array<{ name: string; url: string }>): Record<string, unknown> {
+  return {
+    '@type': 'BreadcrumbList',
+    itemListElement: [{ name: 'استودیو نوا', url: `${base}/` }, ...trail].map((item, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: item.name,
+      item: item.url,
+    })),
+  };
+}
+
+function episodeListBlock(base: string, heading: string, episodes: SeoEpisodeLink[]): string {
+  if (!episodes.length) return '';
+  const items = episodes
+    .map((e) => `<li><a href="${escapeHtml(`${base}${episodePagePath(e.id)}`)}">${escapeHtml(e.title)}</a></li>`)
+    .join('');
+  return `<section><h2>${escapeHtml(heading)}</h2><ul>${items}</ul></section>`;
+}
+
+/**
+ * Episode text from the content pipeline can carry production notes: a TTS
+ * instruction prefix ("گوینده: … متن گویندگی نهایی باید دقیقاً … :"), markdown
+ * bold speaker labels and stage directions in parentheses. None of that is
+ * for listeners or search results, so strip it before it reaches a page.
+ */
+export function sanitizeEpisodeText(value?: string): string {
+  let text = String(value || '');
+  const marker = text.indexOf('متن گویندگی نهایی');
+  if (marker !== -1 && marker < 200) {
+    const colon = text.indexOf(':', marker);
+    text = colon !== -1 ? text.slice(colon + 1) : text.slice(marker);
+  }
+  return text
+    .replace(/\*\*[^*\n]{0,80}\*\*/g, ' ')
+    .replace(/^\s*\([^)\n]{0,200}\)\s*$/gm, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const DESCRIPTION_TARGET = 150;
+const DESCRIPTION_MAX = 160;
+
+/**
+ * Meta description for an episode: the summary, topped up with the
+ * description and then the transcript until it reads as a full sentence of
+ * ~150 characters, cut at a word boundary.
+ */
+export function episodeMetaDescription(episode: Pick<SeoEpisodeMeta, 'title' | 'summary' | 'description' | 'transcript' | 'categoryLabel'>): string {
+  const norm = (v?: string) => String(v || '').replace(/\s+/g, ' ').trim();
+  const parts: string[] = [];
+  for (const piece of [episode.summary, episode.description, episode.transcript].map(sanitizeEpisodeText)) {
+    if (!piece) continue;
+    const joined = parts.join(' ');
+    if (joined.length >= DESCRIPTION_TARGET) break;
+    if (joined.includes(piece.slice(0, 40)) || piece.includes(joined.slice(0, 40)) && joined) {
+      if (piece.length > joined.length && piece.startsWith(joined.slice(0, 40))) parts.splice(0, parts.length, piece);
+      continue;
+    }
+    if (parts.length && !/[.!?؟…»]$/.test(parts[parts.length - 1])) parts[parts.length - 1] += '.';
+    parts.push(piece);
+  }
+  let text = parts.join(' ');
+  if (text.length < 70) {
+    const program = norm(episode.categoryLabel);
+    const lead = `«${norm(episode.title)}» از رادیو نوا${program ? `، برنامه ${program}` : ''}`;
+    text = text
+      ? `${text} — ${lead}؛ شعر، آواز، ساز و گفتگو را آنلاین و رایگان در استودیو نوا بشنوید.`
+      : `${lead}؛ شعر، آواز، ساز و گفتگو را آنلاین و رایگان در استودیو نوا بشنوید.`;
+  }
+  if (text.length <= DESCRIPTION_MAX) return text;
+  const cut = text.slice(0, DESCRIPTION_MAX - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > 100 ? cut.slice(0, space) : cut).replace(/[،,؛:.\s]+$/, '')}…`;
+}
+
+function setRobots(html: string, content: string): string {
+  return setMeta(html, 'name', 'robots', content);
+}
 
 export function seoRouteFor(pathname: string): SeoRoute | undefined {
   return SEO_ROUTES.find((r) => r.path === pathname);
@@ -329,14 +495,33 @@ function navLinks(base: string, currentPath: string): Array<{ href: string; labe
   ];
 }
 
-export function injectRouteSeo(html: string, origin: string, route: SeoRoute): string {
+export function injectRouteSeo(html: string, origin: string, route: SeoRoute, episodes: SeoEpisodeLink[] = []): string {
   const base = normalizeOrigin(origin);
   const url = `${base}${route.path}`;
   const heading = route.title.split('|')[0].trim();
   const content = ROUTE_CONTENT[route.path];
-  const out = applyPageMeta(html, { title: route.title, description: route.description, url });
+  const out = applyPageMeta(html, { title: route.title, description: route.description, url, type: 'website' });
   const faq = faqJsonLd(content, url);
-  return injectIntoRoot(out, semanticBlock(heading, route.description, navLinks(base, route.path), '', content), {
+  const related = relatedEpisodesForRoute(route.path, episodes);
+  const extra = episodeListBlock(
+    base,
+    route.path === '/radio' ? 'تازه‌ترین قسمت‌های رادیو نوا' : 'قسمت‌های مرتبط رادیو نوا',
+    related
+  );
+  const series =
+    route.path === '/radio'
+      ? [{
+          '@type': 'PodcastSeries',
+          '@id': `${base}/radio#series`,
+          name: 'رادیو نوا',
+          inLanguage: 'fa',
+          url,
+          webFeed: `${base}/api/radio/rss.xml`,
+          image: `${base}/podcast-cover.jpg`,
+          description: route.description,
+        }]
+      : [];
+  return injectIntoRoot(out, semanticBlock(heading, route.description, navLinks(base, route.path), extra, content), {
     '@context': 'https://schema.org',
     '@graph': [
       {
@@ -348,9 +533,26 @@ export function injectRouteSeo(html: string, origin: string, route: SeoRoute): s
         inLanguage: 'fa',
         isPartOf: { '@type': 'WebSite', '@id': `${base}/#website`, name: 'استودیو نوا', url: `${base}/` },
       },
+      breadcrumbJsonLd(base, [{ name: BREADCRUMB_LABEL[route.path] || heading, url }]),
+      ...series,
       ...(faq ? [faq] : []),
     ],
   });
+}
+
+/**
+ * Unknown path: same shell (so a mistyped link still opens the app) but
+ * served with HTTP 404 by the caller, robots noindex, no canonical, and a
+ * block of links to the real sections.
+ */
+export function injectNotFoundSeo(html: string, origin: string): string {
+  const base = normalizeOrigin(origin);
+  const title = 'صفحه پیدا نشد | استودیو نوا';
+  const description = 'این نشانی در استودیو نوا وجود ندارد. از فهرست زیر به رادیو نوا، فال حافظ، استودیو ضبط و دیگر بخش‌های نوا بروید.';
+  let out = applyPageMeta(html, { title, description, url: `${base}/` });
+  out = out.replace(/\s*<link rel="canonical" href="[^"]*"\s*\/?>/g, '');
+  out = setRobots(out, 'noindex, follow');
+  return injectIntoRoot(out, semanticBlock('صفحه پیدا نشد', description, navLinks(base, '')));
 }
 
 /**
@@ -385,20 +587,16 @@ export function injectEpisodeSeo(html: string, origin: string, episode: SeoEpiso
   const base = normalizeOrigin(origin);
   const url = `${base}${episodePagePath(episode.id)}`;
   const title = `${episode.title} | رادیو نوا`;
-  const description = (
-    episode.summary ||
-    episode.description ||
-    `قسمت «${episode.title}» از رادیو نوا را آنلاین بشنو؛ شعر، آواز، ساز و گفتگو در استودیو نوا.`
-  )
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 300);
-  const transcript = String(episode.transcript || '').replace(/\s+/g, ' ').trim().slice(0, 4000);
+  const description = episodeMetaDescription(episode);
+  const cleanSummary = sanitizeEpisodeText(episode.summary);
+  const cleanDescription = sanitizeEpisodeText(episode.description);
+  const visibleDescription = (cleanSummary || cleanDescription || description).slice(0, 300);
+  const transcript = sanitizeEpisodeText(episode.transcript).slice(0, 4000);
   const extraParts: string[] = [];
   if (episode.hostName) extraParts.push(`<p>گوینده: ${escapeHtml(episode.hostName)}</p>`);
   if (episode.categoryLabel) extraParts.push(`<p>برنامه: ${escapeHtml(episode.categoryLabel)}</p>`);
-  if (episode.description && episode.description !== description) {
-    extraParts.push(`<p>${escapeHtml(episode.description.slice(0, 1000))}</p>`);
+  if (cleanDescription && cleanDescription !== visibleDescription && !transcript.startsWith(cleanDescription.slice(0, 60))) {
+    extraParts.push(`<p>${escapeHtml(cleanDescription.slice(0, 1000))}</p>`);
   }
   if (transcript) extraParts.push(`<section><h2>متن قسمت</h2><p>${escapeHtml(transcript)}</p></section>`);
   if (episode.audioUrl) {
@@ -406,16 +604,20 @@ export function injectEpisodeSeo(html: string, origin: string, episode: SeoEpiso
       `<p><a href="${escapeHtml(episode.audioUrl)}">شنیدن فایل صوتی قسمت</a></p>`
     );
   }
+  const related = (episode.related || []).filter((e) => e.id !== episode.id).slice(0, 6);
+  const relatedBlock = episodeListBlock(base, 'قسمت‌های دیگر رادیو نوا', related);
+  if (relatedBlock) extraParts.push(relatedBlock);
   const links = [
     { href: `${base}/radio`, label: 'رادیو نوا ۲۴ساعته' },
     { href: `${base}/discover`, label: 'کشف اجراهای تازه' },
     { href: `${base}/community`, label: 'جامعه هنرمندان نوا' },
     { href: `${base}/`, label: 'خانه استودیو نوا' },
   ];
-  const out = applyPageMeta(html, { title, description, url, type: 'article' });
-  return injectIntoRoot(out, semanticBlock(episode.title, description, links, extraParts.join('\n      ')), {
-    '@context': 'https://schema.org',
+  let out = applyPageMeta(html, { title, description, url, type: 'article' });
+  if (episode.indexable === false) out = setRobots(out, 'noindex, follow');
+  const episodeLd = {
     '@type': 'PodcastEpisode',
+    '@id': `${url}#episode`,
     name: episode.title,
     description,
     url,
@@ -440,6 +642,16 @@ export function injectEpisodeSeo(html: string, origin: string, episode: SeoEpiso
           },
         }
       : {}),
+  };
+  return injectIntoRoot(out, semanticBlock(episode.title, visibleDescription, links, extraParts.join('\n      ')), {
+    '@context': 'https://schema.org',
+    '@graph': [
+      episodeLd,
+      breadcrumbJsonLd(base, [
+        { name: 'رادیو نوا', url: `${base}/radio` },
+        { name: episode.title, url },
+      ]),
+    ],
   });
 }
 
