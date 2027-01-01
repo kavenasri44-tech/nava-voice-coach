@@ -19,3 +19,7 @@ Note: Google keeps every video uploaded from an unverified API project private. 
 
 ## Manual run
 Actions → "YouTube daily" → Run workflow: pick a date, and turn on dry_run to only build and check (the video is kept as an artifact for 7 days).
+
+## Playlists
+- `add-to-playlist.mjs <playlistId> <videoId>` — append a video to a playlist (skips if already there, ~50 quota units). Shared auth in `yt-auth.mjs`.
+- `series-tamrin-seda.mjs` — one-off that created the «تمرین صدا | دکتر صداساز» playlist (branch publish/yt-series-tamrin-seda).

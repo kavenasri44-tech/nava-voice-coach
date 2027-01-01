@@ -1,0 +1,32 @@
+name: One-off YouTube playlist «تمرین صدا»
+# Lives only on branch publish/yt-series-tamrin-seda. Push-only, no schedule, no dispatch.
+# Creates/reuses the public playlist «تمرین صدا | دکتر صداساز» and adds 3 Shorts in order.
+on:
+  push:
+    branches: ["publish/yt-series-tamrin-seda"]
+    paths-ignore: ["content/youtube/log/**"]
+permissions:
+  contents: write
+concurrency:
+  group: yt-series-tamrin-seda
+  cancel-in-progress: false
+jobs:
+  playlist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Create/reuse playlist and add Shorts
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID || vars.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET || vars.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN || vars.YOUTUBE_REFRESH_TOKEN }}
+        run: node scripts/youtube/series-tamrin-seda.mjs
+      - name: Commit playlist log
+        if: success()
+        run: |
+          git -c user.name=nava-bot -c user.email=nava-bot@users.noreply.github.com add content/youtube/log
+          git -c user.name=nava-bot -c user.email=nava-bot@users.noreply.github.com commit -m "youtube: playlist log tamrin-seda [skip ci]" || exit 0
+          git push origin HEAD:publish/yt-series-tamrin-seda
