@@ -1,0 +1,73 @@
+name: One-off publish 2027-01-01 (pre-rendered tiny-ava voice)
+# Lives only on branch publish/yt-2027-01-01. Not a daily job: no schedule, no dispatch.
+# content/youtube/voice/2027-01-01/mode: "dry" = render + preview artifacts only, "upload" = render + upload.
+on:
+  push:
+    branches: ["publish/yt-2027-01-01"]
+    paths-ignore: ["content/youtube/log/**"]
+permissions:
+  contents: write
+concurrency:
+  group: yt-publish-2027-01-01
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Install ffmpeg and Persian fonts
+        timeout-minutes: 12
+        run: |
+          for i in 1 2 3; do
+            timeout 240 sudo apt-get update -qq && timeout 300 sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra > /dev/null && break
+            sleep 10
+          done
+          command -v ffmpeg >/dev/null || { echo "::error::ffmpeg install failed"; exit 1; }
+          mkdir -p ~/.local/share/fonts
+          curl -fsSL --max-time 60 -o /tmp/vazirmatn.zip https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip \
+            && unzip -qo /tmp/vazirmatn.zip 'fonts/ttf/*' -d /tmp/vazirmatn && cp /tmp/vazirmatn/fonts/ttf/*.ttf ~/.local/share/fonts/ \
+            || echo "::warning::Vazirmatn download failed"
+          fc-cache -f > /dev/null
+          fc-list : family | grep -i vazirmatn | sort -u | head -3 || true
+      - name: Mode
+        id: mode
+        run: echo "mode=$(tr -d '[:space:]' < content/youtube/voice/2027-01-01/mode)" >> "$GITHUB_OUTPUT"
+      - name: Render (and upload when mode=upload)
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID || vars.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET || vars.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN || vars.YOUTUBE_REFRESH_TOKEN }}
+          TTS_PROVIDER: prerecorded
+          PACKAGE_DATE: "2027-01-01"
+          DRY_RUN: ${{ steps.mode.outputs.mode != 'upload' }}
+        run: node scripts/youtube/publish.mjs
+      - name: Preview frames
+        if: always()
+        run: |
+          mkdir -p /tmp/preview
+          V=build/youtube/2027-01-01.mp4
+          [ -f "$V" ] || exit 0
+          for t in 0.8 2.0 5 10 17 25 33 40 47 53 56 58; do
+            ffmpeg -v error -y -ss $t -i $V -frames:v 1 -vf scale=960:-2 /tmp/preview/f_$(printf %05.1f $t).jpg || true
+          done
+          ffmpeg -v error -y -i $V -vf scale=640:-2 -c:v libx264 -crf 30 -preset veryfast -c:a aac -b:a 96k /tmp/preview/preview_640.mp4 || true
+          ffprobe -v error -show_entries format=duration -of csv=p=0 $V > /tmp/preview/duration.txt
+          ffmpeg -hide_banner -i $V -af ebur128 -f null - 2>&1 | grep -A2 "Integrated" > /tmp/preview/loudness.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-${{ github.run_id }}
+          path: /tmp/preview
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Commit publish log
+        if: success() && steps.mode.outputs.mode == 'upload'
+        run: |
+          if [ -n "$(git status --porcelain content/youtube/log)" ]; then
+            git -c user.name=nava-bot -c user.email=nava-bot@users.noreply.github.com add content/youtube/log
+            git -c user.name=nava-bot -c user.email=nava-bot@users.noreply.github.com commit -m "youtube: publish log 2027-01-01 [skip ci]"
+            git push origin HEAD:publish/yt-2027-01-01
+          fi
