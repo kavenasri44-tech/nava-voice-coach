@@ -1,0 +1,16 @@
+{
+  "key": "road-trip",
+  "videoId": "HAaUqKGhKfQ",
+  "publishAtRequested": "2027-01-01T15:30:00.000Z",
+  "returnedStatus": {
+    "uploadStatus": "uploaded",
+    "privacyStatus": "private",
+    "publishAt": "2027-01-01T15:30:00Z",
+    "license": "youtube",
+    "embeddable": true,
+    "publicStatsViewable": true,
+    "selfDeclaredMadeForKids": false,
+    "containsSyntheticMedia": true
+  },
+  "uploadedAt": "2027-01-01T10:02:40.653Z"
+}
