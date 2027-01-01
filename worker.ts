@@ -171,6 +171,14 @@ import {
   YoutubePrivacyStatus,
 } from "./shared/radio2.ts";
 import {
+  buildDailyConductor,
+  conductorNow,
+  tehranDateString,
+  tehranSecondOfDay,
+  type ConductorEpisodeInput,
+  type ConductorTrackInput,
+} from "./shared/radioConductor.ts";
+import {
   COMMUNITY_D1_CHUNK_CHARS,
   COMMUNITY_MAX_AUDIO_BYTES,
   COMMUNITY_MAX_VIDEO_BYTES,
@@ -331,6 +339,43 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
 }
 
 // Bump when the DDL below changes so existing databases re-run setup once.
+/** All approved radio_tracks as conductor input (studio library + listener voices). */
+async function loadConductorTracks(db: D1Database): Promise<ConductorTrackInput[]> {
+  const res = await db
+    .prepare(
+      `SELECT id, performer_name, title, category, farsi_category, user_id, created_at, duration_seconds
+       FROM radio_tracks WHERE status = 'approved' ORDER BY created_at DESC LIMIT 1000`
+    )
+    .all<Record<string, unknown>>()
+    .catch(() => ({ results: [] as Record<string, unknown>[] }));
+  return (res.results || []).map((t) => ({
+    id: String(t.id),
+    title: String(t.title || ""),
+    performerName: String(t.performer_name || ""),
+    category: String(t.category || ""),
+    farsiCategory: String(t.farsi_category || ""),
+    userId: String(t.user_id || ""),
+    createdAt: String(t.created_at || ""),
+    durationSeconds: Number(t.duration_seconds || 0),
+    audioUrl: `/api/radio/audio/${String(t.id)}`,
+  }));
+}
+
+function conductorEpisodesFrom(episodes: RadioEpisode[]): ConductorEpisodeInput[] {
+  return episodes
+    .filter((e) => e.status === "published" && e.audioUrl)
+    .map((e) => ({
+      id: e.id,
+      title: e.title,
+      showId: e.showId,
+      showTitle: e.showTitle,
+      hostName: e.hostName,
+      categorySlug: e.categorySlug,
+      durationSeconds: e.durationSeconds || 0,
+      audioUrl: e.audioUrl,
+    }));
+}
+
 const RADIO_SCHEMA_VERSION = "2026-12-26-radio-longform-tts";
 let radioSchemaReady: Promise<void> | null = null;
 
@@ -6214,6 +6259,35 @@ ${sectionList.join("\n")}
       };
     };
 
+    // GET /api/radio/conductor?date=YYYY-MM-DD — the full daily playout plan (public, read-only).
+    if (url.pathname === "/api/radio/conductor" && request.method === "GET") {
+      if (!env.RADIO_DB) return Response.json({ error: "رادیو آماده نیست." }, { status: 503 });
+      try {
+        await ensureRadioSchema(env.RADIO_DB);
+        const epsRes = await env.RADIO_DB.prepare(
+          `SELECT * FROM radio_episodes WHERE status = 'published' ORDER BY published_at DESC LIMIT 200`
+        ).all<Record<string, unknown>>();
+        const episodes = (epsRes.results || []).map((e) => mapEpisodeRow(e));
+        const today = tehranDateString();
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("date") || "")
+          ? String(url.searchParams.get("date"))
+          : today;
+        const day = buildDailyConductor({
+          date,
+          episodes: conductorEpisodesFrom(episodes),
+          tracks: await loadConductorTracks(env.RADIO_DB),
+        });
+        const now = date === today ? conductorNow(day, tehranSecondOfDay()) : null;
+        return Response.json(
+          { ...day, now },
+          { headers: { "Cache-Control": "public, max-age=60, s-maxage=60, stale-while-revalidate=120" } }
+        );
+      } catch (err) {
+        console.error("Worker radio conductor failed:", err);
+        return Response.json({ error: "خطا در ساخت کنداکتور رادیو نوا." }, { status: 500 });
+      }
+    }
+
     // GET /api/radio2/overview
     if (url.pathname === "/api/radio2/overview" && request.method === "GET") {
       if (!env.RADIO_DB) {
@@ -6366,6 +6440,26 @@ ${sectionList.join("\n")}
         const effectiveSchedule = buildContinuousRadioSchedule({ schedule, shows, episodes });
         const resolved = resolveCurrentSchedulePlayback(effectiveSchedule, episodes, new Date(), shows);
 
+        // Daily conductor: what the 24/7 player actually plays today (date-seeded, anti-repeat).
+        let conductor: Record<string, unknown> | undefined;
+        try {
+          const nowDate = new Date();
+          const day = buildDailyConductor({
+            now: nowDate,
+            episodes: conductorEpisodesFrom(episodes),
+            tracks: await loadConductorTracks(env.RADIO_DB),
+          });
+          const pos = conductorNow(day, tehranSecondOfDay(nowDate));
+          conductor = {
+            date: day.date,
+            nowIndex: pos.index,
+            offsetSeconds: pos.offsetSeconds,
+            upcoming: day.items.slice(pos.index, pos.index + 80),
+          };
+        } catch (err) {
+          console.error("Worker radio conductor failed:", err);
+        }
+
         return Response.json({
           shows,
           episodes,
@@ -6387,6 +6481,7 @@ ${sectionList.join("\n")}
           nowPlaying: resolved.nowPlaying,
           nextUp: resolved.nextUp,
           storageMode: env.RADIO_AUDIO ? "r2" : "d1-chunks",
+          ...(conductor ? { conductor } : {}),
         });
       } catch (err) {
         console.error("Worker radio2 overview failed:", err);

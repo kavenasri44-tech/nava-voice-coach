@@ -8,10 +8,40 @@ import type { RadioBroadcastTrack } from '../types';
  * next main. Existing short episodes are the interludes. Starts from the
  * episode currently on air, then follows the pattern from its class.
  */
+const CONDUCTOR_KIND_LABELS: Record<string, string> = {
+  episode: 'برنامه',
+  spoken: 'شعر و گفتار',
+  music: 'موسیقی',
+  listener: 'صدای شما',
+  interstitial: 'میان‌برنامه',
+};
+
+/**
+ * Queue from the daily conductor (date-seeded, no repeats inside the
+ * anti-repeat windows), starting with the item on air now. Empty when the
+ * overview carries no conductor, so callers fall back to the old rotation.
+ */
+export function buildConductorQueue(overview: Radio2OverviewResponse | null): PlayableTrack[] {
+  const upcoming = overview?.conductor?.upcoming || [];
+  return upcoming
+    .filter((it) => Boolean(it.audioUrl))
+    .map((it) => ({
+      id: `conductor_${it.index}_${it.id}`,
+      title: it.introText && it.kind === 'interstitial' ? it.introText : it.title,
+      artist: it.kind === 'listener' ? `${it.artist} · صدای شما` : it.artist,
+      audioUrl: it.audioUrl,
+      categoryLabel: `${it.block} · ${CONDUCTOR_KIND_LABELS[it.kind] || ''}`,
+      durationHint: it.durationSeconds,
+      source: 'radio' as const,
+    }));
+}
+
 export function buildRadioQueue(
   overview: Radio2OverviewResponse | null,
   archiveTracks: RadioBroadcastTrack[]
 ): PlayableTrack[] {
+  const conductorQueue = buildConductorQueue(overview);
+  if (conductorQueue.length > 0) return conductorQueue;
   const playableEpisodes = (overview?.episodes || []).filter((e) => Boolean(e.audioUrl));
   const nowId = overview?.nowPlaying?.episode?.id;
   const startIdx = Math.max(0, playableEpisodes.findIndex((e) => e.id === nowId));
