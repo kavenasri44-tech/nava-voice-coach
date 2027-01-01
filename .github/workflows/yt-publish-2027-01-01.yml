@@ -63,6 +63,17 @@ jobs:
           path: /tmp/preview
           if-no-files-found: ignore
           retention-days: 7
+      - name: Commit preview frames and audio (dry mode)
+        if: always() && steps.mode.outputs.mode != 'upload'
+        run: |
+          V=build/youtube/2027-01-01.mp4
+          [ -f "$V" ] || exit 0
+          D=content/youtube/log/preview-2027-01-01
+          mkdir -p $D && cp /tmp/preview/*.jpg /tmp/preview/*.txt $D/ 2>/dev/null || true
+          ffmpeg -v error -y -i $V -vn -c:a libmp3lame -b:a 160k $D/audio.mp3
+          git -c user.name=nava-bot -c user.email=nava-bot@users.noreply.github.com add $D
+          git -c user.name=nava-bot -c user.email=nava-bot@users.noreply.github.com commit -m "youtube: dry preview 2027-01-01 [skip ci]"
+          git push origin HEAD:publish/yt-2027-01-01
       - name: Commit publish log
         if: success() && steps.mode.outputs.mode == 'upload'
         run: |
