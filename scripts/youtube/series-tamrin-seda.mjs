@@ -7,7 +7,13 @@ const DESCRIPTION = "هر روز یک تمرین ۳۰ ثانیه‌ای صدا �
 const VIDEOS = ["Rp3DZMaOzGA", "N4ttzTyIe50", "0AMwpOid2fA"]; // تنفس ۴-۴-۸، لب‌لرزه، کارت شخصیت صدا
 const token = await getToken();
 let playlist = null, page = "";
-do {
+// Run 1 created the playlist, then hit a transient 404; pin its id so a lagging list cannot cause a duplicate.
+if (process.env.PLAYLIST_ID) {
+  const j = await yt(token, "GET", `playlists?part=snippet,status&id=${process.env.PLAYLIST_ID}`);
+  playlist = j.items?.[0] || null;
+  if (!playlist) console.warn(`::warning::PLAYLIST_ID ${process.env.PLAYLIST_ID} not returned, searching by title`);
+}
+if (!playlist) do {
   const j = await yt(token, "GET", `playlists?part=snippet,status&mine=true&maxResults=50${page ? "&pageToken=" + page : ""}`);
   playlist = (j.items || []).find((p) => p.snippet.title.trim() === TITLE) || null;
   page = playlist ? "" : j.nextPageToken || "";
