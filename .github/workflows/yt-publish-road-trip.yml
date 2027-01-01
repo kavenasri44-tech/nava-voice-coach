@@ -1,0 +1,77 @@
+name: One-off publish «Road Trip» music video
+# Lives only on branch publish/yt-road-trip. Push-only, no schedule, no dispatch.
+# Renders Kave's song «Road Trip» (his own vocals, no TTS) with cinematic scenes and
+# burned Persian lyrics, then uploads it private with publishAt 2027-01-01 19:00 Tehran.
+on:
+  push:
+    branches: ["publish/yt-road-trip"]
+    paths-ignore: ["content/youtube/log/**"]
+permissions:
+  contents: write
+concurrency:
+  group: yt-publish-road-trip
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      MV: content/youtube/musicvideo/road-trip
+      TTS_PROVIDER: prerecorded
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Install ffmpeg
+        timeout-minutes: 12
+        run: |
+          for i in 1 2 3; do
+            timeout 240 sudo apt-get update -qq && timeout 300 sudo apt-get install -y -qq ffmpeg > /dev/null && break
+            sleep 10
+          done
+          command -v ffmpeg >/dev/null || { echo "::error::ffmpeg install failed"; exit 1; }
+          ffmpeg -version | head -1
+      - name: Render
+        working-directory: ${{ env.MV }}
+        run: |
+          python3 render.py prep
+          python3 render.py shots 0 99
+          python3 render.py ass
+          python3 render.py full
+          ls -la out/
+      - name: Quality gate (duration, loudness, peak)
+        working-directory: ${{ env.MV }}
+        run: |
+          V=out/road-trip.mp4
+          D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 $V)
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -of csv=p=0 $V
+          ffmpeg -hide_banner -nostats -i $V -map 0:a -af ebur128=peak=true:framelog=quiet -f null - 2>&1 | grep -A20 Summary | tee /tmp/loud.txt
+          I=$(grep -m1 ' I:' /tmp/loud.txt | awk '{print $2}'); P=$(grep -m1 'Peak:' /tmp/loud.txt | awk '{print $2}')
+          echo "duration=$D integrated=$I truepeak=$P"
+          python3 -c "import sys; d,i,p=float('$D'),float('$I'),float('$P'); ok=(214.8<d<216.0) and (-16.5<=i<=-13.5) and p<=-0.5; print('gate', 'ok' if ok else 'FAIL'); sys.exit(0 if ok else 1)"
+          mkdir -p /tmp/preview && cp /tmp/loud.txt /tmp/preview/loudness.txt && echo "$D" > /tmp/preview/duration.txt
+          for t in 4 33 47 61 88 131 160 212; do
+            ffmpeg -v error -y -ss $t -i $V -frames:v 1 -vf scale=960:-2 /tmp/preview/f_$(printf %03d $t).jpg || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-${{ github.run_id }}
+          path: /tmp/preview
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload to YouTube (private + publishAt)
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID || vars.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET || vars.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN || vars.YOUTUBE_REFRESH_TOKEN }}
+          META_FILE: ${{ env.MV }}/meta.json
+        run: node scripts/youtube/upload-musicvideo.mjs
+      - name: Commit publish log and preview frames
+        if: success()
+        run: |
+          D=content/youtube/log/preview-road-trip
+          mkdir -p $D && cp /tmp/preview/*.jpg /tmp/preview/*.txt $D/ 2>/dev/null || true
+          git -c user.name=nava-bot -c user.email=nava-bot@users.noreply.github.com add content/youtube/log
+          git -c user.name=nava-bot -c user.email=nava-bot@users.noreply.github.com commit -m "youtube: publish log road-trip [skip ci]" || exit 0
+          git push origin HEAD:publish/yt-road-trip
