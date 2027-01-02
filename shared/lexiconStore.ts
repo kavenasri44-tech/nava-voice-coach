@@ -70,6 +70,7 @@ import {
   validatePronunciationAudioAssetInput,
   validatePronunciationVariant,
 } from './pronunciationEngine.ts';
+import { seedNavaCanonicalLexicon, type NavaSeedReport } from './lexiconCanonicalSeed.ts';
 
 /**
  * تفکیک قطعی دادهٔ آزمایشی محیط ایزوله از دادهٔ معتبر و تأییدشده.
@@ -191,6 +192,8 @@ export interface PublicApiLexiconEntryPayload {
 
 export interface CreateLexiconEntryInput {
   headword: string;
+  /** Stable slug (e.g. for homograph senses); falls back to one built from the headword. */
+  slug?: string;
   diacriticizedHeadword?: string;
   category: LexiconCategory;
   partOfSpeech: LexiconPartOfSpeech;
@@ -382,6 +385,8 @@ export function buildNavaAttributionEnvelope(
 export function createIsolatedLexiconEngine(options?: {
   baseUrl?: string;
   seedSampleFixtures?: boolean;
+  /** Load «فرهنگ و بانک تلفظ نوا» canonical entries from shared/lexicon-data. */
+  seedCanonicalLexicon?: boolean;
   persistence?: LexiconPersistenceAdapter;
   audioStorage?: PronunciationAudioStorageAdapter;
 }) {
@@ -520,13 +525,18 @@ export function createIsolatedLexiconEngine(options?: {
     const dataTier: LexiconDataTier = input.dataTier || 'verified_canonical';
     const entryOrigin: LexiconEntryOrigin = input.entryOrigin || 'editorial';
 
-    // جلوگیری از ثبت مدخل تکراری با کلید نرمال‌شده، گویش و لایهٔ دادهٔ یکسان
+    // جلوگیری از ثبت مدخل تکراری با کلید نرمال‌شده، گویش و لایهٔ دادهٔ یکسان.
+    // هم‌نویسه‌هایی که اعراب متفاوت دارند (مِهر / مُهر) یا شناسهٔ معنایی جدا دارند، مدخل مستقل‌اند.
+    const requestedSlug = (input.slug || '').trim();
+    const diacriticized = (input.diacriticizedHeadword || '').trim();
     for (const existing of entries.values()) {
       if (
         existing.normalizedKey === normalizedKey &&
         existing.dialectCode === dialectCode &&
         existing.dataTier === dataTier &&
-        existing.category === input.category
+        existing.category === input.category &&
+        (!diacriticized || !existing.diacriticizedHeadword || existing.diacriticizedHeadword === diacriticized) &&
+        (!requestedSlug || existing.slug === requestedSlug)
       ) {
         return {
           ok: false,
@@ -538,8 +548,14 @@ export function createIsolatedLexiconEngine(options?: {
 
     const now = new Date().toISOString();
     const id = makeId('lex', seq++);
-    const baseSlug = buildLexiconSlug(input.headword, dialectCode);
-    const slugTaken = Array.from(entries.values()).some((e) => e.slug === baseSlug);
+    const baseSlug = requestedSlug || buildLexiconSlug(input.headword, dialectCode);
+    let slugTaken = false;
+    for (const e of entries.values()) {
+      if (e.slug === baseSlug) {
+        slugTaken = true;
+        break;
+      }
+    }
     const slug = slugTaken ? `${baseSlug}-${id.slice(-4)}` : baseSlug;
 
     const entry: LexiconStoredEntry = {
@@ -1764,18 +1780,40 @@ export function createIsolatedLexiconEngine(options?: {
 
   // بارگذاری از آداپتور ماندگاری (در صورت وجود)، یا بارگذاری نمونه‌های آزمایشی ایزوله
   const loadedSnapshot = persistence?.load();
+  let canonicalSeedReport: NavaSeedReport | null = null;
   if (loadedSnapshot) {
     importSnapshot(loadedSnapshot);
-  } else if (options?.seedSampleFixtures) {
-    seedIsolatedSampleFixtures({
-      createEntry,
-      addPronunciationVariant,
-      registerAudioAsset,
-      runAudioQualityCheck,
-      approveAudioAsset,
-      recordDiscrepancyOnEntry,
-      submitContribution,
-    });
+  } else {
+    if (options?.seedSampleFixtures) {
+      seedIsolatedSampleFixtures({
+        createEntry,
+        addPronunciationVariant,
+        registerAudioAsset,
+        runAudioQualityCheck,
+        approveAudioAsset,
+        recordDiscrepancyOnEntry,
+        submitContribution,
+      });
+    }
+    if (options?.seedCanonicalLexicon) {
+      canonicalSeedReport = seedNavaCanonicalLexicon({
+        createEntry,
+        addPronunciationVariant,
+        approveEntryBySpecialist,
+      });
+    }
+  }
+
+  function getCanonicalSeedReport(): NavaSeedReport | null {
+    return canonicalSeedReport;
+  }
+
+  function countPendingCanonicalEntries(): number {
+    let n = 0;
+    for (const e of entries.values()) {
+      if (e.dataTier === 'verified_canonical' && e.status !== 'approved') n++;
+    }
+    return n;
   }
 
   return {
@@ -1815,6 +1853,8 @@ export function createIsolatedLexiconEngine(options?: {
     getModerationQueueSummary,
     exportSnapshot,
     importSnapshot,
+    getCanonicalSeedReport,
+    countPendingCanonicalEntries,
   };
 }
 
@@ -1901,7 +1941,7 @@ function seedIsolatedSampleFixtures(api: {
       partOfSpeech: 'music_term',
       domainTag: 'موسیقی ایرانی',
       definitions: [
-        'نغمه و آواز موزون؛ همچنین نام یکی از دوازده دستگاه موسیقی کلاسیک ایرانی (نمونهٔ آزمایشی تدوین مستقل نوا).',
+        'نغمه و آواز موزون؛ همچنین نام یکی از هفت دستگاه موسیقی کلاسیک ایرانی (موسیقی دستگاهی ایران هفت دستگاه و پنج آواز دارد) — نمونهٔ آزمایشی تدوین مستقل نوا.',
       ],
       etymology: 'واژهٔ کهن فارسی با کاربرد گسترده در ادب کلاسیک و موسیقی دستگاهی.',
       rootNote: 'نیاز به تکمیل مستند ریشه‌شناسی با ارجاع صفحه به منابع تخصصی.',
@@ -1959,7 +1999,7 @@ function seedIsolatedSampleFixtures(api: {
       style: 'standard',
       dialectCode: 'fa-IR-standard',
       diacriticizedForm: 'نَوا',
-      ipa: '/na.ˈvɒː/',
+      ipa: '/næ.ˈvɒː/',
       syllables: ['نَ', 'وا'],
       primaryStressIndex: 1,
       secondaryStressIndex: null,
@@ -2808,6 +2848,11 @@ export function handlePublicLexiconApiRequest(params: {
               : null,
           openApiUrl: `${safeOrigin}/api/v1/lexicon/openapi.json`,
           webPageUrl: `${safeOrigin}/pronunciation`,
+          pendingReviewCount: previewSamples ? null : engine.countPendingCanonicalEntries(),
+          attribution: {
+            sourceName: 'فرهنگ و بانک تلفظ نوا',
+            url: NAVA_LEXICON_CANONICAL_BASE_URL,
+          },
         },
       },
     };

@@ -25,7 +25,7 @@ export interface SeoEpisodeLink {
  * titles/descriptions below) last changed. Used as <lastmod> for the static
  * routes. Bump it whenever that text changes; never set it to "today" blindly.
  */
-export const SEO_CONTENT_UPDATED = '2026-12-30';
+export const SEO_CONTENT_UPDATED = '2027-01-02';
 
 /**
  * Minimum transcript length for an episode without audio to count as a real
@@ -202,6 +202,7 @@ export const SEO_ROUTES: SeoRoute[] = [
   { path: '/community', title: 'جامعه هنرمندان نوا؛ اجراهای آواز و دکلمه', description: 'اجراهای کاربران را بشنو، دنبال کن و اجرای خودت را با جامعه فارسی موسیقی و شعر به اشتراک بگذار.', priority: '0.8' },
   { path: '/discover', title: 'کشف موسیقی و اجراهای تازه | استودیو نوا', description: 'تازه‌ترین اجراهای آواز، دکلمه و نوازندگی کاربران و آثار منتخب رادیو نوا را دسته‌بندی‌شده بشنو و موسیقی فارسی تازه کشف کن.', priority: '0.8' },
   { path: '/voice-warmup', title: 'تمرین گرم کردن صدا قبل از آواز و دکلمه | استودیو نوا', description: 'برنامه پنج‌دقیقه‌ای گرم کردن صدا: تنفس دیافراگمی، لرزش لب، زمزمه و تمرین بیان، با تمرین تنفس هم‌گام و تیونر زنده آواز نوا؛ رایگان.', priority: '0.85' },
+  { path: '/pronunciation', title: 'فرهنگ و بانک تلفظ نوا؛ تلفظ درست واژه‌های شعر، موسیقی و آواز | استودیو نوا', description: 'تلفظ درست واژه‌های شعر کلاسیک، دستگاه‌های موسیقی ایرانی و آواز با اعراب، آوانگاری IPA، هجا و تکیه؛ مستند به دهخدا و معین، رایگان در فرهنگ و بانک تلفظ نوا.', priority: '0.85' },
 ];
 
 /** Breadcrumb label for each landing page (Home > label). */
@@ -216,6 +217,7 @@ const BREADCRUMB_LABEL: Record<string, string> = {
   '/community': 'جامعه هنرمندان',
   '/discover': 'کشف اجراها',
   '/voice-warmup': 'گرم کردن صدا',
+  '/pronunciation': 'فرهنگ و بانک تلفظ نوا',
 };
 
 /** Episode title keywords used to pick related radio episodes for a landing page. */
@@ -230,6 +232,7 @@ export const ROUTE_EPISODE_KEYWORDS: Record<string, string[]> = {
 export function isKnownAppPath(pathname: string): boolean {
   if (pathname === '/' || pathname === '/index.html') return true;
   if (seoRouteFor(pathname)) return true;
+  if (/^\/pronunciation\/[^/]+$/.test(pathname)) return true;
   return /^\/radio\/episode\/[^/]+$/.test(pathname);
 }
 

@@ -8556,7 +8556,7 @@ ${speakers.map((s) => `- ${s.name}: ${s.roleTitle} | لحن: ${s.tone}`).join('\
   });
 
   // Isolated Stage 3/4 public read-only Persian Lexicon & Audio Bank API (/api/v1/lexicon/*)
-  const isolatedLexiconEngine = createIsolatedLexiconEngine({ seedSampleFixtures: true });
+  const isolatedLexiconEngine = createIsolatedLexiconEngine({ seedSampleFixtures: true, seedCanonicalLexicon: true });
   const isolatedControlCenterStore = createIsolatedControlCenterStore();
   const lexiconRateBuckets = new Map<string, { count: number; resetAt: number }>();
   const lexiconJsonLimitPerMinute = DEFAULT_LEXICON_API_POLICIES.public_readonly.requestsPerMinute;
