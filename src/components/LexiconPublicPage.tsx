@@ -262,6 +262,31 @@ export default function LexiconPublicPage({
   const [entryError, setEntryError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  // Stage 5 dual-host radio preview state
+  const [radioFormat, setRadioFormat] = useState<'word_of_the_day' | 'pronunciation_clinic' | 'etymology_and_dialect'>('word_of_the_day');
+  const [radioPreview, setRadioPreview] = useState<{
+    title: string;
+    programTitle: string;
+    readyForBroadcast: boolean;
+    broadcastBlockers: string[];
+    sandboxNotice?: string | null;
+    pipeline: {
+      estimatedDurationSeconds: number;
+      externalCallsEnabled: boolean;
+      aiDisclosureText: string;
+      turns: Array<{
+        index: number;
+        speaker: 'ostad_nava' | 'navachi';
+        speakerName: string;
+        voiceId: string;
+        preparedTextForTts: string;
+        audioClipHints: string[];
+      }>;
+    };
+  } | null>(null);
+  const [loadingRadioPreview, setLoadingRadioPreview] = useState(false);
+  const [radioPreviewError, setRadioPreviewError] = useState<string | null>(null);
+
   useEffect(() => {
     setSlug(initialSlug);
   }, [initialSlug]);
@@ -344,8 +369,12 @@ export default function LexiconPublicPage({
     if (!slug) {
       setEntry(null);
       setEntryError(null);
+      setRadioPreview(null);
+      setRadioPreviewError(null);
       return;
     }
+    setRadioPreview(null);
+    setRadioPreviewError(null);
     let active = true;
     setLoadingEntry(true);
     setEntryError(null);
@@ -407,6 +436,31 @@ export default function LexiconPublicPage({
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     runSearch();
+  };
+
+  const handleLoadRadioPreview = async (
+    nextFormat: 'word_of_the_day' | 'pronunciation_clinic' | 'etymology_and_dialect' = radioFormat
+  ) => {
+    if (!slug) return;
+    setRadioFormat(nextFormat);
+    setLoadingRadioPreview(true);
+    setRadioPreviewError(null);
+    try {
+      const sp = new URLSearchParams({ slug, format: nextFormat });
+      if (previewSamples) sp.set('preview_samples', '1');
+      const res = await fetch(`/api/v1/lexicon/radio-bridge/preview?${sp.toString()}`);
+      const json = await res.json();
+      if (!res.ok || !json?.ok || !json?.data) {
+        setRadioPreview(null);
+        setRadioPreviewError(json?.error || 'ساخت پیش‌نمایش گفت‌وگوی رادیویی ناموفق بود.');
+        return;
+      }
+      setRadioPreview(json.data);
+    } catch {
+      setRadioPreviewError('ارتباط با پیش‌نمایش پل رادیو برقرار نشد.');
+    } finally {
+      setLoadingRadioPreview(false);
+    }
   };
 
   return (
@@ -747,6 +801,83 @@ export default function LexiconPublicPage({
                         </div>
                       ))}
                     </div>
+                  </section>
+
+                  {/* Stage 5 dual-host radio dialogue preview */}
+                  <section className="space-y-4 pt-6 border-t border-[#382D42]">
+                    <div className="space-y-1.5">
+                      <h2 className="text-xl font-semibold text-[#F7F3FA]">
+                        پیش‌نمایش گفت‌وگوی رادیویی استاد نوا و نواچی
+                      </h2>
+                      <p className="text-xs leading-6 text-[#AAA0B4]">
+                        تست بدون هزینهٔ نحوهٔ خوانش این مدخل در برنامه‌های آموزشی رادیو نوا.
+                        هیچ تماس صوتی یا تولید پولی انجام نمی‌شود.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <select
+                        aria-label="قالب برنامهٔ رادیویی"
+                        value={radioFormat}
+                        onChange={(e) => {
+                          const fmt = e.target.value as 'word_of_the_day' | 'pronunciation_clinic' | 'etymology_and_dialect';
+                          setRadioFormat(fmt);
+                          if (radioPreview) handleLoadRadioPreview(fmt);
+                        }}
+                        className="h-10 px-3 rounded-lg bg-[#211B29] border border-[#382D42] text-xs text-[#CEC6D6] focus:border-[#9B6BE0] focus:outline-none"
+                      >
+                        <option value="word_of_the_day">واژهٔ روز (یک دقیقه موسیقی)</option>
+                        <option value="pronunciation_clinic">تمرین تلفظ و بیان (تمرین روز)</option>
+                        <option value="etymology_and_dialect">ریشه و گویش (دنیای موسیقی)</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => handleLoadRadioPreview(radioFormat)}
+                        disabled={loadingRadioPreview}
+                        className="h-10 px-4 rounded-lg border border-[#382D42] hover:border-[#9B6BE0] bg-[#211B29] text-xs font-medium text-[#F7F3FA] cursor-pointer transition-colors disabled:opacity-60"
+                      >
+                        {loadingRadioPreview ? 'در حال آماده‌سازی...' : 'نمایش پیش‌نویس گفت‌وگو'}
+                      </button>
+                    </div>
+
+                    {radioPreviewError && (
+                      <p className="text-xs text-[#F0A7C8]">{radioPreviewError}</p>
+                    )}
+
+                    {radioPreview && (
+                      <div className="bg-[#211B29] border border-[#382D42] rounded-xl p-5 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#AAA0B4]">
+                          <span className="font-semibold text-[#F7F3FA]">{radioPreview.title}</span>
+                          <span>
+                            برآورد مدت: {radioPreview.pipeline.estimatedDurationSeconds} ثانیه
+                            <span className="mx-1.5" aria-hidden="true">·</span>
+                            وضعیت پخش: {radioPreview.readyForBroadcast ? 'آماده' : 'نیازمند بازبینی'}
+                          </span>
+                        </div>
+                        {radioPreview.sandboxNotice && (
+                          <p className="text-xs text-[#F0A7C8] leading-6">{radioPreview.sandboxNotice}</p>
+                        )}
+                        {radioPreview.broadcastBlockers.length > 0 && (
+                          <ul className="space-y-1 text-xs text-[#F0A7C8] list-disc list-inside border-t border-[#382D42] pt-3">
+                            {radioPreview.broadcastBlockers.map((b, i) => (
+                              <li key={i}>{b}</li>
+                            ))}
+                          </ul>
+                        )}
+                        <div className="divide-y divide-[#382D42] border-t border-b border-[#382D42]">
+                          {radioPreview.pipeline.turns.map((turn) => (
+                            <div key={turn.index} className="py-3 space-y-1 text-sm">
+                              <p className="text-xs font-semibold text-[#CEC6D6]">
+                                {turn.speakerName}
+                              </p>
+                              <p className="text-sm leading-7 text-[#EAE4F0]">{turn.preparedTextForTts}</p>
+                            </div>
+                          ))}
+                        </div>
+                        <p className="text-[11px] text-[#AAA0B4] leading-5">
+                          {radioPreview.pipeline.aiDisclosureText}
+                        </p>
+                      </div>
+                    )}
                   </section>
                 </div>
 

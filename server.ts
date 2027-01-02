@@ -32,6 +32,7 @@ import { buildRobotsTxt, buildSitemapXml } from './shared/seo.ts';
 import {
   createIsolatedLexiconEngine,
   handlePublicLexiconApiRequest,
+  lookupLexiconBridgeEntry,
 } from './shared/lexiconStore.ts';
 import { DEFAULT_LEXICON_API_POLICIES } from './shared/persianLexicon.ts';
 import { sanitizeAvatarId } from './shared/avatars.ts';
@@ -116,6 +117,7 @@ import {
   RadioSuggestion,
   resolveCurrentSchedulePlayback,
   TALK_SHOW_FORMATS,
+  handleStage5RadioBridgePreview,
   YoutubePrivacyStatus,
   YoutubePublicationRecord,
 } from './shared/radio2.ts';
@@ -7362,6 +7364,22 @@ ${speakers.map((s) => `- ${s.name}: ${s.roleTitle} | لحن: ${s.tone}`).join('\
         error: 'نشانی درخواست نامعتبر است.',
       });
     }
+    const radioPreviewResult = handleStage5RadioBridgePreview({
+      url: fullUrl,
+      method: req.method,
+      lookupEntry: (slug, previewSamples) =>
+        lookupLexiconBridgeEntry(isolatedLexiconEngine, slug, origin, previewSamples),
+    });
+    if (radioPreviewResult) {
+      for (const [k, v] of Object.entries(radioPreviewResult.headers)) {
+        res.setHeader(k, v);
+      }
+      if (radioPreviewResult.body === null) {
+        return res.status(radioPreviewResult.status).end();
+      }
+      return res.status(radioPreviewResult.status).json(radioPreviewResult.body);
+    }
+
     const result = handlePublicLexiconApiRequest({
       url: fullUrl,
       method: req.method,

@@ -24,6 +24,7 @@ import { buildRobotsTxt, buildSitemapXml } from "./shared/seo.ts";
 import {
   createIsolatedLexiconEngine,
   handlePublicLexiconApiRequest,
+  lookupLexiconBridgeEntry,
 } from "./shared/lexiconStore.ts";
 import {
   DEFAULT_SITE_CONFIG,
@@ -117,6 +118,7 @@ import {
   RadioShow,
   resolveCurrentSchedulePlayback,
   TALK_SHOW_FORMATS,
+  handleStage5RadioBridgePreview,
   YoutubePrivacyStatus,
 } from "./shared/radio2.ts";
 import {
@@ -7737,6 +7739,22 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         await env.RADIO_DB.prepare(`UPDATE radio_content SET status = ?, updated_at = ? WHERE id = ?`).bind(nextStatus, now, String(row.target_id)).run();
       }
       return Response.json({ ok: true, status: nextStatus });
+    }
+
+    const radioPreviewResult = handleStage5RadioBridgePreview({
+      url,
+      method: request.method,
+      lookupEntry: (slug, previewSamples) =>
+        lookupLexiconBridgeEntry(getWorkerIsolatedLexiconEngine(), slug, url.origin, previewSamples),
+    });
+    if (radioPreviewResult) {
+      return new Response(
+        radioPreviewResult.body === null ? null : JSON.stringify(radioPreviewResult.body),
+        {
+          status: radioPreviewResult.status,
+          headers: radioPreviewResult.headers,
+        }
+      );
     }
 
     const lexiconResult = handlePublicLexiconApiRequest({

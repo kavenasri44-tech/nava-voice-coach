@@ -2250,6 +2250,7 @@ export function buildLexiconOpenApiSpec(baseUrl: string = NAVA_LEXICON_CANONICAL
       { name: 'Entries', description: 'دریافت جزئیات، تلفظ، منابع و اختلاف نظر هر مدخل' },
       { name: 'Sources', description: 'فهرست منابع معتبر زبان فارسی و سیاست حق نشر' },
       { name: 'AudioBank', description: 'بانک صوتی تلفظ، کنترل کیفیت، رضایت‌نامه و پخش جریانی امن' },
+      { name: 'RadioBridge', description: 'پیش‌نمایش اتصال فرهنگ و تلفظ به استاد نوا و نواچی (بدون هزینهٔ تولید صوت)' },
     ],
     paths: {
       '/api/v1/lexicon/search': {
@@ -2378,6 +2379,35 @@ export function buildLexiconOpenApiSpec(baseUrl: string = NAVA_LEXICON_CANONICAL
             '206': { description: 'پخش بخشی از فایل صوتی (پشتیبانی از جست‌وجو)' },
             '403': { description: 'فایل فاقد تأیید کنترل کیفیت، مجوز یا رضایت‌نامهٔ گوینده است.' },
             '404': { description: 'فایل صوتی یافت نشد.' },
+          },
+        },
+      },
+      '/api/v1/lexicon/radio-bridge/preview': {
+        get: {
+          tags: ['RadioBridge'],
+          operationId: 'previewDualHostRadioEpisodeFromLexicon',
+          summary: 'پیش‌نمایش گفت‌وگوی استاد نوا و نواچی و گزارش پیش‌پردازش تلفظ برای یک مدخل',
+          parameters: [
+            { name: 'slug', in: 'query', required: true, schema: { type: 'string' } },
+            {
+              name: 'format',
+              in: 'query',
+              schema: {
+                type: 'string',
+                enum: ['word_of_the_day', 'pronunciation_clinic', 'etymology_and_dialect'],
+                default: 'word_of_the_day',
+              },
+            },
+            {
+              name: 'preview_samples',
+              in: 'query',
+              schema: { type: 'string', enum: ['0', '1'] },
+            },
+          ],
+          responses: {
+            '200': { description: 'پیش‌نویس گفت‌وگو، هشدارهای هم‌نویسه/تأییدنشده و گزارش آمادگی پیش از تولید صوت' },
+            '400': { description: 'پارامترهای ورودی نامعتبر هستند.' },
+            '404': { description: 'مدخل تأییدشده یافت نشد.' },
           },
         },
       },
@@ -2866,4 +2896,82 @@ export function handlePublicLexiconApiRequest(params: {
     },
   };
 }
+
+/**
+ * آداپتور خالص و یک‌طرفه برای ارسال مدخل به مصرف‌کنندگان بیرونی (مانند پل رادیو در مرحلهٔ ۵).
+ * هیچ وابستگی معکوسی به ماژول‌های رادیو ایجاد نمی‌کند.
+ */
+export function lookupLexiconBridgeEntry(
+  engine: IsolatedLexiconEngine,
+  slug: string,
+  origin: string,
+  previewSamples: boolean
+) {
+  const safeOrigin = sanitizeOrigin(origin);
+  const entry = engine.getEntryBySlug(slug);
+  if (!entry) return null;
+  if (entry.dataTier === 'sample_fixture' && !previewSamples) return null;
+  if (entry.dataTier === 'verified_canonical' && !canExposeLexiconEntryInPublicApi(entry).allowed) {
+    return null;
+  }
+
+  const variants = engine.listVariantsForEntry(entry.id).filter(
+    (v) => previewSamples || v.verificationLabel === 'تأییدشده'
+  );
+  const attribution = buildNavaAttributionEnvelope(entry, safeOrigin);
+  return {
+    slug: entry.slug,
+    headword: entry.headword,
+    diacriticizedHeadword: entry.diacriticizedHeadword,
+    definitions: entry.definitions,
+    etymology: entry.etymology,
+    meaningComparisonNote: entry.meaningComparisonNote,
+    dataTier: entry.dataTier,
+    verificationLabel: entry.verificationLabel,
+    discrepancies: entry.discrepancies.map((d) => ({
+      field: d.field,
+      summary: d.summary,
+      status: d.status,
+    })),
+    sourceCitations: entry.sourceCitations.map((c) => ({
+      sourceTitle: c.sourceTitle,
+      editionOrVersion: c.editionOrVersion,
+      verifiedDate: c.verifiedDate,
+    })),
+    pronunciations: variants.map((v) => {
+      const assets = engine.listAudioAssets({
+        variantId: v.id,
+        dataTier: entry.dataTier === 'sample_fixture' ? 'sample_fixture' : 'verified_canonical',
+      });
+      const preferred = selectPreferredPronunciationAudio(assets);
+      const rawUrl = preferred?.publicAudioUrl || null;
+      const audioUrl =
+        rawUrl && isSafePronunciationAudioUrl(rawUrl)
+          ? `${rawUrl}${entry.dataTier === 'sample_fixture' && rawUrl.startsWith('/api/v1/lexicon/audio/') ? '?preview_samples=1' : ''}`
+          : null;
+      return {
+        headword: v.headword,
+        style: v.style,
+        dialectCode: v.dialectCode,
+        diacriticizedForm: v.diacriticizedForm,
+        ipa: v.ipa,
+        formattedSyllables: formatSyllablesWithStress(
+          v.syllables,
+          v.primaryStressIndex,
+          v.secondaryStressIndex
+        ),
+        ttsRespellingHint: v.ttsRespellingHint,
+        homographGroupId: v.homographGroupId,
+        disambiguationCue: v.disambiguationCue,
+        verified: v.verified,
+        verificationLabel: v.verificationLabel,
+        originType: v.originType,
+        preferredAudioUrl: audioUrl,
+      };
+    }),
+    permalink: buildLexiconEntryPermalink(entry.slug, safeOrigin),
+    attributionText: attribution.attributionText,
+  };
+}
+
 

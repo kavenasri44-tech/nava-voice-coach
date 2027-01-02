@@ -1757,4 +1757,609 @@ export function prepareScriptWithLexiconBridge(
   return applyPronunciationGlossary(scriptText, glossary);
 }
 
+// ============================================================================
+// STAGE 5 — DUAL-HOST PRE-TTS PRONUNCIATION PIPELINE & EDUCATIONAL SHOWS
+// Connects verified Persian Lexicon & Pronunciation Audio Bank into استاد نوا
+// (Charon) and نواچی (Zephyr) strictly as a downstream consumer.
+// Paid external TTS calls remain DISABLED by default (dry-run blueprint only).
+// ============================================================================
+
+export type EducationalLexiconShowFormat =
+  | 'word_of_the_day'
+  | 'pronunciation_clinic'
+  | 'etymology_and_dialect';
+
+export interface EducationalShowFormatDescriptor {
+  id: EducationalLexiconShowFormat;
+  title: string;
+  programId: string;
+  programTitle: string;
+  targetDurationSeconds: number;
+  description: string;
+}
+
+export const LEXICON_EDUCATIONAL_SHOW_FORMATS: ReadonlyArray<EducationalShowFormatDescriptor> = [
+  {
+    id: 'word_of_the_day',
+    title: 'واژهٔ روز',
+    programId: 'show-one-minute-music',
+    programTitle: 'یک دقیقه موسیقی',
+    targetDurationSeconds: 75,
+    description: 'معرفی سریع یک واژه یا اصطلاح موسیقی و ادبی همراه با معنی، تلفظ و ارجاع به فرهنگ نوا.',
+  },
+  {
+    id: 'pronunciation_clinic',
+    title: 'تمرین تلفظ و بیان',
+    programId: 'show-daily-practice',
+    programTitle: 'تمرین روز',
+    targetDurationSeconds: 180,
+    description: 'تمرین عملی ادای صحیح هجاها، تکیه، تفاوت معیار و محاوره‌ای و هشدار هم‌نویسه‌ها.',
+  },
+  {
+    id: 'etymology_and_dialect',
+    title: 'ریشه و گویش',
+    programId: 'show-music-world',
+    programTitle: 'دنیای موسیقی',
+    targetDurationSeconds: 240,
+    description: 'بررسی ریشه، مقایسهٔ منابع معتبر فارسی و آشنایی با تنوع گویش‌ها بدون پنهان‌کردن اختلاف نظرها.',
+  },
+];
+
+export interface DualHostDialogueTurn {
+  speaker: 'ostad_nava' | 'navachi';
+  text: string;
+  pauseAfterMs?: number;
+  focusAudioUrl?: string | null;
+}
+
+export interface PreparedDualHostTtsTurn {
+  index: number;
+  speaker: 'ostad_nava' | 'navachi';
+  speakerName: string;
+  voiceId: PermanentRadioHostProfile['voiceId'];
+  speechRate: number;
+  energyLevel: number;
+  originalText: string;
+  preparedTextForTts: string;
+  pauseAfterMs: number;
+  characterCount: number;
+  estimatedSeconds: number;
+  matchedTerms: PronunciationBridgeResult['matchedTerms'];
+  homographWarnings: string[];
+  unverifiedCount: number;
+  audioClipHints: string[];
+}
+
+export interface DualHostTtsPipelineResult {
+  programId: string;
+  programTitle: string;
+  turns: PreparedDualHostTtsTurn[];
+  totalCharacters: number;
+  estimatedDurationSeconds: number;
+  totalMatchedTerms: number;
+  totalUnverifiedTerms: number;
+  homographWarnings: string[];
+  audioClipHints: string[];
+  readyForTtsProduction: boolean;
+  blockers: string[];
+  externalCallsEnabled: false;
+  paidTtsTriggered: false;
+  aiDisclosureText: string;
+}
+
+export interface LexiconBridgeEntryInput {
+  slug: string;
+  headword: string;
+  diacriticizedHeadword: string;
+  definitions: string[];
+  etymology: string;
+  meaningComparisonNote: string;
+  dataTier: 'sample_fixture' | 'verified_canonical';
+  verificationLabel: 'تأییدشده' | 'تأییدنشده';
+  discrepancies: Array<{
+    field: string;
+    summary: string;
+    status: string;
+  }>;
+  sourceCitations: Array<{
+    sourceTitle: string;
+    editionOrVersion: string;
+    verifiedDate: string;
+  }>;
+  pronunciations: Array<{
+    headword: string;
+    style: 'standard' | 'colloquial' | 'literary' | 'technical' | 'dialect';
+    dialectCode: string;
+    diacriticizedForm: string;
+    ipa: string;
+    formattedSyllables: string;
+    ttsRespellingHint: string;
+    homographGroupId: string | null;
+    disambiguationCue: string;
+    verified: boolean;
+    verificationLabel: 'تأییدشده' | 'تأییدنشده';
+    originType: 'authoritative_source' | 'linguist_verified' | 'human_speaker_verified' | 'ai_suggested';
+    preferredAudioUrl: string | null;
+  }>;
+  permalink: string;
+  attributionText: string;
+}
+
+export interface EducationalLexiconEpisodeDraft {
+  format: EducationalLexiconShowFormat;
+  formatTitle: string;
+  programId: string;
+  programTitle: string;
+  headword: string;
+  slug: string;
+  title: string;
+  description: string;
+  dataTier: 'sample_fixture' | 'verified_canonical';
+  isSandboxPreview: boolean;
+  readyForBroadcast: boolean;
+  broadcastBlockers: string[];
+  permalink: string;
+  attributionText: string;
+  sourcesSummary: string[];
+  discrepancyDisclosed: boolean;
+  unverifiedPronunciationDisclosed: boolean;
+  pipeline: DualHostTtsPipelineResult;
+}
+
+function getProgramEnergy(
+  program: AutonomousProgramDefinition
+): { ostadEnergy: number; navachiEnergy: number } {
+  return {
+    ostadEnergy: program.ostadEnergy,
+    navachiEnergy: program.navachiEnergy,
+  };
+}
+
+/**
+ * پیش‌پردازش کامل گفت‌وگوی دو مجری دائمی (استاد نوا و نواچی) پیش از تولید صوت:
+ * - تنها تلفظ‌های تأییدشده را اعمال می‌کند.
+ * - برای هر هم‌نویسه یا تلفظ تأییدنشده تولید نهایی را مسدود و به بازبینی انسانی ارجاع می‌دهد.
+ * - هیچ تماس شبکه یا سرویس پولی برقرار نمی‌کند (صرفاً نقشهٔ آمادهٔ تولید صوت).
+ */
+export function prepareDualHostScriptForTts(params: {
+  programId: string;
+  turns: DualHostDialogueTurn[];
+  glossary: PronunciationGlossaryTerm[];
+  allowUnverifiedPronunciations?: boolean;
+}): DualHostTtsPipelineResult {
+  const program =
+    ALL_AUTONOMOUS_RADIO_PROGRAMS.find((p) => p.id === params.programId) ||
+    ALL_AUTONOMOUS_RADIO_PROGRAMS[0];
+  const { ostadEnergy, navachiEnergy } = getProgramEnergy(program);
+  const allowUnverified = Boolean(params.allowUnverifiedPronunciations);
+
+  const blockers: string[] = [];
+  const allHomographWarnings: string[] = [];
+  const allAudioHints = new Set<string>();
+  const preparedTurns: PreparedDualHostTtsTurn[] = [];
+
+  let totalCharacters = 0;
+  let totalEstimatedSeconds = 0;
+  let totalMatchedTerms = 0;
+  let totalUnverifiedTerms = 0;
+
+  params.turns.forEach((turn, idx) => {
+    const cleanText = (turn.text || '').trim();
+    if (!cleanText) return;
+
+    const host = turn.speaker === 'ostad_nava' ? OSTAD_NAVA_PROFILE : NAVACHI_PROFILE;
+    const bridge = applyPronunciationGlossary(cleanText, params.glossary);
+    const pauseAfterMs = Math.max(120, Math.min(2500, turn.pauseAfterMs ?? 380));
+    const charCount = bridge.preparedTextForTts.length;
+    const estSec = Math.round(((charCount / (13 * host.speechRate)) + pauseAfterMs / 1000) * 10) / 10;
+
+    const clipHints = Array.from(
+      new Set(
+        [
+          turn.focusAudioUrl || null,
+          ...bridge.matchedTerms.map((m) => m.preferredAudioUrl || null),
+        ].filter((u): u is string => Boolean(u))
+      )
+    );
+    clipHints.forEach((u) => allAudioHints.add(u));
+
+    bridge.homographWarnings.forEach((w) => {
+      if (!allHomographWarnings.includes(w)) allHomographWarnings.push(w);
+    });
+
+    totalCharacters += charCount;
+    totalEstimatedSeconds += estSec;
+    totalMatchedTerms += bridge.matchedTerms.length;
+    totalUnverifiedTerms += bridge.unverifiedCount;
+
+    preparedTurns.push({
+      index: idx,
+      speaker: turn.speaker,
+      speakerName: host.name,
+      voiceId: host.voiceId,
+      speechRate: host.speechRate,
+      energyLevel: turn.speaker === 'ostad_nava' ? ostadEnergy : navachiEnergy,
+      originalText: cleanText,
+      preparedTextForTts: bridge.preparedTextForTts,
+      pauseAfterMs,
+      characterCount: charCount,
+      estimatedSeconds: estSec,
+      matchedTerms: bridge.matchedTerms,
+      homographWarnings: bridge.homographWarnings,
+      unverifiedCount: bridge.unverifiedCount,
+      audioClipHints: clipHints,
+    });
+  });
+
+  if (preparedTurns.length === 0) {
+    blockers.push('متن گفت‌وگوی دو مجری خالی است.');
+  }
+  if (allHomographWarnings.length > 0) {
+    blockers.push(
+      `تعداد ${allHomographWarnings.length} هشدار هم‌نویسه وجود دارد؛ پیش از تولید صوت، معنای دقیق باید توسط انسان مشخص شود.`
+    );
+  }
+  if (totalUnverifiedTerms > 0 && !allowUnverified) {
+    blockers.push(
+      `تعداد ${totalUnverifiedTerms} واژه دارای تلفظ «تأییدنشده» در متن است و تا تأیید متخصص اجازهٔ تولید نهایی صوت ندارد.`
+    );
+  }
+
+  return {
+    programId: program.id,
+    programTitle: program.title,
+    turns: preparedTurns,
+    totalCharacters,
+    estimatedDurationSeconds: Math.round(totalEstimatedSeconds * 10) / 10,
+    totalMatchedTerms,
+    totalUnverifiedTerms,
+    homographWarnings: allHomographWarnings,
+    audioClipHints: Array.from(allAudioHints),
+    readyForTtsProduction: blockers.length === 0,
+    blockers,
+    externalCallsEnabled: false,
+    paidTtsTriggered: false,
+    aiDisclosureText:
+      'این برنامه با شخصیت‌های مصنوعی استاد نوا و نواچی و با تکیه بر فرهنگ و بانک تلفظ نوا تهیه و پیش از انتشار بازبینی انسانی می‌شود.',
+  };
+}
+
+/**
+ * ساخت پیش‌نویس گفت‌وگوی آموزشی دو نفره (استاد نوا و نواچی) بر پایهٔ مدخل واقعی فرهنگ نوا.
+ * - اختلاف نظر منابع را پنهان نمی‌کند.
+ * - تلفظ تأییدنشده یا آزمایشی را هرگز به‌عنوان تلفظ قطعی اعلام نمی‌کند.
+ * - نشانی مستقیم مدخل و انتساب منصفانه به نوا را در توضیحات اپیزود ثبت می‌کند.
+ */
+export function buildEducationalLexiconEpisodeDraft(params: {
+  entry: LexiconBridgeEntryInput;
+  format: EducationalLexiconShowFormat;
+}): EducationalLexiconEpisodeDraft {
+  const { entry, format } = params;
+  const descriptor =
+    LEXICON_EDUCATIONAL_SHOW_FORMATS.find((f) => f.id === format) ||
+    LEXICON_EDUCATIONAL_SHOW_FORMATS[0];
+
+  const primaryPron =
+    entry.pronunciations.find((p) => p.style === 'standard') ||
+    entry.pronunciations[0] ||
+    null;
+  const colloquialPron = entry.pronunciations.find((p) => p.style === 'colloquial') || null;
+  const dialectPron = entry.pronunciations.find((p) => p.style === 'dialect') || null;
+  const isHomograph =
+    entry.pronunciations.filter((p) => Boolean(p.homographGroupId)).length > 1;
+  const hasUnverified = entry.pronunciations.some((p) => p.verificationLabel !== 'تأییدشده');
+  const hasDiscrepancies = entry.discrepancies.length > 0;
+  const firstDef = entry.definitions[0] || 'تعریف این مدخل در فرهنگ نوا نیازمند تکمیل است.';
+  const sourcesSummary = entry.sourceCitations.map(
+    (c) => `${c.sourceTitle} (${c.editionOrVersion} · ${c.verifiedDate})`
+  );
+
+  const turns: DualHostDialogueTurn[] = [];
+  if (format === 'word_of_the_day') {
+    turns.push({
+      speaker: 'navachi',
+      text: `سلام به شنونده‌های خوب یک دقیقه موسیقی! استاد نوا، امروز سراغ چه واژه‌ای رفتیم؟`,
+      pauseAfterMs: 320,
+    });
+    turns.push({
+      speaker: 'ostad_nava',
+      text: `سلام نواچی عزیز. امروز واژهٔ «${entry.headword}» را بررسی می‌کنیم: ${firstDef}`,
+      pauseAfterMs: 420,
+    });
+    if (primaryPron) {
+      turns.push({
+        speaker: 'navachi',
+        text: `این واژه را در فارسی معیار چطور بخوانیم که اشتباه نشود؟`,
+        pauseAfterMs: 300,
+      });
+      turns.push({
+        speaker: 'ostad_nava',
+        text:
+          primaryPron.verificationLabel === 'تأییدشده'
+            ? `صورت معیار و تأییدشدهٔ آن «${primaryPron.diacriticizedForm || entry.headword}» با هجابندی ${primaryPron.formattedSyllables} است.`
+            : `صورت پیشنهادی فعلی «${primaryPron.diacriticizedForm || entry.headword}» است، اما فعلاً برچسب «تأییدنشده» دارد و تا بررسی نهایی متخصص نباید به‌عنوان تلفظ قطعی یاد گرفته شود.`,
+        pauseAfterMs: 420,
+        focusAudioUrl: primaryPron.preferredAudioUrl,
+      });
+    }
+    if (hasDiscrepancies) {
+      turns.push({
+        speaker: 'ostad_nava',
+        text: `نکتهٔ علمی مهم این است که منابع دربارهٔ این مدخل اختلاف نظر ثبت‌شده دارند: ${entry.discrepancies[0].summary}`,
+        pauseAfterMs: 400,
+      });
+    }
+    turns.push({
+      speaker: 'navachi',
+      text: `چه خوب که با شفافیت می‌گوییم! برای دیدن منابع و جزئیات مدخل «${entry.headword}»، به صفحهٔ فرهنگ فارسی نوا سر بزنید.`,
+      pauseAfterMs: 300,
+    });
+  } else if (format === 'pronunciation_clinic') {
+    turns.push({
+      speaker: 'navachi',
+      text: `وقت تمرین روز است! استاد نوا، من همیشه روی تلفظ «${entry.headword}» مکث می‌کنم؛ بیایید هجابه‌هجا تمرینش کنیم.`,
+      pauseAfterMs: 340,
+    });
+    if (isHomograph) {
+      const cues = entry.pronunciations
+        .map((p) => `${p.diacriticizedForm}${p.disambiguationCue ? ` یعنی ${p.disambiguationCue}` : ''}`)
+        .join(' و ');
+      turns.push({
+        speaker: 'ostad_nava',
+        text: `دقیقاً انتخاب خوبی کردی، چون «${entry.headword}» هم‌نویسه است! یعنی بسته به معنا خوانش عوض می‌شود: ${cues}.`,
+        pauseAfterMs: 480,
+      });
+    } else if (primaryPron) {
+      turns.push({
+        speaker: 'ostad_nava',
+        text: `با آرامش همراه من تکرار کنید: هجابندی «${primaryPron.formattedSyllables}». ${
+          primaryPron.verificationLabel === 'تأییدشده'
+            ? 'این تلفظ توسط متخصص تأیید شده است.'
+            : 'یادآوری می‌کنم این نمونه هنوز در صف تأیید متخصص است و با برچسب «تأییدنشده» ثبت شده است.'
+        }`,
+        pauseAfterMs: 450,
+        focusAudioUrl: primaryPron.preferredAudioUrl,
+      });
+    }
+    if (colloquialPron) {
+      turns.push({
+        speaker: 'navachi',
+        text: `تلفظ روزمرهٔ تهران هم با فارسی معیار فرق دارد؟`,
+        pauseAfterMs: 300,
+      });
+      turns.push({
+        speaker: 'ostad_nava',
+        text: `بله، در گفتار محاوره‌ای صورت «${colloquialPron.diacriticizedForm}» را جداگانه از صورت معیار ثبت کرده‌ایم تا این دو با هم اشتباه نشوند.`,
+        pauseAfterMs: 400,
+        focusAudioUrl: colloquialPron.preferredAudioUrl,
+      });
+    }
+    turns.push({
+      speaker: 'navachi',
+      text: `عالی شد! دو بار آهسته و یک بار روان تکرار کنید تا روی زبان بنشیند.`,
+      pauseAfterMs: 300,
+    });
+  } else {
+    turns.push({
+      speaker: 'navachi',
+      text: `در بخش ریشه و گویش دنیای موسیقی هستیم. استاد نوا، واژهٔ «${entry.headword}» از کجا آمده است؟`,
+      pauseAfterMs: 340,
+    });
+    turns.push({
+      speaker: 'ostad_nava',
+      text: entry.etymology
+        ? `${entry.etymology}`
+        : `ریشه‌شناسی دقیق واژهٔ «${entry.headword}» نیازمند تکمیل ارجاع صفحه‌به‌صفحه از منابع تخصصی است.`,
+      pauseAfterMs: 420,
+    });
+    if (entry.meaningComparisonNote) {
+      turns.push({
+        speaker: 'ostad_nava',
+        text: `در مقایسهٔ منابع معتبر فارسی: ${entry.meaningComparisonNote}`,
+        pauseAfterMs: 400,
+      });
+    }
+    if (dialectPron) {
+      turns.push({
+        speaker: 'navachi',
+        text: `در گویش‌های منطقه‌ای ایران هم صورت خاصی برای آن ثبت شده است؟`,
+        pauseAfterMs: 300,
+      });
+      turns.push({
+        speaker: 'ostad_nava',
+        text: `بله، در فرهنگ نوا نمونهٔ گویشی جداگانه ثبت می‌شود تا کنار فارسی معیار و محاوره‌ای قابل مقایسه باشد؛ ${
+          dialectPron.verificationLabel === 'تأییدشده'
+            ? 'این صورت گویشی تأیید شده است.'
+            : 'این مورد هنوز نیازمند بررسی گویش‌شناس و گویشور بومی است.'
+        }`,
+        pauseAfterMs: 420,
+        focusAudioUrl: dialectPron.preferredAudioUrl,
+      });
+    }
+    if (hasDiscrepancies) {
+      turns.push({
+        speaker: 'navachi',
+        text: `یعنی وقتی فرهنگ‌ها نظر یکسان ندارند، نوا هیچ اختلافی را پنهان نمی‌کند؟`,
+        pauseAfterMs: 300,
+      });
+      turns.push({
+        speaker: 'ostad_nava',
+        text: `دقیقاً! اختلاف ثبت‌شده این است: ${entry.discrepancies[0].summary}`,
+        pauseAfterMs: 420,
+      });
+    }
+  }
+
+  const glossary: PronunciationGlossaryTerm[] = entry.pronunciations.map((p) => ({
+    headword: p.headword,
+    normalizedKey: '',
+    diacriticizedForm: p.diacriticizedForm,
+    ipa: p.ipa,
+    ttsRespellingHint: p.ttsRespellingHint,
+    preferredAudioUrl: p.preferredAudioUrl,
+    homographGroupId: p.homographGroupId,
+    disambiguationCue: p.disambiguationCue,
+    verified: p.verificationLabel === 'تأییدشده',
+    originType: p.originType,
+    style: p.style,
+    dialectCode: p.dialectCode as PronunciationGlossaryTerm['dialectCode'],
+  }));
+
+  const pipeline = prepareDualHostScriptForTts({
+    programId: descriptor.programId,
+    turns,
+    glossary,
+    allowUnverifiedPronunciations: false,
+  });
+
+  const broadcastBlockers: string[] = [...pipeline.blockers];
+  if (entry.dataTier === 'sample_fixture') {
+    broadcastBlockers.unshift('این پیش‌نویس بر پایهٔ دادهٔ آزمایشی محیط ایزوله ساخته شده و اجازهٔ پخش عمومی ندارد.');
+  }
+  if (entry.verificationLabel !== 'تأییدشده') {
+    broadcastBlockers.push('مدخل اصلی هنوز به تأیید نهایی متخصص نرسیده است.');
+  }
+
+  return {
+    format,
+    formatTitle: descriptor.title,
+    programId: descriptor.programId,
+    programTitle: descriptor.programTitle,
+    headword: entry.headword,
+    slug: entry.slug,
+    title: `${descriptor.title}: واژهٔ «${entry.headword}»`,
+    description: `${firstDef}\n\n${entry.attributionText}`,
+    dataTier: entry.dataTier,
+    isSandboxPreview: entry.dataTier === 'sample_fixture',
+    readyForBroadcast: broadcastBlockers.length === 0,
+    broadcastBlockers,
+    permalink: entry.permalink,
+    attributionText: entry.attributionText,
+    sourcesSummary,
+    discrepancyDisclosed: hasDiscrepancies,
+    unverifiedPronunciationDisclosed: hasUnverified,
+    pipeline,
+  };
+}
+
+const VALID_EDUCATIONAL_FORMATS = new Set<string>(
+  LEXICON_EDUCATIONAL_SHOW_FORMATS.map((f) => f.id)
+);
+
+/**
+ * مسیر فقط‌خواندنی و ایزولهٔ پیش‌نمایش اتصال فرهنگ فارسی به دو مجری دائمی رادیو:
+ * GET /api/v1/lexicon/radio-bridge/preview?slug=...&format=...&preview_samples=1
+ * - هرگز تماس بیرونی یا هزینهٔ TTS ایجاد نمی‌کند.
+ * - دادهٔ آزمایشی را در حالت پیش‌فرض مسدود می‌کند (۴۰۴).
+ */
+export function handleStage5RadioBridgePreview(params: {
+  url: URL;
+  method: string;
+  lookupEntry: (slug: string, previewSamples: boolean) => LexiconBridgeEntryInput | null;
+}): { status: number; headers: Record<string, string>; body: Record<string, unknown> | null } | null {
+  const { url, method, lookupEntry } = params;
+  if (url.pathname !== '/api/v1/lexicon/radio-bridge/preview') {
+    return null;
+  }
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Accept, Content-Type',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Nava-Lexicon-API-Version': 'v1',
+  };
+
+  if (method === 'OPTIONS') {
+    return { status: 204, headers, body: null };
+  }
+  if (method !== 'GET') {
+    return {
+      status: 405,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: false,
+        data: null,
+        error: 'فقط درخواست خواندنی GET روی پیش‌نمایش پل رادیو مجاز است.',
+      },
+    };
+  }
+
+  const rawSlug = (url.searchParams.get('slug') || '').trim().slice(0, 140);
+  if (!rawSlug) {
+    return {
+      status: 400,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: false,
+        data: null,
+        error: 'پارامتر slug برای ساخت پیش‌نمایش گفت‌وگو الزامی است.',
+      },
+    };
+  }
+
+  const rawFormat = (url.searchParams.get('format') || 'word_of_the_day').trim();
+  if (!VALID_EDUCATIONAL_FORMATS.has(rawFormat)) {
+    return {
+      status: 400,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: false,
+        data: null,
+        error: 'قالب برنامه نامعتبر است. مقادیر مجاز: word_of_the_day, pronunciation_clinic, etymology_and_dialect.',
+      },
+    };
+  }
+
+  const previewSamples = url.searchParams.get('preview_samples') === '1';
+  const entry = lookupEntry(rawSlug, previewSamples);
+  if (!entry) {
+    return {
+      status: 404,
+      headers: {
+        ...headers,
+        'X-Nava-Lexicon-Data-Tier': previewSamples ? 'sample_fixture_preview' : 'verified_canonical',
+      },
+      body: {
+        apiVersion: 'v1',
+        ok: false,
+        data: null,
+        error: previewSamples
+          ? 'مدخل درخواستی برای پیش‌نمایش یافت نشد.'
+          : 'مدخل تأییدشدهٔ متخصص با این نشانه در دسترس نیست. برای آزمون فنی نمونه‌های آزمایشی، preview_samples=1 را اضافه کنید.',
+      },
+    };
+  }
+
+  const draft = buildEducationalLexiconEpisodeDraft({
+    entry,
+    format: rawFormat as EducationalLexiconShowFormat,
+  });
+
+  return {
+    status: 200,
+    headers: {
+      ...headers,
+      'X-Nava-Lexicon-Data-Tier': entry.dataTier,
+    },
+    body: {
+      apiVersion: 'v1',
+      ok: true,
+      data: {
+        ...draft,
+        availableFormats: LEXICON_EDUCATIONAL_SHOW_FORMATS,
+        sandboxNotice: draft.isSandboxPreview
+          ? 'پیش‌نمایش آزمایشی محیط ایزوله — بر پایهٔ دادهٔ غیرتأییدشده؛ اجازهٔ تولید صوت یا پخش عمومی ندارد.'
+          : null,
+      },
+    },
+  };
+}
+
+
 
