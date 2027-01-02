@@ -45,6 +45,22 @@ const LogoKitModal = lazy(() => import('./components/LogoKitModal'));
 const ShareSiteModal = lazy(() => import('./components/ShareSiteModal'));
 const FunAndPoetryHub = lazy(() => import('./components/FunAndPoetryHub'));
 const CommunityHub = lazy(() => import('./components/CommunityHub'));
+const LexiconPublicPage = lazy(() => import('./components/LexiconPublicPage'));
+
+function parsePronunciationRoute(pathname: string): { isLexiconRoute: boolean; slug: string | null } {
+  if (pathname === '/pronunciation' || pathname === '/pronunciation/') {
+    return { isLexiconRoute: true, slug: null };
+  }
+  const m = pathname.match(/^\/pronunciation\/([^/]+)\/?$/);
+  if (m) {
+    try {
+      return { isLexiconRoute: true, slug: decodeURIComponent(m[1]) };
+    } catch {
+      return { isLexiconRoute: true, slug: null };
+    }
+  }
+  return { isLexiconRoute: false, slug: null };
+}
 
 function TabLoadingFallback() {
   return (
@@ -159,6 +175,40 @@ function loadUserStats(): UserPracticeStats {
 }
 
 export default function App() {
+  const [lexiconRoute, setLexiconRoute] = useState<{ isLexiconRoute: boolean; slug: string | null }>(() => {
+    if (typeof window === 'undefined') return { isLexiconRoute: false, slug: null };
+    return parsePronunciationRoute(window.location.pathname);
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => setLexiconRoute(parsePronunciationRoute(window.location.pathname));
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateLexiconPath = useCallback((path: string) => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', path);
+      const qIdx = path.indexOf('?');
+      const pathnameOnly = qIdx === -1 ? path : path.slice(0, qIdx);
+      setLexiconRoute(parsePronunciationRoute(pathnameOnly));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  if (lexiconRoute.isLexiconRoute) {
+    return (
+      <Suspense fallback={<TabLoadingFallback />}>
+        <LexiconPublicPage
+          initialSlug={lexiconRoute.slug}
+          onNavigatePath={navigateLexiconPath}
+          onBackToStudio={() => navigateLexiconPath('/')}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <AudioPlayerProvider>
       <NavaAppShell />

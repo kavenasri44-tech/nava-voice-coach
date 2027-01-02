@@ -29,6 +29,10 @@ import {
   normalizeRssAudioMime,
 } from './shared/podcastRss.ts';
 import { buildRobotsTxt, buildSitemapXml } from './shared/seo.ts';
+import {
+  createIsolatedLexiconEngine,
+  handlePublicLexiconApiRequest,
+} from './shared/lexiconStore.ts';
 import { sanitizeAvatarId } from './shared/avatars.ts';
 import {
   COMMUNITY_MAX_AUDIO_BYTES,
@@ -7300,6 +7304,52 @@ ${speakers.map((s) => `- ${s.name}: ${s.roleTitle} | لحن: ${s.tone}`).join('\
     } catch {
       res.status(500).json({ error: 'ثبت سابقه پخش ناموفق بود.' });
     }
+  });
+
+  // Isolated Stage 3 public read-only Persian Lexicon API (/api/v1/lexicon/*)
+  const isolatedLexiconEngine = createIsolatedLexiconEngine({ seedSampleFixtures: true });
+  const lexiconRateBuckets = new Map<string, { count: number; resetAt: number }>();
+  app.use('/api/v1/lexicon', (req, res, next) => {
+    const now = Date.now();
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const bucket = lexiconRateBuckets.get(clientIp);
+    if (!bucket || now > bucket.resetAt) {
+      lexiconRateBuckets.set(clientIp, { count: 1, resetAt: now + 60_000 });
+    } else {
+      bucket.count += 1;
+      if (bucket.count > 60) {
+        return res.status(429).json({
+          apiVersion: 'v1',
+          ok: false,
+          data: null,
+          error: 'تعداد درخواست‌ها بیش از حد مجاز است؛ لحظاتی بعد دوباره تلاش کنید.',
+        });
+      }
+    }
+    if (lexiconRateBuckets.size > 500) {
+      for (const [k, v] of lexiconRateBuckets.entries()) {
+        if (now > v.resetAt) lexiconRateBuckets.delete(k);
+      }
+    }
+
+    const host = req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`;
+    const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+    const origin = `${proto}://${host}`;
+    const fullUrl = new URL(req.originalUrl, origin);
+    const result = handlePublicLexiconApiRequest({
+      url: fullUrl,
+      method: req.method,
+      origin,
+      engine: isolatedLexiconEngine,
+    });
+    if (!result) return next();
+    for (const [k, v] of Object.entries(result.headers)) {
+      res.setHeader(k, v);
+    }
+    if (result.body === null) {
+      return res.status(result.status).end();
+    }
+    return res.status(result.status).json(result.body);
   });
 
   const httpServer = http.createServer(app);

@@ -20,6 +20,8 @@ import {
   buildLexiconSlug,
   canExposeLexiconEntryInPublicApi,
   canPublishLexiconEntry,
+  DEFAULT_LEXICON_API_POLICIES,
+  LEXICON_CATEGORY_LABELS,
   LexiconApiResponse,
   LexiconCategory,
   LexiconContentAuthorship,
@@ -35,6 +37,7 @@ import {
   LexiconStatus,
   LexiconVersionRecord,
   normalizePersianLexiconKey,
+  PERSIAN_DIALECTS,
   PersianDialectCode,
   validateLexiconEntryInput,
   validateLexiconSourceCitation,
@@ -1539,3 +1542,492 @@ function seedIsolatedSampleFixtures(api: {
     submitterRole: 'user',
   });
 }
+
+// ============================================================================
+// STAGE 3 — PUBLIC READ-ONLY API HANDLER & OPENAPI 3.1.0 SPECIFICATION
+// Shared by both Express (server.ts) and Cloudflare Worker (worker.ts).
+// Zero authentication required for read-only public endpoints; NEVER leaks
+// sample_fixture or unverified AI pronunciations on default requests.
+// ============================================================================
+
+export type IsolatedLexiconEngine = ReturnType<typeof createIsolatedLexiconEngine>;
+
+export interface PublicLexiconApiResult {
+  status: number;
+  headers: Record<string, string>;
+  body: Record<string, unknown> | null;
+}
+
+const VALID_LEXICON_CATEGORIES = new Set<string>(Object.keys(LEXICON_CATEGORY_LABELS));
+const VALID_DIALECT_CODES = new Set<string>(PERSIAN_DIALECTS.map((d) => d.code));
+
+function sanitizeOrigin(rawOrigin: string): string {
+  try {
+    const parsed = new URL(rawOrigin);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.origin;
+    }
+  } catch {
+    // Fallback to canonical production origin
+  }
+  return NAVA_LEXICON_CANONICAL_BASE_URL;
+}
+
+/**
+ * مستند رسمی OpenAPI 3.1.0 برای فرهنگ جامع و بانک تلفظ فارسی نوا
+ */
+export function buildLexiconOpenApiSpec(baseUrl: string = NAVA_LEXICON_CANONICAL_BASE_URL): Record<string, unknown> {
+  const safeBase = sanitizeOrigin(baseUrl);
+  const servers: Array<{ url: string; description: string }> = [
+    { url: safeBase, description: 'نشانی فعال سرویس فرهنگ و تلفظ نوا' },
+  ];
+  if (safeBase !== NAVA_LEXICON_CANONICAL_BASE_URL) {
+    servers.push({
+      url: NAVA_LEXICON_CANONICAL_BASE_URL,
+      description: 'نشانی مرجع رسمی نوا',
+    });
+  }
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'رابط عمومی فرهنگ جامع و بانک تلفظ فارسی نوا',
+      version: '1.0.0',
+      summary: 'دسترسی عمومی فقط‌خواندنی به مدخل‌های مستند فارسی، IPA، هجابندی، تکیه و ارجاع‌های علمی',
+      description:
+        'این رابط عمومی بدون نیاز به ورود به پنل مدیریت برای توسعه‌دهندگان، سایت‌ها و عامل‌های هوش مصنوعی طراحی شده است. به‌صورت پیش‌فرض فقط مدخل‌های تأییدشدهٔ متخصص با مجوز روشن و ارجاع علمی کامل بازگردانده می‌شوند. برای بررسی فنی نمونه‌های آزمایشی ایزوله از پارامتر preview_samples=1 استفاده کنید (این داده‌ها برچسب صریح «تأییدنشده» دارند و تلفظ قطعی محسوب نمی‌شوند). کپی بدون مجوز متن فرهنگ‌های دارای حق نشر مانند دهخدا، معین و سخن ممنوع است.',
+      contact: {
+        name: 'استودیو نوا',
+        url: `${NAVA_LEXICON_CANONICAL_BASE_URL}/pronunciation`,
+      },
+    },
+    servers,
+    tags: [
+      { name: 'Search', description: 'جست‌وجو در مدخل‌های فرهنگ فارسی نوا' },
+      { name: 'Entries', description: 'دریافت جزئیات، تلفظ، منابع و اختلاف نظر هر مدخل' },
+      { name: 'Sources', description: 'فهرست منابع معتبر زبان فارسی و سیاست حق نشر' },
+    ],
+    paths: {
+      '/api/v1/lexicon/search': {
+        get: {
+          tags: ['Search'],
+          operationId: 'searchLexiconEntries',
+          summary: 'جست‌وجوی واژگان در فرهنگ فارسی نوا',
+          parameters: [
+            { name: 'q', in: 'query', schema: { type: 'string', maxLength: 100 }, description: 'عبارت جست‌وجو (نرمال‌سازی خودکار ی/ک و اعراب)' },
+            {
+              name: 'category',
+              in: 'query',
+              schema: { type: 'string', enum: Array.from(VALID_LEXICON_CATEGORIES) },
+              description: 'فیلتر دستهٔ واژگانی',
+            },
+            {
+              name: 'dialect',
+              in: 'query',
+              schema: { type: 'string', enum: Array.from(VALID_DIALECT_CODES) },
+              description: 'فیلتر گونه یا گویش فارسی ایران',
+            },
+            { name: 'domain', in: 'query', schema: { type: 'string', maxLength: 80 }, description: 'فیلتر حوزهٔ تخصصی (مانند موسیقی ایرانی)' },
+            { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } },
+            { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, default: 0 } },
+            {
+              name: 'preview_samples',
+              in: 'query',
+              schema: { type: 'string', enum: ['0', '1'] },
+              description: 'صرفاً برای آزمون فنی محیط ایزوله؛ در حالت 1 نمونه‌های آزمایشی با برچسب تأییدنشده نمایش داده می‌شوند.',
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'فهرست نتایج جست‌وجو همراه با پیوند مستقیم به صفحهٔ مدخل و بستهٔ انتساب منبع',
+              content: { 'application/json': { schema: { type: 'object' } } },
+            },
+          },
+        },
+      },
+      '/api/v1/lexicon/entries/{slug}': {
+        get: {
+          tags: ['Entries'],
+          operationId: 'getLexiconEntryBySlug',
+          summary: 'دریافت جزئیات کامل یک مدخل همراه با تلفظ‌ها، منابع، اختلاف نظر و انتساب منبع',
+          parameters: [
+            { name: 'slug', in: 'path', required: true, schema: { type: 'string' }, description: 'نشانهٔ یکتای مدخل (مانند نوا یا مهر)' },
+            {
+              name: 'preview_samples',
+              in: 'query',
+              schema: { type: 'string', enum: ['0', '1'] },
+              description: 'برای آزمایش فنی داده‌های نمونهٔ ایزوله (همواره با برچسب صریح sample_fixture و تأییدنشده).',
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'مدخل کامل همراه با تلفظ‌های تفکیک‌شده بر پایهٔ معیار، محاوره‌ای، گویشی، ادبی و تخصصی',
+              content: { 'application/json': { schema: { type: 'object' } } },
+            },
+            '404': { description: 'مدخل تأییدشده با این نشانه یافت نشد.' },
+          },
+        },
+      },
+      '/api/v1/lexicon/sources': {
+        get: {
+          tags: ['Sources'],
+          operationId: 'listLexiconReferenceSources',
+          summary: 'فهرست منابع معتبر زبان فارسی و وضعیت حق نشر',
+          responses: {
+            '200': {
+              description: 'فهرست منابع مرجع شامل دهخدا، معین، سخن، منابع زبان‌شناسی و پژوهش‌های دانشگاهی',
+              content: { 'application/json': { schema: { type: 'object' } } },
+            },
+          },
+        },
+      },
+      '/api/v1/lexicon/openapi.json': {
+        get: {
+          tags: ['Sources'],
+          operationId: 'getLexiconOpenApiSpec',
+          summary: 'دریافت مستند ماشینی OpenAPI 3.1.0',
+          responses: {
+            '200': {
+              description: 'سند کامل OpenAPI 3.1.0',
+              content: { 'application/json': { schema: { type: 'object' } } },
+            },
+          },
+        },
+      },
+    },
+    'x-nava-policies': {
+      rateLimitPublicReadOnlyPerMinute: DEFAULT_LEXICON_API_POLICIES.public_readonly.requestsPerMinute,
+      attributionModel: 'fair_non_intrusive_with_direct_permalink',
+      copyrightPolicy: 'کپی یا بازنشر عین متن مدخل‌های دارای حق نشر (از جمله دهخدا، معین و سخن) بدون مجوز رسمی ممنوع است.',
+      aiPronunciationPolicy: 'تلفظ‌های پیشنهادی هوش مصنوعی تا زمان تأیید متخصص انسانی دارای برچسب «تأییدنشده» هستند.',
+    },
+  };
+}
+
+function buildPublicCorsHeaders(dataTierHeader: string, cacheControl: string): Record<string, string> {
+  return {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Accept, Content-Type',
+    'Cache-Control': cacheControl,
+    'X-Content-Type-Options': 'nosniff',
+    'X-Nava-Lexicon-API-Version': 'v1',
+    'X-Nava-Lexicon-Data-Tier': dataTierHeader,
+  };
+}
+
+/**
+ * رسیدگی واحد و مشترک به تمام درخواست‌های عمومی /api/v1/lexicon/*
+ * خروجی null یعنی مسیر به این سرویس مربوط نیست.
+ */
+export function handlePublicLexiconApiRequest(params: {
+  url: URL;
+  method: string;
+  origin: string;
+  engine: IsolatedLexiconEngine;
+}): PublicLexiconApiResult | null {
+  const { url, method, engine } = params;
+  const pathname = url.pathname;
+  if (pathname !== '/api/v1/lexicon' && !pathname.startsWith('/api/v1/lexicon/')) {
+    return null;
+  }
+
+  const safeOrigin = sanitizeOrigin(params.origin);
+  if (method === 'OPTIONS') {
+    return {
+      status: 204,
+      headers: buildPublicCorsHeaders('public_readonly', 'no-store'),
+      body: null,
+    };
+  }
+  if (method !== 'GET') {
+    return {
+      status: 405,
+      headers: buildPublicCorsHeaders('public_readonly', 'no-store'),
+      body: {
+        apiVersion: 'v1',
+        ok: false,
+        data: null,
+        error: 'فقط درخواست خواندنی GET روی رابط عمومی مجاز است.',
+      },
+    };
+  }
+
+  // 1. OpenAPI 3.1.0 spec
+  if (pathname === '/api/v1/lexicon/openapi.json') {
+    return {
+      status: 200,
+      headers: buildPublicCorsHeaders('openapi_spec', 'public, max-age=300'),
+      body: buildLexiconOpenApiSpec(safeOrigin),
+    };
+  }
+
+  // 2. Authoritative reference sources & copyright policy
+  if (pathname === '/api/v1/lexicon/sources') {
+    return {
+      status: 200,
+      headers: buildPublicCorsHeaders('reference_sources', 'public, max-age=300'),
+      body: {
+        apiVersion: 'v1',
+        ok: true,
+        data: {
+          sources: engine.listReferenceSources(),
+          dialects: PERSIAN_DIALECTS,
+          categories: LEXICON_CATEGORY_LABELS,
+          rateLimitPolicy: DEFAULT_LEXICON_API_POLICIES.public_readonly,
+          copyrightNotice:
+            'منابع دارای حق نشر مانند لغت‌نامه دهخدا، فرهنگ فارسی معین و فرهنگ سخن صرفاً برای ارجاع و مقایسهٔ علمی ثبت می‌شوند و کپی عین متن آن‌ها بدون مجوز رسمی ممنوع است.',
+        },
+      },
+    };
+  }
+
+  const previewSamples = url.searchParams.get('preview_samples') === '1';
+  const tierHeader = previewSamples ? 'sample_fixture_preview' : 'verified_canonical';
+  const cacheHeader = previewSamples ? 'no-store' : 'public, max-age=60';
+
+  // 3. Public Search
+  if (pathname === '/api/v1/lexicon/search' || pathname === '/api/v1/lexicon') {
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
+    const rawCat = (url.searchParams.get('category') || '').trim();
+    const rawDialect = (url.searchParams.get('dialect') || '').trim();
+    const domainTag = (url.searchParams.get('domain') || '').trim().slice(0, 80);
+    const limitRaw = Number(url.searchParams.get('limit'));
+    const offsetRaw = Number(url.searchParams.get('offset'));
+    const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(50, Math.floor(limitRaw))) : 20;
+    const offset = Number.isFinite(offsetRaw) ? Math.max(0, Math.floor(offsetRaw)) : 0;
+
+    if (rawCat && !VALID_LEXICON_CATEGORIES.has(rawCat)) {
+      return {
+        status: 400,
+        headers: buildPublicCorsHeaders(tierHeader, 'no-store'),
+        body: { apiVersion: 'v1', ok: false, data: [], error: 'مقدار پارامتر category معتبر نیست.' },
+      };
+    }
+    if (rawDialect && !VALID_DIALECT_CODES.has(rawDialect)) {
+      return {
+        status: 400,
+        headers: buildPublicCorsHeaders(tierHeader, 'no-store'),
+        body: { apiVersion: 'v1', ok: false, data: [], error: 'مقدار پارامتر dialect معتبر نیست.' },
+      };
+    }
+
+    const res = engine.searchEntries({
+      q: q || undefined,
+      category: rawCat ? (rawCat as LexiconCategory) : undefined,
+      dialectCode: rawDialect ? (rawDialect as PersianDialectCode) : undefined,
+      domainTag: domainTag || undefined,
+      dataTier: previewSamples ? 'sample_fixture' : 'verified_canonical',
+      includeOnlyApproved: !previewSamples,
+      limit,
+      offset,
+    });
+
+    const items = res.items.map((entry) => {
+      const variants = engine.listVariantsForEntry(entry.id);
+      const visibleVariants = previewSamples
+        ? variants
+        : variants.filter((v) => v.verificationLabel === 'تأییدشده');
+      const attribution = buildNavaAttributionEnvelope(entry, safeOrigin);
+      return {
+        id: entry.id,
+        slug: entry.slug,
+        headword: entry.headword,
+        diacriticizedHeadword: entry.diacriticizedHeadword,
+        category: entry.category,
+        categoryLabel: LEXICON_CATEGORY_LABELS[entry.category],
+        partOfSpeech: entry.partOfSpeech,
+        domainTag: entry.domainTag,
+        summaryDefinition: entry.definitions[0] || '',
+        dialectCode: entry.dialectCode,
+        dataTier: entry.dataTier,
+        verificationLabel: entry.verificationLabel,
+        discrepancyCount: entry.discrepancies.length,
+        sourceCount: entry.sourceCitations.length,
+        pronunciationCount: visibleVariants.length,
+        previewPronunciations: visibleVariants.slice(0, 3).map((v) => ({
+          style: v.style,
+          dialectCode: v.dialectCode,
+          ipa: v.ipa,
+          formattedSyllables: formatSyllablesWithStress(v.syllables, v.primaryStressIndex, v.secondaryStressIndex),
+          verificationLabel: v.verificationLabel,
+          originType: v.originType,
+        })),
+        permalink: buildLexiconEntryPermalink(entry.slug, safeOrigin),
+        canonicalProductionUrl: buildLexiconEntryPermalink(entry.slug, NAVA_LEXICON_CANONICAL_BASE_URL),
+        attribution,
+      };
+    });
+
+    return {
+      status: 200,
+      headers: buildPublicCorsHeaders(tierHeader, cacheHeader),
+      body: {
+        apiVersion: 'v1',
+        ok: true,
+        data: items,
+        meta: {
+          total: res.total,
+          limit: res.limit,
+          offset: res.offset,
+          dataTier: previewSamples ? 'sample_fixture' : 'verified_canonical',
+          sandboxNotice: previewSamples
+            ? 'دادهٔ آزمایشی محیط ایزوله — غیرقابل استناد به‌عنوان تلفظ یا تعریف قطعی.'
+            : null,
+          note:
+            !previewSamples && res.total === 0
+              ? 'هنوز مدخل تأییدشدهٔ متخصص برای نمایش عمومی ثبت نشده است. برای آزمون فنی ساختار با داده‌های نمونهٔ آزمایشی، پارامتر preview_samples=1 را اضافه کنید.'
+              : null,
+          openApiUrl: `${safeOrigin}/api/v1/lexicon/openapi.json`,
+          webPageUrl: `${safeOrigin}/pronunciation`,
+        },
+      },
+    };
+  }
+
+  // 4. Entry detail by slug
+  const entryMatch = pathname.match(/^\/api\/v1\/lexicon\/entries\/([^/]+)$/);
+  if (entryMatch) {
+    let slug = '';
+    try {
+      slug = decodeURIComponent(entryMatch[1]).trim().slice(0, 140);
+    } catch {
+      return {
+        status: 400,
+        headers: buildPublicCorsHeaders(tierHeader, 'no-store'),
+        body: { apiVersion: 'v1', ok: false, data: null, error: 'نشانهٔ مدخل نامعتبر است.' },
+      };
+    }
+
+    const entry = engine.getEntryBySlug(slug);
+    if (!entry) {
+      return {
+        status: 404,
+        headers: buildPublicCorsHeaders(tierHeader, 'no-store'),
+        body: { apiVersion: 'v1', ok: false, data: null, error: 'مدخل درخواستی یافت نشد.' },
+      };
+    }
+
+    if (entry.dataTier === 'sample_fixture') {
+      if (!previewSamples) {
+        return {
+          status: 404,
+          headers: buildPublicCorsHeaders('verified_canonical', 'no-store'),
+          body: {
+            apiVersion: 'v1',
+            ok: false,
+            data: null,
+            error: 'این مدخل در فهرست عمومی تأییدشده موجود نیست. داده‌های آزمایشی فقط با preview_samples=1 قابل پیش‌نمایش هستند.',
+          },
+        };
+      }
+
+      const variants = engine.listVariantsForEntry(entry.id);
+      const byRegister: PublicApiLexiconEntryPayload['pronunciationsByRegister'] = {
+        standard: [],
+        colloquial: [],
+        dialect: [],
+        literary: [],
+        technical: [],
+      };
+      for (const v of variants) {
+        byRegister[v.style].push({
+          id: v.id,
+          style: v.style,
+          dialectCode: v.dialectCode,
+          diacriticizedForm: v.diacriticizedForm,
+          ipa: v.ipa,
+          syllables: v.syllables,
+          formattedSyllables: formatSyllablesWithStress(v.syllables, v.primaryStressIndex, v.secondaryStressIndex),
+          primaryStressIndex: v.primaryStressIndex,
+          secondaryStressIndex: v.secondaryStressIndex,
+          homographGroupId: v.homographGroupId,
+          disambiguationCue: v.disambiguationCue,
+          originType: v.originType,
+          verificationLabel: v.verificationLabel,
+          verifiedBy: v.verifiedBy,
+          preferredAudioUrl: null,
+          sourceCitations: v.sourceCitations,
+          discrepancies: v.discrepancies,
+        });
+      }
+
+      return {
+        status: 200,
+        headers: buildPublicCorsHeaders('sample_fixture_preview', 'no-store'),
+        body: {
+          apiVersion: 'v1',
+          ok: true,
+          data: {
+            id: entry.id,
+            slug: entry.slug,
+            headword: entry.headword,
+            diacriticizedHeadword: entry.diacriticizedHeadword,
+            category: entry.category,
+            partOfSpeech: entry.partOfSpeech,
+            domainTag: entry.domainTag,
+            definitions: entry.definitions,
+            etymology: entry.etymology,
+            rootNote: entry.rootNote,
+            usageNotes: entry.usageNotes,
+            examples: entry.examples,
+            relatedTerms: entry.relatedTerms,
+            synonyms: entry.synonyms,
+            antonyms: entry.antonyms,
+            dialectCode: entry.dialectCode,
+            dataTier: 'sample_fixture',
+            verificationLabel: 'تأییدنشده',
+            sandboxNotice: 'دادهٔ آزمایشی محیط ایزوله — غیرقابل استناد به‌عنوان تلفظ یا تعریف قطعی.',
+            contentAuthorship: entry.contentAuthorship,
+            meaningComparisonNote: entry.meaningComparisonNote,
+            sourceCitations: entry.sourceCitations,
+            discrepancies: entry.discrepancies,
+            pronunciationsByRegister: byRegister,
+            version: entry.version,
+            updatedAt: entry.updatedAt,
+            permalink: buildLexiconEntryPermalink(entry.slug, safeOrigin),
+            canonicalProductionUrl: buildLexiconEntryPermalink(entry.slug, NAVA_LEXICON_CANONICAL_BASE_URL),
+            attribution: buildNavaAttributionEnvelope(entry, safeOrigin),
+          },
+        },
+      };
+    }
+
+    const built = engine.buildPublicApiEntryResponse(slug);
+    if (!built.ok || !built.data) {
+      return {
+        status: 404,
+        headers: buildPublicCorsHeaders('verified_canonical', 'no-store'),
+        body: { apiVersion: 'v1', ok: false, data: null, error: built.error || 'مدخل قابل انتشار نیست.' },
+      };
+    }
+
+    return {
+      status: 200,
+      headers: buildPublicCorsHeaders('verified_canonical', cacheHeader),
+      body: {
+        apiVersion: 'v1',
+        ok: true,
+        data: {
+          ...built.data,
+          permalink: buildLexiconEntryPermalink(entry.slug, safeOrigin),
+          canonicalProductionUrl: buildLexiconEntryPermalink(entry.slug, NAVA_LEXICON_CANONICAL_BASE_URL),
+          attribution: buildNavaAttributionEnvelope(entry, safeOrigin),
+        },
+      },
+    };
+  }
+
+  return {
+    status: 404,
+    headers: buildPublicCorsHeaders('public_readonly', 'no-store'),
+    body: {
+      apiVersion: 'v1',
+      ok: false,
+      data: null,
+      error: 'مسیر درخواستی در رابط عمومی فرهنگ نوا وجود ندارد.',
+    },
+  };
+}
+

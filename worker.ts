@@ -22,6 +22,10 @@ import {
 } from "./shared/podcastRss.ts";
 import { buildRobotsTxt, buildSitemapXml } from "./shared/seo.ts";
 import {
+  createIsolatedLexiconEngine,
+  handlePublicLexiconApiRequest,
+} from "./shared/lexiconStore.ts";
+import {
   DEFAULT_SITE_CONFIG,
   sanitizeSiteConfig,
   SiteConfig,
@@ -7735,6 +7739,27 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       return Response.json({ ok: true, status: nextStatus });
     }
 
+    const lexiconResult = handlePublicLexiconApiRequest({
+      url,
+      method: request.method,
+      origin: url.origin,
+      engine: getWorkerIsolatedLexiconEngine(),
+    });
+    if (lexiconResult) {
+      return new Response(lexiconResult.body === null ? null : JSON.stringify(lexiconResult.body), {
+        status: lexiconResult.status,
+        headers: lexiconResult.headers,
+      });
+    }
+
     return env.ASSETS.fetch(request);
   },
 };
+
+let workerLexiconEngineCache: ReturnType<typeof createIsolatedLexiconEngine> | null = null;
+function getWorkerIsolatedLexiconEngine() {
+  if (!workerLexiconEngineCache) {
+    workerLexiconEngineCache = createIsolatedLexiconEngine({ seedSampleFixtures: true });
+  }
+  return workerLexiconEngineCache;
+}
