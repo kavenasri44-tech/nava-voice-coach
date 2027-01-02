@@ -7781,6 +7781,13 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       url.pathname === "/api/v1/lexicon/radio-bridge/control-center" ||
       url.pathname.startsWith("/api/v1/lexicon/radio-bridge/control-center/")
     ) {
+      // Control center is admin-only (read and write). OPTIONS stays open for CORS preflight.
+      if (request.method !== "OPTIONS" && !(await isRequestAdmin(request, env))) {
+        return Response.json(
+          { apiVersion: "v1", ok: false, data: null, error: "دسترسی مدیریت لازم است." },
+          { status: 401, headers: { "Cache-Control": "no-store" } }
+        );
+      }
       let parsedBody: unknown = undefined;
       if (request.method === "POST") {
         const rawText = await request.text();
