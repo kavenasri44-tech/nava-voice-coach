@@ -118,8 +118,10 @@ import {
   RadioShow,
   resolveCurrentSchedulePlayback,
   TALK_SHOW_FORMATS,
+  createIsolatedControlCenterStore,
   handleStage5RadioBridgePreview,
   handleStage6DailyPlanPreview,
+  handleStage7ControlCenter,
   YoutubePrivacyStatus,
 } from "./shared/radio2.ts";
 import {
@@ -7742,11 +7744,13 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       return Response.json({ ok: true, status: nextStatus });
     }
 
+    const workerControlCenter = getWorkerIsolatedControlCenterStore();
     const radioPreviewResult = handleStage5RadioBridgePreview({
       url,
       method: request.method,
       lookupEntry: (slug, previewSamples) =>
         lookupLexiconBridgeEntry(getWorkerIsolatedLexiconEngine(), slug, url.origin, previewSamples),
+      controlCenter: workerControlCenter,
     });
     if (radioPreviewResult) {
       return new Response(
@@ -7761,6 +7765,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
     const dailyPlanResult = handleStage6DailyPlanPreview({
       url,
       method: request.method,
+      controlCenter: workerControlCenter,
     });
     if (dailyPlanResult) {
       return new Response(
@@ -7770,6 +7775,59 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
           headers: dailyPlanResult.headers,
         }
       );
+    }
+
+    if (
+      url.pathname === "/api/v1/lexicon/radio-bridge/control-center" ||
+      url.pathname.startsWith("/api/v1/lexicon/radio-bridge/control-center/")
+    ) {
+      let parsedBody: unknown = undefined;
+      if (request.method === "POST") {
+        const rawText = await request.text();
+        if (rawText.length > 8192) {
+          return Response.json(
+            { apiVersion: "v1", ok: false, data: null, error: "حجم بدنهٔ درخواست بیش از حد مجاز است." },
+            { status: 413 }
+          );
+        }
+        if (rawText.trim()) {
+          try {
+            parsedBody = JSON.parse(rawText);
+          } catch {
+            return Response.json(
+              { apiVersion: "v1", ok: false, data: null, error: "ساختار JSON درخواست نامعتبر است." },
+              { status: 400 }
+            );
+          }
+        }
+      }
+      const workerEngine = getWorkerIsolatedLexiconEngine();
+      const verifiedAudio = workerEngine.getAudioBankSummary("verified_canonical");
+      const sampleAudio = workerEngine.getAudioBankSummary("sample_fixture");
+      const controlCenterResult = handleStage7ControlCenter({
+        url,
+        method: request.method,
+        body: parsedBody,
+        store: workerControlCenter,
+        audioSummary: {
+          totalAssets: verifiedAudio.totalAssets,
+          humanRecordings: verifiedAudio.humanRecordingCount,
+          aiGeneratedAssets: verifiedAudio.aiTtsCount,
+          approvedPublicAssets: verifiedAudio.approvedCount,
+          pendingReviewAssets: verifiedAudio.pendingCount,
+          sampleFixtureAssets: sampleAudio.totalAssets,
+          totalEstimatedCostUsd: 0,
+        },
+      });
+      if (controlCenterResult) {
+        return new Response(
+          controlCenterResult.body === null ? null : JSON.stringify(controlCenterResult.body),
+          {
+            status: controlCenterResult.status,
+            headers: controlCenterResult.headers,
+          }
+        );
+      }
     }
 
     const lexiconResult = handlePublicLexiconApiRequest({
@@ -7802,4 +7860,12 @@ function getWorkerIsolatedLexiconEngine() {
     workerLexiconEngineCache = createIsolatedLexiconEngine({ seedSampleFixtures: true });
   }
   return workerLexiconEngineCache;
+}
+
+let workerControlCenterCache: ReturnType<typeof createIsolatedControlCenterStore> | null = null;
+function getWorkerIsolatedControlCenterStore() {
+  if (!workerControlCenterCache) {
+    workerControlCenterCache = createIsolatedControlCenterStore();
+  }
+  return workerControlCenterCache;
 }

@@ -117,8 +117,10 @@ import {
   RadioSuggestion,
   resolveCurrentSchedulePlayback,
   TALK_SHOW_FORMATS,
+  createIsolatedControlCenterStore,
   handleStage5RadioBridgePreview,
   handleStage6DailyPlanPreview,
+  handleStage7ControlCenter,
   YoutubePrivacyStatus,
   YoutubePublicationRecord,
 } from './shared/radio2.ts';
@@ -7312,6 +7314,7 @@ ${speakers.map((s) => `- ${s.name}: ${s.roleTitle} | لحن: ${s.tone}`).join('\
 
   // Isolated Stage 3/4 public read-only Persian Lexicon & Audio Bank API (/api/v1/lexicon/*)
   const isolatedLexiconEngine = createIsolatedLexiconEngine({ seedSampleFixtures: true });
+  const isolatedControlCenterStore = createIsolatedControlCenterStore();
   const lexiconRateBuckets = new Map<string, { count: number; resetAt: number }>();
   const lexiconJsonLimitPerMinute = DEFAULT_LEXICON_API_POLICIES.public_readonly.requestsPerMinute;
   const lexiconAudioStreamLimitPerMinute = 60;
@@ -7370,6 +7373,7 @@ ${speakers.map((s) => `- ${s.name}: ${s.roleTitle} | لحن: ${s.tone}`).join('\
       method: req.method,
       lookupEntry: (slug, previewSamples) =>
         lookupLexiconBridgeEntry(isolatedLexiconEngine, slug, origin, previewSamples),
+      controlCenter: isolatedControlCenterStore,
     });
     if (radioPreviewResult) {
       for (const [k, v] of Object.entries(radioPreviewResult.headers)) {
@@ -7384,6 +7388,7 @@ ${speakers.map((s) => `- ${s.name}: ${s.roleTitle} | لحن: ${s.tone}`).join('\
     const dailyPlanResult = handleStage6DailyPlanPreview({
       url: fullUrl,
       method: req.method,
+      controlCenter: isolatedControlCenterStore,
     });
     if (dailyPlanResult) {
       for (const [k, v] of Object.entries(dailyPlanResult.headers)) {
@@ -7393,6 +7398,33 @@ ${speakers.map((s) => `- ${s.name}: ${s.roleTitle} | لحن: ${s.tone}`).join('\
         return res.status(dailyPlanResult.status).end();
       }
       return res.status(dailyPlanResult.status).json(dailyPlanResult.body);
+    }
+
+    const verifiedAudio = isolatedLexiconEngine.getAudioBankSummary('verified_canonical');
+    const sampleAudio = isolatedLexiconEngine.getAudioBankSummary('sample_fixture');
+    const controlCenterResult = handleStage7ControlCenter({
+      url: fullUrl,
+      method: req.method,
+      body: req.body,
+      store: isolatedControlCenterStore,
+      audioSummary: {
+        totalAssets: verifiedAudio.totalAssets,
+        humanRecordings: verifiedAudio.humanRecordingCount,
+        aiGeneratedAssets: verifiedAudio.aiTtsCount,
+        approvedPublicAssets: verifiedAudio.approvedCount,
+        pendingReviewAssets: verifiedAudio.pendingCount,
+        sampleFixtureAssets: sampleAudio.totalAssets,
+        totalEstimatedCostUsd: 0,
+      },
+    });
+    if (controlCenterResult) {
+      for (const [k, v] of Object.entries(controlCenterResult.headers)) {
+        res.setHeader(k, v);
+      }
+      if (controlCenterResult.body === null) {
+        return res.status(controlCenterResult.status).end();
+      }
+      return res.status(controlCenterResult.status).json(controlCenterResult.body);
     }
 
     const result = handlePublicLexiconApiRequest({

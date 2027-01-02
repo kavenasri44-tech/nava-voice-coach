@@ -47,19 +47,26 @@ const FunAndPoetryHub = lazy(() => import('./components/FunAndPoetryHub'));
 const CommunityHub = lazy(() => import('./components/CommunityHub'));
 const LexiconPublicPage = lazy(() => import('./components/LexiconPublicPage'));
 
-function parsePronunciationRoute(pathname: string): { isLexiconRoute: boolean; slug: string | null } {
+function parsePronunciationRoute(pathname: string): {
+  isLexiconRoute: boolean;
+  slug: string | null;
+  viewMode: 'lexicon' | 'control-center';
+} {
+  if (pathname === '/control-center' || pathname === '/control-center/') {
+    return { isLexiconRoute: true, slug: null, viewMode: 'control-center' };
+  }
   if (pathname === '/pronunciation' || pathname === '/pronunciation/') {
-    return { isLexiconRoute: true, slug: null };
+    return { isLexiconRoute: true, slug: null, viewMode: 'lexicon' };
   }
   const m = pathname.match(/^\/pronunciation\/([^/]+)\/?$/);
   if (m) {
     try {
-      return { isLexiconRoute: true, slug: decodeURIComponent(m[1]) };
+      return { isLexiconRoute: true, slug: decodeURIComponent(m[1]), viewMode: 'lexicon' };
     } catch {
-      return { isLexiconRoute: true, slug: null };
+      return { isLexiconRoute: true, slug: null, viewMode: 'lexicon' };
     }
   }
-  return { isLexiconRoute: false, slug: null };
+  return { isLexiconRoute: false, slug: null, viewMode: 'lexicon' };
 }
 
 function TabLoadingFallback() {
@@ -175,8 +182,12 @@ function loadUserStats(): UserPracticeStats {
 }
 
 export default function App() {
-  const [lexiconRoute, setLexiconRoute] = useState<{ isLexiconRoute: boolean; slug: string | null }>(() => {
-    if (typeof window === 'undefined') return { isLexiconRoute: false, slug: null };
+  const [lexiconRoute, setLexiconRoute] = useState<{
+    isLexiconRoute: boolean;
+    slug: string | null;
+    viewMode: 'lexicon' | 'control-center';
+  }>(() => {
+    if (typeof window === 'undefined') return { isLexiconRoute: false, slug: null, viewMode: 'lexicon' };
     return parsePronunciationRoute(window.location.pathname);
   });
 
@@ -202,6 +213,7 @@ export default function App() {
       <Suspense fallback={<TabLoadingFallback />}>
         <LexiconPublicPage
           initialSlug={lexiconRoute.slug}
+          viewMode={lexiconRoute.viewMode}
           onNavigatePath={navigateLexiconPath}
           onBackToStudio={() => navigateLexiconPath('/')}
         />

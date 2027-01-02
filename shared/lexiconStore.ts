@@ -2446,6 +2446,60 @@ export function buildLexiconOpenApiSpec(baseUrl: string = NAVA_LEXICON_CANONICAL
           },
         },
       },
+      '/api/v1/lexicon/radio-bridge/control-center': {
+        get: {
+          tags: ['ControlCenter'],
+          operationId: 'getIsolatedControlCenterSnapshot',
+          summary: 'دریافت وضعیت مرکز کنترل ایزوله، کلید توقف اضطراری، بودجه، برنامهٔ روزانه و گزارش رویدادها',
+          responses: {
+            '200': { description: 'نمای کامل مرکز کنترل ایزوله' },
+            '400': { description: 'تاریخ نامعتبر است.' },
+          },
+        },
+      },
+      '/api/v1/lexicon/radio-bridge/control-center/kill-switch': {
+        post: {
+          tags: ['ControlCenter'],
+          operationId: 'setIsolatedControlCenterKillSwitch',
+          summary: 'فعال یا غیرفعال‌سازی واقعی کلید توقف اضطراری در محیط ایزوله',
+          responses: {
+            '200': { description: 'وضعیت به‌روزشدهٔ کلید توقف اضطراری و جدول روزانه' },
+            '400': { description: 'ورودی نامعتبر است.' },
+          },
+        },
+      },
+      '/api/v1/lexicon/radio-bridge/control-center/config': {
+        post: {
+          tags: ['ControlCenter'],
+          operationId: 'updateIsolatedControlCenterConfig',
+          summary: 'به‌روزرسانی سقف بودجه و سقف تولید روزانه در محیط ایزوله (سرویس پولی قفل است)',
+          responses: {
+            '200': { description: 'تنظیمات به‌روزشدهٔ کنترل مرکزی' },
+            '400': { description: 'مقادیر بودجه یا تعداد اپیزود خارج از بازهٔ مجاز هستند.' },
+          },
+        },
+      },
+      '/api/v1/lexicon/radio-bridge/control-center/run-dry-cycle': {
+        post: {
+          tags: ['ControlCenter'],
+          operationId: 'runIsolatedControlCenterDryCycle',
+          summary: 'آزمون اجرای چرخهٔ روزانه که با فعال بودن کلید توقف اضطراری یا عبور از سقف بودجه متوقف می‌شود',
+          responses: {
+            '200': { description: 'اجرای آزمایشی با موفقیت انجام شد (بدون هزینه یا تماس خارجی).' },
+            '423': { description: 'عملیات توسط کلید توقف اضطراری، سقف بودجه یا سقف تولید متوقف شد.' },
+          },
+        },
+      },
+      '/api/v1/lexicon/radio-bridge/control-center/reset': {
+        post: {
+          tags: ['ControlCenter'],
+          operationId: 'resetIsolatedControlCenterState',
+          summary: 'بازنشانی وضعیت آزمایشی مرکز کنترل ایزوله به حالت پیش‌فرض',
+          responses: {
+            '200': { description: 'وضعیت مرکز کنترل بازنشانی شد.' },
+          },
+        },
+      },
     },
     'x-nava-policies': {
       rateLimitPublicReadOnlyPerMinute: DEFAULT_LEXICON_API_POLICIES.public_readonly.requestsPerMinute,

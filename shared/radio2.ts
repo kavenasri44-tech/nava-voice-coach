@@ -2256,8 +2256,9 @@ export function handleStage5RadioBridgePreview(params: {
   url: URL;
   method: string;
   lookupEntry: (slug: string, previewSamples: boolean) => LexiconBridgeEntryInput | null;
+  controlCenter?: IsolatedControlCenterStore;
 }): { status: number; headers: Record<string, string>; body: Record<string, unknown> | null } | null {
-  const { url, method, lookupEntry } = params;
+  const { url, method, lookupEntry, controlCenter } = params;
   if (url.pathname !== '/api/v1/lexicon/radio-bridge/preview') {
     return null;
   }
@@ -2284,6 +2285,27 @@ export function handleStage5RadioBridgePreview(params: {
         ok: false,
         data: null,
         error: 'فقط درخواست خواندنی GET روی پیش‌نمایش پل رادیو مجاز است.',
+      },
+    };
+  }
+
+  if (controlCenter?.getState().killSwitchActive) {
+    controlCenter.recordBlockedOperation(
+      'operation_blocked_by_kill_switch',
+      'مسیر پیش‌نمایش گفت‌وگوی رادیویی به‌دلیل فعال بودن کلید توقف اضطراری متوقف شد.'
+    );
+    return {
+      status: 503,
+      headers: {
+        ...headers,
+        'X-Nava-Kill-Switch': 'active',
+      },
+      body: {
+        apiVersion: 'v1',
+        ok: false,
+        blockedBy: 'kill_switch',
+        data: null,
+        error: 'کلید توقف اضطراری فعال است؛ ساخت پیش‌نمایش گفت‌وگو و آماده‌سازی صوتی متوقف شد.',
       },
     };
   }
@@ -2789,8 +2811,9 @@ export function runIsolatedAutonomousDailyPlan(params: {
 export function handleStage6DailyPlanPreview(params: {
   url: URL;
   method: string;
+  controlCenter?: IsolatedControlCenterStore;
 }): { status: number; headers: Record<string, string>; body: Record<string, unknown> | null } | null {
-  const { url, method } = params;
+  const { url, method, controlCenter } = params;
   if (url.pathname !== '/api/v1/lexicon/radio-bridge/daily-plan') {
     return null;
   }
@@ -2837,10 +2860,13 @@ export function handleStage6DailyPlanPreview(params: {
     };
   }
 
-  const killSwitchActive = url.searchParams.get('kill_switch') === '1';
+  const storeState = controlCenter?.getState();
+  const queryKillSwitch = url.searchParams.get('kill_switch') === '1';
+  const killSwitchActive = Boolean(queryKillSwitch || storeState?.killSwitchActive);
   const rawCap = url.searchParams.get('budget_cap');
   const trimmedCap = rawCap !== null ? rawCap.trim() : null;
-  const budgetCap = trimmedCap !== null ? (trimmedCap === '' ? NaN : Number(trimmedCap)) : 0.5;
+  const defaultCap = storeState ? storeState.dailyBudgetCapUsd : 0.5;
+  const budgetCap = trimmedCap !== null ? (trimmedCap === '' ? NaN : Number(trimmedCap)) : defaultCap;
   if (!Number.isFinite(budgetCap) || budgetCap < 0 || budgetCap > 100) {
     return {
       status: 400,
@@ -2854,6 +2880,13 @@ export function handleStage6DailyPlanPreview(params: {
     };
   }
 
+  if (storeState?.killSwitchActive && controlCenter) {
+    controlCenter.recordBlockedOperation(
+      'operation_blocked_by_kill_switch',
+      `برنامه‌ریزی روزانهٔ ${rawDate} به‌دلیل فعال بودن کلید توقف اضطراری متوقف شد.`
+    );
+  }
+
   // در محیط ایزوله هیچ اپیزود غیرتأییدشده‌ای به‌عنوان پخش قطعی وارد جدول نمی‌شود
   const report = runIsolatedAutonomousDailyPlan({
     dateKey: rawDate,
@@ -2861,13 +2894,17 @@ export function handleStage6DailyPlanPreview(params: {
     safetyConfig: {
       killSwitchActive,
       dailyBudgetCapUsd: budgetCap,
-      spentTodayUsd: 0,
-      estimatedRunCostUsd: 0,
-      maxEpisodesPerDay: 6,
-      episodesProducedToday: 0,
+      spentTodayUsd: storeState ? storeState.spentTodayUsd : 0,
+      estimatedRunCostUsd: storeState ? storeState.estimatedNextRunCostUsd : 0,
+      maxEpisodesPerDay: storeState ? storeState.maxEpisodesPerDay : 6,
+      episodesProducedToday: storeState ? storeState.episodesProducedToday : 0,
       paidExternalServicesEnabled: false,
     },
   });
+
+  if (killSwitchActive) {
+    headers['X-Nava-Kill-Switch'] = 'active';
+  }
 
   return {
     status: 200,
@@ -2879,6 +2916,633 @@ export function handleStage6DailyPlanPreview(params: {
     },
   };
 }
+
+// ============================================================================
+// STAGE 7 — UNIFIED CONTROL CENTER & REAL WORKING KILL SWITCH (ISOLATED ONLY)
+// In-memory sandbox control plane. NOT production approval, NOT live Cron,
+// NO paid external API activation, NO production D1/R2/wrangler.toml mutations.
+// ============================================================================
+
+export type ControlCenterAuditAction =
+  | 'kill_switch_enabled'
+  | 'kill_switch_disabled'
+  | 'budget_config_updated'
+  | 'dry_cycle_executed'
+  | 'operation_blocked_by_kill_switch'
+  | 'operation_blocked_by_budget'
+  | 'operation_blocked_by_episode_cap'
+  | 'state_reset';
+
+export interface ControlCenterAuditEntry {
+  id: string;
+  at: string;
+  action: ControlCenterAuditAction;
+  actor: string;
+  reason: string;
+  outcome: 'allowed' | 'blocked' | 'updated';
+}
+
+export interface IsolatedControlCenterState {
+  killSwitchActive: boolean;
+  killSwitchReason: string;
+  killSwitchUpdatedAt: string | null;
+  killSwitchUpdatedBy: string | null;
+  dailyBudgetCapUsd: number;
+  spentTodayUsd: number;
+  estimatedNextRunCostUsd: number;
+  maxEpisodesPerDay: number;
+  episodesProducedToday: number;
+  paidExternalServicesEnabled: false;
+  cronLiveEnabled: false;
+  productionApproved: false;
+  blockedOperationsCount: number;
+  successfulDryCyclesCount: number;
+  lastDryCycleAt: string | null;
+  auditLog: ControlCenterAuditEntry[];
+}
+
+export interface ControlCenterAudioSummaryInput {
+  totalAssets: number;
+  humanRecordings: number;
+  aiGeneratedAssets: number;
+  approvedPublicAssets: number;
+  pendingReviewAssets: number;
+  sampleFixtureAssets: number;
+  totalEstimatedCostUsd: number;
+}
+
+export interface ControlCenterSnapshot {
+  state: IsolatedControlCenterState;
+  safety: AutonomousSafetyGateResult;
+  dailyPlan: AutonomousDailyReport;
+  audioSummary: ControlCenterAudioSummaryInput | null;
+  cronBlueprint: ReadonlyArray<AutonomousCronBlueprintItem>;
+  stageBoundaries: {
+    isolatedOnly: true;
+    priorStagesProductionApproved: false;
+    liveDeploymentEnabled: false;
+    cronLiveEnabled: false;
+    paidExternalServicesEnabled: false;
+    notice: string;
+  };
+}
+
+export interface IsolatedControlCenterStore {
+  getState: () => IsolatedControlCenterState;
+  setKillSwitch: (params: { active: boolean; actor: string; reason: string }) => IsolatedControlCenterState;
+  updateBudgetConfig: (params: {
+    dailyBudgetCapUsd?: number;
+    spentTodayUsd?: number;
+    estimatedNextRunCostUsd?: number;
+    maxEpisodesPerDay?: number;
+    episodesProducedToday?: number;
+    actor: string;
+  }) => IsolatedControlCenterState;
+  recordBlockedOperation: (action: ControlCenterAuditAction, reason: string) => void;
+  runDryCycle: (params: { dateKey: string; actor: string }) => {
+    allowed: boolean;
+    blockedBy: 'kill_switch' | 'budget_cap' | 'episode_cap' | null;
+    error: string | null;
+    dailyPlan: AutonomousDailyReport;
+    state: IsolatedControlCenterState;
+    safety: AutonomousSafetyGateResult;
+  };
+  buildSnapshot: (params: {
+    dateKey: string;
+    audioSummary?: ControlCenterAudioSummaryInput | null;
+  }) => ControlCenterSnapshot;
+  reset: (actor?: string) => IsolatedControlCenterState;
+}
+
+const MAX_CONTROL_AUDIT_ENTRIES = 40;
+
+function sanitizeControlText(value: unknown, fallback: string, maxLen: number): string {
+  if (typeof value !== 'string') return fallback;
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  if (!cleaned) return fallback;
+  return cleaned.slice(0, maxLen);
+}
+
+function roundUsd(value: number): number {
+  return Math.round(value * 10000) / 10000;
+}
+
+function createInitialControlCenterState(): IsolatedControlCenterState {
+  return {
+    killSwitchActive: false,
+    killSwitchReason: '',
+    killSwitchUpdatedAt: null,
+    killSwitchUpdatedBy: null,
+    dailyBudgetCapUsd: 0.5,
+    spentTodayUsd: 0,
+    estimatedNextRunCostUsd: 0,
+    maxEpisodesPerDay: 6,
+    episodesProducedToday: 0,
+    paidExternalServicesEnabled: false,
+    cronLiveEnabled: false,
+    productionApproved: false,
+    blockedOperationsCount: 0,
+    successfulDryCyclesCount: 0,
+    lastDryCycleAt: null,
+    auditLog: [],
+  };
+}
+
+export function createIsolatedControlCenterStore(): IsolatedControlCenterStore {
+  let state: IsolatedControlCenterState = createInitialControlCenterState();
+  let seq = 1;
+
+  function appendAudit(
+    action: ControlCenterAuditAction,
+    actor: string,
+    reason: string,
+    outcome: 'allowed' | 'blocked' | 'updated'
+  ): void {
+    const entry: ControlCenterAuditEntry = {
+      id: `cc-audit-${Date.now()}-${seq++}`,
+      at: new Date().toISOString(),
+      action,
+      actor: sanitizeControlText(actor, 'بازبین محیط ایزوله', 80),
+      reason: sanitizeControlText(reason, 'ثبت رویداد کنترل مرکزی', 240),
+      outcome,
+    };
+    state = {
+      ...state,
+      auditLog: [entry, ...state.auditLog].slice(0, MAX_CONTROL_AUDIT_ENTRIES),
+    };
+  }
+
+  function cloneState(): IsolatedControlCenterState {
+    return {
+      ...state,
+      auditLog: state.auditLog.map((item) => ({ ...item })),
+    };
+  }
+
+  function buildSafety(): AutonomousSafetyGateResult {
+    return evaluateAutonomousSafetyGate({
+      killSwitchActive: state.killSwitchActive,
+      dailyBudgetCapUsd: state.dailyBudgetCapUsd,
+      spentTodayUsd: state.spentTodayUsd,
+      estimatedRunCostUsd: state.estimatedNextRunCostUsd,
+      maxEpisodesPerDay: state.maxEpisodesPerDay,
+      episodesProducedToday: state.episodesProducedToday,
+      paidExternalServicesEnabled: false,
+    });
+  }
+
+  return {
+    getState: cloneState,
+
+    setKillSwitch({ active, actor, reason }) {
+      const now = new Date().toISOString();
+      const safeActor = sanitizeControlText(actor, 'اپراتور آزمایشی', 80);
+      const safeReason = sanitizeControlText(
+        reason,
+        active ? 'توقف اضطراری از طریق مرکز کنترل ایزوله' : 'رفع توقف اضطراری پس از بررسی آزمایشی',
+        240
+      );
+      state = {
+        ...state,
+        killSwitchActive: Boolean(active),
+        killSwitchReason: Boolean(active) ? safeReason : '',
+        killSwitchUpdatedAt: now,
+        killSwitchUpdatedBy: safeActor,
+        paidExternalServicesEnabled: false,
+        cronLiveEnabled: false,
+        productionApproved: false,
+      };
+      appendAudit(
+        Boolean(active) ? 'kill_switch_enabled' : 'kill_switch_disabled',
+        safeActor,
+        safeReason,
+        'updated'
+      );
+      return cloneState();
+    },
+
+    updateBudgetConfig(params) {
+      const nextCap =
+        params.dailyBudgetCapUsd !== undefined ? roundUsd(params.dailyBudgetCapUsd) : state.dailyBudgetCapUsd;
+      const nextSpent =
+        params.spentTodayUsd !== undefined ? roundUsd(params.spentTodayUsd) : state.spentTodayUsd;
+      const nextEst =
+        params.estimatedNextRunCostUsd !== undefined
+          ? roundUsd(params.estimatedNextRunCostUsd)
+          : state.estimatedNextRunCostUsd;
+      const nextMaxEp =
+        params.maxEpisodesPerDay !== undefined ? Math.trunc(params.maxEpisodesPerDay) : state.maxEpisodesPerDay;
+      const nextProdEp =
+        params.episodesProducedToday !== undefined
+          ? Math.trunc(params.episodesProducedToday)
+          : state.episodesProducedToday;
+
+      state = {
+        ...state,
+        dailyBudgetCapUsd: nextCap,
+        spentTodayUsd: nextSpent,
+        estimatedNextRunCostUsd: nextEst,
+        maxEpisodesPerDay: nextMaxEp,
+        episodesProducedToday: nextProdEp,
+        paidExternalServicesEnabled: false,
+        cronLiveEnabled: false,
+        productionApproved: false,
+      };
+      appendAudit(
+        'budget_config_updated',
+        params.actor,
+        `سقف بودجه: ${nextCap.toFixed(2)} دلار · هزینهٔ امروز: ${nextSpent.toFixed(2)} دلار · سقف اپیزود: ${nextMaxEp}`,
+        'updated'
+      );
+      return cloneState();
+    },
+
+    recordBlockedOperation(action, reason) {
+      state = {
+        ...state,
+        blockedOperationsCount: state.blockedOperationsCount + 1,
+      };
+      appendAudit(action, 'نگهبان ایمنی', reason, 'blocked');
+    },
+
+    runDryCycle({ dateKey, actor }) {
+      const safety = buildSafety();
+      const dailyPlan = runIsolatedAutonomousDailyPlan({
+        dateKey,
+        candidates: [],
+        safetyConfig: {
+          killSwitchActive: state.killSwitchActive,
+          dailyBudgetCapUsd: state.dailyBudgetCapUsd,
+          spentTodayUsd: state.spentTodayUsd,
+          estimatedRunCostUsd: state.estimatedNextRunCostUsd,
+          maxEpisodesPerDay: state.maxEpisodesPerDay,
+          episodesProducedToday: state.episodesProducedToday,
+          paidExternalServicesEnabled: false,
+        },
+      });
+
+      if (!safety.allowed) {
+        let blockedBy: 'kill_switch' | 'budget_cap' | 'episode_cap' = 'kill_switch';
+        let auditAction: ControlCenterAuditAction = 'operation_blocked_by_kill_switch';
+        if (safety.killSwitchActive) {
+          blockedBy = 'kill_switch';
+          auditAction = 'operation_blocked_by_kill_switch';
+        } else if (safety.budgetExceeded) {
+          blockedBy = 'budget_cap';
+          auditAction = 'operation_blocked_by_budget';
+        } else if (safety.episodeCapReached) {
+          blockedBy = 'episode_cap';
+          auditAction = 'operation_blocked_by_episode_cap';
+        }
+        state = {
+          ...state,
+          blockedOperationsCount: state.blockedOperationsCount + 1,
+        };
+        const errorMsg = safety.blockers[0] || 'اجرای چرخهٔ روزانه توسط کنترل ایمنی متوقف شد.';
+        appendAudit(auditAction, actor, errorMsg, 'blocked');
+        return {
+          allowed: false,
+          blockedBy,
+          error: errorMsg,
+          dailyPlan,
+          state: cloneState(),
+          safety,
+        };
+      }
+
+      const now = new Date().toISOString();
+      state = {
+        ...state,
+        successfulDryCyclesCount: state.successfulDryCyclesCount + 1,
+        lastDryCycleAt: now,
+      };
+      appendAudit(
+        'dry_cycle_executed',
+        actor,
+        `اجرای آزمایشی جدول ۱۱ برنامه برای تاریخ ${dailyPlan.dateKey} انجام شد (بدون تماس خارجی یا هزینه).`,
+        'allowed'
+      );
+      return {
+        allowed: true,
+        blockedBy: null,
+        error: null,
+        dailyPlan,
+        state: cloneState(),
+        safety,
+      };
+    },
+
+    buildSnapshot({ dateKey, audioSummary = null }) {
+      const safety = buildSafety();
+      const dailyPlan = runIsolatedAutonomousDailyPlan({
+        dateKey,
+        candidates: [],
+        safetyConfig: {
+          killSwitchActive: state.killSwitchActive,
+          dailyBudgetCapUsd: state.dailyBudgetCapUsd,
+          spentTodayUsd: state.spentTodayUsd,
+          estimatedRunCostUsd: state.estimatedNextRunCostUsd,
+          maxEpisodesPerDay: state.maxEpisodesPerDay,
+          episodesProducedToday: state.episodesProducedToday,
+          paidExternalServicesEnabled: false,
+        },
+      });
+      return {
+        state: cloneState(),
+        safety,
+        dailyPlan,
+        audioSummary,
+        cronBlueprint: ISOLATED_CRON_TRIGGER_BLUEPRINT,
+        stageBoundaries: {
+          isolatedOnly: true,
+          priorStagesProductionApproved: false,
+          liveDeploymentEnabled: false,
+          cronLiveEnabled: false,
+          paidExternalServicesEnabled: false,
+          notice:
+            'این مرکز کنترل فقط در محیط ایزوله اجرا می‌شود و به‌معنای تأیید نهایی مراحل قبل، انتشار عملیاتی یا فعال‌سازی زمان‌بندها نیست.',
+        },
+      };
+    },
+
+    reset(actor = 'اپراتور آزمایشی') {
+      state = createInitialControlCenterState();
+      appendAudit('state_reset', actor, 'وضعیت مرکز کنترل ایزوله به حالت پیش‌فرض بازنشانی شد.', 'updated');
+      return cloneState();
+    },
+  };
+}
+
+function isValidCalendarDateString(raw: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
+  const parsed = new Date(`${raw}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === raw;
+}
+
+function parseOptionalBoundedNumber(
+  obj: Record<string, unknown>,
+  key: string,
+  min: number,
+  max: number,
+  integerOnly: boolean
+): { ok: boolean; value?: number; error?: string } {
+  if (!(key in obj) || obj[key] === undefined) return { ok: true, value: undefined };
+  const val = obj[key];
+  if (typeof val !== 'number' || !Number.isFinite(val)) {
+    return { ok: false, error: `مقدار ${key} باید عدد معتبر باشد.` };
+  }
+  if (integerOnly && !Number.isInteger(val)) {
+    return { ok: false, error: `مقدار ${key} باید عدد صحیح باشد.` };
+  }
+  if (val < min || val > max) {
+    return { ok: false, error: `مقدار ${key} باید بین ${min} تا ${max} باشد.` };
+  }
+  return { ok: true, value: val };
+}
+
+/**
+ * مسیرهای مرکز کنترل یکپارچه و کلید توقف اضطراری واقعی (مرحلهٔ ۷ — فقط محیط ایزوله):
+ * - GET  /api/v1/lexicon/radio-bridge/control-center
+ * - POST /api/v1/lexicon/radio-bridge/control-center/kill-switch
+ * - POST /api/v1/lexicon/radio-bridge/control-center/config
+ * - POST /api/v1/lexicon/radio-bridge/control-center/run-dry-cycle
+ * - POST /api/v1/lexicon/radio-bridge/control-center/reset
+ */
+export function handleStage7ControlCenter(params: {
+  url: URL;
+  method: string;
+  body?: unknown;
+  store: IsolatedControlCenterStore;
+  audioSummary?: ControlCenterAudioSummaryInput | null;
+}): { status: number; headers: Record<string, string>; body: Record<string, unknown> | null } | null {
+  const { url, method, body, store, audioSummary = null } = params;
+  const basePath = '/api/v1/lexicon/radio-bridge/control-center';
+  if (url.pathname !== basePath && !url.pathname.startsWith(`${basePath}/`)) {
+    return null;
+  }
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Accept, Content-Type',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Nava-Lexicon-API-Version': 'v1',
+    'X-Nava-Control-Center-Mode': 'isolated_sandbox_only',
+  };
+
+  if (method === 'OPTIONS') {
+    return { status: 204, headers, body: null };
+  }
+
+  const rawDate = (url.searchParams.get('date') || new Date().toISOString().slice(0, 10)).trim();
+  if (!isValidCalendarDateString(rawDate)) {
+    return {
+      status: 400,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: false,
+        data: null,
+        error: 'پارامتر date باید یک تاریخ معتبر در قالب YYYY-MM-DD باشد.',
+      },
+    };
+  }
+
+  if (url.pathname === basePath) {
+    if (method !== 'GET') {
+      return {
+        status: 405,
+        headers,
+        body: {
+          apiVersion: 'v1',
+          ok: false,
+          data: null,
+          error: 'فقط درخواست خواندنی GET روی گزارش مرکز کنترل مجاز است.',
+        },
+      };
+    }
+    const snapshot = store.buildSnapshot({ dateKey: rawDate, audioSummary });
+    if (snapshot.state.killSwitchActive) {
+      headers['X-Nava-Kill-Switch'] = 'active';
+    }
+    return {
+      status: 200,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: true,
+        data: snapshot,
+      },
+    };
+  }
+
+  const payload = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  if (method !== 'POST') {
+    return {
+      status: 405,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: false,
+        data: null,
+        error: 'این عملیات مرکز کنترل فقط از طریق درخواست POST پشتیبانی می‌شود.',
+      },
+    };
+  }
+
+  if (url.pathname === `${basePath}/kill-switch`) {
+    if (!payload || typeof payload.active !== 'boolean') {
+      return {
+        status: 400,
+        headers,
+        body: {
+          apiVersion: 'v1',
+          ok: false,
+          data: null,
+          error: 'فیلد active به‌صورت مقدار منطقی الزامی است.',
+        },
+      };
+    }
+    store.setKillSwitch({
+      active: payload.active,
+      actor: sanitizeControlText(payload.actor, 'اپراتور آزمایشی', 80),
+      reason: sanitizeControlText(payload.reason, '', 240),
+    });
+    const snapshot = store.buildSnapshot({ dateKey: rawDate, audioSummary });
+    if (snapshot.state.killSwitchActive) {
+      headers['X-Nava-Kill-Switch'] = 'active';
+    }
+    return {
+      status: 200,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: true,
+        data: snapshot,
+      },
+    };
+  }
+
+  if (url.pathname === `${basePath}/config`) {
+    if (!payload) {
+      return {
+        status: 400,
+        headers,
+        body: {
+          apiVersion: 'v1',
+          ok: false,
+          data: null,
+          error: 'بدنهٔ درخواست تنظیمات نامعتبر است.',
+        },
+      };
+    }
+    const capRes = parseOptionalBoundedNumber(payload, 'dailyBudgetCapUsd', 0, 100, false);
+    const spentRes = parseOptionalBoundedNumber(payload, 'spentTodayUsd', 0, 100, false);
+    const estRes = parseOptionalBoundedNumber(payload, 'estimatedNextRunCostUsd', 0, 100, false);
+    const maxEpRes = parseOptionalBoundedNumber(payload, 'maxEpisodesPerDay', 0, 24, true);
+    const prodEpRes = parseOptionalBoundedNumber(payload, 'episodesProducedToday', 0, 24, true);
+    for (const check of [capRes, spentRes, estRes, maxEpRes, prodEpRes]) {
+      if (!check.ok) {
+        return {
+          status: 400,
+          headers,
+          body: {
+            apiVersion: 'v1',
+            ok: false,
+            data: null,
+            error: check.error,
+          },
+        };
+      }
+    }
+    store.updateBudgetConfig({
+      dailyBudgetCapUsd: capRes.value,
+      spentTodayUsd: spentRes.value,
+      estimatedNextRunCostUsd: estRes.value,
+      maxEpisodesPerDay: maxEpRes.value,
+      episodesProducedToday: prodEpRes.value,
+      actor: sanitizeControlText(payload.actor, 'اپراتور آزمایشی', 80),
+    });
+    const snapshot = store.buildSnapshot({ dateKey: rawDate, audioSummary });
+    if (snapshot.state.killSwitchActive) {
+      headers['X-Nava-Kill-Switch'] = 'active';
+    }
+    return {
+      status: 200,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: true,
+        data: snapshot,
+      },
+    };
+  }
+
+  if (url.pathname === `${basePath}/run-dry-cycle`) {
+    const actor = payload ? sanitizeControlText(payload.actor, 'اپراتور آزمایشی', 80) : 'اپراتور آزمایشی';
+    const cycleDate =
+      payload && typeof payload.date === 'string' && isValidCalendarDateString(payload.date.trim())
+        ? payload.date.trim()
+        : rawDate;
+    const outcome = store.runDryCycle({ dateKey: cycleDate, actor });
+    const snapshot = store.buildSnapshot({ dateKey: cycleDate, audioSummary });
+    if (snapshot.state.killSwitchActive) {
+      headers['X-Nava-Kill-Switch'] = 'active';
+    }
+    if (!outcome.allowed) {
+      return {
+        status: 423,
+        headers,
+        body: {
+          apiVersion: 'v1',
+          ok: false,
+          blockedBy: outcome.blockedBy,
+          error: outcome.error,
+          data: snapshot,
+        },
+      };
+    }
+    return {
+      status: 200,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: true,
+        blockedBy: null,
+        data: snapshot,
+      },
+    };
+  }
+
+  if (url.pathname === `${basePath}/reset`) {
+    const actor = payload ? sanitizeControlText(payload.actor, 'اپراتور آزمایشی', 80) : 'اپراتور آزمایشی';
+    store.reset(actor);
+    const snapshot = store.buildSnapshot({ dateKey: rawDate, audioSummary });
+    return {
+      status: 200,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: true,
+        data: snapshot,
+      },
+    };
+  }
+
+  return {
+    status: 404,
+    headers,
+    body: {
+      apiVersion: 'v1',
+      ok: false,
+      data: null,
+      error: 'مسیر درخواستی در مرکز کنترل یافت نشد.',
+    },
+  };
+}
+
 
 
 

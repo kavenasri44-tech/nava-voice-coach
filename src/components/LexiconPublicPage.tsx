@@ -6,7 +6,12 @@ import {
   Copy,
   ExternalLink,
   FileJson,
+  OctagonX,
+  Play,
+  RotateCcw,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   Volume2,
 } from 'lucide-react';
 import {
@@ -178,8 +183,108 @@ interface ReferenceSourceItem {
   scholarlyNote: string;
 }
 
+interface ControlCenterAuditRow {
+  id: string;
+  at: string;
+  action: string;
+  actor: string;
+  reason: string;
+  outcome: 'allowed' | 'blocked' | 'updated';
+}
+
+interface ControlCenterSnapshotData {
+  state: {
+    killSwitchActive: boolean;
+    killSwitchReason: string;
+    killSwitchUpdatedAt: string | null;
+    killSwitchUpdatedBy: string | null;
+    dailyBudgetCapUsd: number;
+    spentTodayUsd: number;
+    estimatedNextRunCostUsd: number;
+    maxEpisodesPerDay: number;
+    episodesProducedToday: number;
+    paidExternalServicesEnabled: boolean;
+    cronLiveEnabled: boolean;
+    productionApproved: boolean;
+    blockedOperationsCount: number;
+    successfulDryCyclesCount: number;
+    lastDryCycleAt: string | null;
+    auditLog: ControlCenterAuditRow[];
+  };
+  safety: {
+    allowed: boolean;
+    killSwitchActive: boolean;
+    budgetExceeded: boolean;
+    episodeCapReached: boolean;
+    remainingBudgetUsd: number;
+    blockers: string[];
+  };
+  dailyPlan: {
+    dateKey: string;
+    totalSlots: number;
+    filledApprovedSlots: number;
+    fallbackReserveSlots: number;
+    programCoverageCount: number;
+    dryRun: boolean;
+    externalCallsEnabled: boolean;
+    paidTtsTriggered: boolean;
+    cronLiveEnabled: boolean;
+    slots: Array<{
+      slotIndex: number;
+      timeLabel: string;
+      programId: string;
+      programTitle: string;
+      durationMinutes: number;
+      episodeTitle: string;
+      isFallback: boolean;
+      fallbackReason: string;
+    }>;
+  };
+  audioSummary: {
+    totalAssets: number;
+    humanRecordings: number;
+    aiGeneratedAssets: number;
+    approvedPublicAssets: number;
+    pendingReviewAssets: number;
+    sampleFixtureAssets: number;
+    totalEstimatedCostUsd: number;
+  } | null;
+  cronBlueprint: Array<{
+    id: string;
+    cronExpressionUtc: string;
+    description: string;
+    liveDeployed: boolean;
+  }>;
+  stageBoundaries: {
+    isolatedOnly: boolean;
+    priorStagesProductionApproved: boolean;
+    liveDeploymentEnabled: boolean;
+    cronLiveEnabled: boolean;
+    paidExternalServicesEnabled: boolean;
+    notice: string;
+  };
+}
+
+const AUDIT_ACTION_LABELS_FA: Record<string, string> = {
+  kill_switch_enabled: 'فعال‌سازی کلید توقف اضطراری',
+  kill_switch_disabled: 'غیرفعال‌سازی کلید توقف اضطراری',
+  budget_config_updated: 'تغییر سقف بودجه و تولید',
+  dry_cycle_executed: 'اجرای آزمایشی چرخهٔ روزانه',
+  operation_blocked_by_kill_switch: 'مسدودشده توسط کلید توقف اضطراری',
+  operation_blocked_by_budget: 'مسدودشده توسط سقف بودجه',
+  operation_blocked_by_episode_cap: 'مسدودشده توسط سقف تولید روزانه',
+  state_reset: 'بازنشانی حالت آزمایشی',
+};
+
+const AUDIT_OUTCOME_LABELS_FA: Record<'allowed' | 'blocked' | 'updated', string> = {
+  allowed: 'مجاز',
+  blocked: 'متوقف‌شده',
+  updated: 'ثبت تغییر',
+};
+
 interface LexiconPublicPageProps {
   initialSlug: string | null;
+  viewMode?: 'lexicon' | 'control-center';
   onNavigatePath: (path: string) => void;
   onBackToStudio: () => void;
 }
@@ -234,14 +339,36 @@ function isSafeAudioUrl(raw: string): boolean {
 
 export default function LexiconPublicPage({
   initialSlug,
+  viewMode = 'lexicon',
   onNavigatePath,
   onBackToStudio,
 }: LexiconPublicPageProps) {
+  const isControlCenter = viewMode === 'control-center';
   const [slug, setSlug] = useState<string | null>(initialSlug);
   const [previewSamples, setPreviewSamples] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('preview_samples') === '1';
   });
+
+  // Stage 7 isolated Control Center state
+  const [ccSnapshot, setCcSnapshot] = useState<ControlCenterSnapshotData | null>(null);
+  const [ccLoading, setCcLoading] = useState(false);
+  const [ccBusy, setCcBusy] = useState(false);
+  const [ccError, setCcError] = useState<string | null>(null);
+  const [ccDate, setCcDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [killReasonInput, setKillReasonInput] = useState('');
+  const [capInput, setCapInput] = useState('0.50');
+  const [spentInput, setSpentInput] = useState('0.00');
+  const [estCostInput, setEstCostInput] = useState('0.00');
+  const [maxEpInput, setMaxEpInput] = useState('6');
+  const [prodEpInput, setProdEpInput] = useState('0');
+  const [slotFilter, setSlotFilter] = useState<'all' | 'fallback' | 'approved'>('all');
+  const [liveTestResult, setLiveTestResult] = useState<{
+    label: string;
+    status: number;
+    ok: boolean;
+    message: string;
+  } | null>(null);
 
   // Search view state
   const [query, setQuery] = useState('');
@@ -401,6 +528,215 @@ export default function LexiconPublicPage({
     };
   }, [slug, previewSamples]);
 
+  const syncBudgetInputs = useCallback((snap: ControlCenterSnapshotData) => {
+    setCapInput(snap.state.dailyBudgetCapUsd.toFixed(2));
+    setSpentInput(snap.state.spentTodayUsd.toFixed(2));
+    setEstCostInput(snap.state.estimatedNextRunCostUsd.toFixed(2));
+    setMaxEpInput(String(snap.state.maxEpisodesPerDay));
+    setProdEpInput(String(snap.state.episodesProducedToday));
+  }, []);
+
+  const loadControlCenter = useCallback(async (targetDate: string) => {
+    setCcLoading(true);
+    setCcError(null);
+    try {
+      const res = await fetch(
+        `/api/v1/lexicon/radio-bridge/control-center?date=${encodeURIComponent(targetDate)}`
+      );
+      const json = await res.json();
+      if (!res.ok || !json?.ok || !json?.data) {
+        setCcError(json?.error || 'دریافت گزارش مرکز کنترل ناموفق بود.');
+        return;
+      }
+      const snap = json.data as ControlCenterSnapshotData;
+      setCcSnapshot(snap);
+      syncBudgetInputs(snap);
+    } catch {
+      setCcError('ارتباط با سرور مرکز کنترل ایزوله برقرار نشد.');
+    } finally {
+      setCcLoading(false);
+    }
+  }, [syncBudgetInputs]);
+
+  useEffect(() => {
+    if (isControlCenter) {
+      loadControlCenter(ccDate);
+    }
+  }, [isControlCenter, ccDate, loadControlCenter]);
+
+  const handleToggleKillSwitch = async (nextActive: boolean) => {
+    setCcBusy(true);
+    setCcError(null);
+    try {
+      const res = await fetch(
+        `/api/v1/lexicon/radio-bridge/control-center/kill-switch?date=${encodeURIComponent(ccDate)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            active: nextActive,
+            actor: 'اپراتور داشبورد ایزوله',
+            reason:
+              killReasonInput.trim() ||
+              (nextActive
+                ? 'توقف اضطراری دستی از مرکز کنترل'
+                : 'رفع توقف اضطراری پس از بررسی'),
+          }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok || !json?.ok || !json?.data) {
+        setCcError(json?.error || 'تغییر وضعیت کلید توقف اضطراری ناموفق بود.');
+        return;
+      }
+      const snap = json.data as ControlCenterSnapshotData;
+      setCcSnapshot(snap);
+      syncBudgetInputs(snap);
+      setLiveTestResult(null);
+      if (!nextActive) setKillReasonInput('');
+    } catch {
+      setCcError('خطا در ارسال فرمان کلید توقف اضطراری.');
+    } finally {
+      setCcBusy(false);
+    }
+  };
+
+  const handleSaveBudgetConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const dailyBudgetCapUsd = Number(capInput);
+    const spentTodayUsd = Number(spentInput);
+    const estimatedNextRunCostUsd = Number(estCostInput);
+    const maxEpisodesPerDay = Number(maxEpInput);
+    const episodesProducedToday = Number(prodEpInput);
+    if (
+      !Number.isFinite(dailyBudgetCapUsd) ||
+      !Number.isFinite(spentTodayUsd) ||
+      !Number.isFinite(estimatedNextRunCostUsd) ||
+      !Number.isInteger(maxEpisodesPerDay) ||
+      !Number.isInteger(episodesProducedToday)
+    ) {
+      setCcError('مقادیر بودجه باید عددی و سقف تولید باید عدد صحیح باشند.');
+      return;
+    }
+    setCcBusy(true);
+    setCcError(null);
+    try {
+      const res = await fetch(
+        `/api/v1/lexicon/radio-bridge/control-center/config?date=${encodeURIComponent(ccDate)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            dailyBudgetCapUsd,
+            spentTodayUsd,
+            estimatedNextRunCostUsd,
+            maxEpisodesPerDay,
+            episodesProducedToday,
+            actor: 'اپراتور داشبورد ایزوله',
+          }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok || !json?.ok || !json?.data) {
+        setCcError(json?.error || 'ذخیرهٔ تنظیمات بودجه ناموفق بود.');
+        return;
+      }
+      const snap = json.data as ControlCenterSnapshotData;
+      setCcSnapshot(snap);
+      syncBudgetInputs(snap);
+    } catch {
+      setCcError('خطا در ذخیرهٔ تنظیمات بودجه.');
+    } finally {
+      setCcBusy(false);
+    }
+  };
+
+  const handleTestDryCycle = async () => {
+    setCcBusy(true);
+    setCcError(null);
+    try {
+      const res = await fetch(
+        `/api/v1/lexicon/radio-bridge/control-center/run-dry-cycle?date=${encodeURIComponent(ccDate)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date: ccDate, actor: 'آزمون عملی داشبورد' }),
+        }
+      );
+      const json = await res.json();
+      if (json?.data) {
+        const snap = json.data as ControlCenterSnapshotData;
+        setCcSnapshot(snap);
+        syncBudgetInputs(snap);
+      }
+      setLiveTestResult({
+        label: 'آزمون چرخهٔ روزانه',
+        status: res.status,
+        ok: Boolean(json?.ok),
+        message: json?.ok
+          ? 'چرخهٔ آزمایشی با موفقیت اجرا شد (بدون تماس خارجی یا هزینه).'
+          : json?.error || 'عملیات توسط نگهبان ایمنی متوقف شد.',
+      });
+    } catch {
+      setCcError('خطا در اجرای آزمون عملی چرخهٔ روزانه.');
+    } finally {
+      setCcBusy(false);
+    }
+  };
+
+  const handleTestRadioPreviewGuard = async () => {
+    setCcBusy(true);
+    setCcError(null);
+    try {
+      const res = await fetch(
+        `/api/v1/lexicon/radio-bridge/preview?slug=${encodeURIComponent('نوا')}&format=word_of_the_day&preview_samples=1`
+      );
+      const json = await res.json();
+      setLiveTestResult({
+        label: 'آزمون پل رادیو و گفت‌وگو',
+        status: res.status,
+        ok: res.ok && Boolean(json?.ok),
+        message: res.ok
+          ? 'ساخت پیش‌نمایش گفت‌وگو در حالت عادی در دسترس است.'
+          : json?.error || 'ساخت پیش‌نمایش گفت‌وگو متوقف شد.',
+      });
+      await loadControlCenter(ccDate);
+    } catch {
+      setCcError('خطا در آزمون مسیر پیش‌نمایش گفت‌وگو.');
+    } finally {
+      setCcBusy(false);
+    }
+  };
+
+  const handleResetControlCenter = async () => {
+    setCcBusy(true);
+    setCcError(null);
+    try {
+      const res = await fetch(
+        `/api/v1/lexicon/radio-bridge/control-center/reset?date=${encodeURIComponent(ccDate)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ actor: 'اپراتور داشبورد ایزوله' }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok || !json?.ok || !json?.data) {
+        setCcError(json?.error || 'بازنشانی مرکز کنترل ناموفق بود.');
+        return;
+      }
+      const snap = json.data as ControlCenterSnapshotData;
+      setCcSnapshot(snap);
+      syncBudgetInputs(snap);
+      setLiveTestResult(null);
+      setKillReasonInput('');
+    } catch {
+      setCcError('خطا در بازنشانی حالت آزمایشی.');
+    } finally {
+      setCcBusy(false);
+    }
+  };
+
   const handleOpenEntry = (targetSlug: string, usePreview: boolean) => {
     const querySuffix = usePreview ? '?preview_samples=1' : '';
     onNavigatePath(`/pronunciation/${encodeURIComponent(targetSlug)}${querySuffix}`);
@@ -410,6 +746,11 @@ export default function LexiconPublicPage({
   const handleBackToIndex = () => {
     const querySuffix = previewSamples ? '?preview_samples=1' : '';
     onNavigatePath(`/pronunciation${querySuffix}`);
+    setSlug(null);
+  };
+
+  const handleOpenControlCenter = () => {
+    onNavigatePath('/control-center');
     setSlug(null);
   };
 
@@ -480,16 +821,21 @@ export default function LexiconPublicPage({
             <button
               type="button"
               onClick={handleBackToIndex}
-              className="hover:text-[#F7F3FA] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className={`hover:text-[#F7F3FA] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                !isControlCenter ? 'text-[#F7F3FA] underline underline-offset-8 decoration-[#9B6BE0]' : ''
+              }`}
             >
               جست‌وجوی واژگان
             </button>
-            <a
-              href="#reference-sources"
-              className="hover:text-[#F7F3FA] transition-colors whitespace-nowrap shrink-0"
+            <button
+              type="button"
+              onClick={handleOpenControlCenter}
+              className={`hover:text-[#F7F3FA] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isControlCenter ? 'text-[#F7F3FA] underline underline-offset-8 decoration-[#9B6BE0]' : ''
+              }`}
             >
-              منابع علمی
-            </a>
+              مرکز کنترل
+            </button>
             <a
               href="/api/v1/lexicon/openapi.json"
               target="_blank"
@@ -511,8 +857,522 @@ export default function LexiconPublicPage({
       </header>
 
       <main className="max-w-[1160px] mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-12">
-        {/* DEDICATED ENTRY DETAIL VIEW (/pronunciation/:slug) */}
-        {slug ? (
+        {/* STAGE 7 — ISOLATED UNIFIED CONTROL CENTER (/control-center) */}
+        {isControlCenter ? (
+          <div className="space-y-10">
+            <section className="space-y-4 border-b border-[#382D42] pb-8">
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                <div className="space-y-3 max-w-2xl">
+                  <h1 className="text-2xl sm:text-3xl font-bold text-[#F7F3FA] tracking-tight">
+                    مرکز کنترل یکپارچهٔ محیط ایزوله
+                  </h1>
+                  <p className="text-sm leading-7 text-[#CEC6D6]">
+                    پایش بودجه، گزارش جدول روزانهٔ ۱۱ برنامه، گزارش رویدادها و کلید توقف اضطراری واقعی.
+                    این صفحه فقط در محیط ایزوله فعال است و به‌معنای تأیید مراحل پیشین، انتشار عملیاتی
+                    یا فعال‌سازی زمان‌بندهای زنده نیست.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
+                  <label htmlFor="cc-date" className="text-xs text-[#AAA0B4] whitespace-nowrap">
+                    تاریخ برنامه
+                  </label>
+                  <input
+                    id="cc-date"
+                    type="date"
+                    value={ccDate}
+                    onChange={(e) => setCcDate(e.target.value)}
+                    className="h-10 px-3 rounded-lg bg-[#211B29] border border-[#382D42] text-xs text-[#F7F3FA] tabular-nums focus:outline-none focus:border-[#9B6BE0]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleResetControlCenter}
+                    disabled={ccBusy}
+                    className="h-10 inline-flex items-center gap-2 px-4 rounded-lg border border-[#382D42] bg-[#211B29] hover:border-[#9B6BE0] text-xs font-medium text-[#F7F3FA] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>بازنشانی آزمایش</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#AAA0B4]">
+                <span>محیط: ایزوله و آزمایشی</span>
+                <span aria-hidden="true">·</span>
+                <span>تأیید عملیاتی مراحل قبل: انجام‌نشده</span>
+                <span aria-hidden="true">·</span>
+                <span>زمان‌بند زنده: غیرفعال</span>
+                <span aria-hidden="true">·</span>
+                <span>سرویس پولی خارجی: غیرفعال</span>
+              </div>
+            </section>
+
+            {ccError ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-[#DC2626]/50 bg-[#DC2626]/10 px-5 py-4 text-sm text-[#FCA5A5]"
+              >
+                {ccError}
+              </div>
+            ) : null}
+
+            {ccLoading && !ccSnapshot ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {[1, 2, 3, 4].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-24 rounded-xl bg-[#211B29] border border-[#382D42] animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : ccSnapshot ? (
+              <>
+                {/* Dominant Anchor: Real Working Emergency Kill Switch */}
+                <section
+                  className={`rounded-xl border p-6 sm:p-8 space-y-6 ${
+                    ccSnapshot.state.killSwitchActive
+                      ? 'border-[#DC2626]/60 bg-[#2A1720]'
+                      : 'border-[#382D42] bg-[#211B29]'
+                  }`}
+                >
+                  <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+                    <div className="space-y-2 max-w-2xl">
+                      <div className="flex items-center gap-2.5">
+                        {ccSnapshot.state.killSwitchActive ? (
+                          <ShieldAlert className="w-5 h-5 text-[#F87171] shrink-0" />
+                        ) : (
+                          <ShieldCheck className="w-5 h-5 text-[#4ADE80] shrink-0" />
+                        )}
+                        <h2 className="text-lg font-semibold text-[#F7F3FA]">
+                          کلید توقف اضطراری رادیوی خودکار
+                        </h2>
+                      </div>
+                      <p className="text-sm font-medium text-[#F7F3FA]">
+                        وضعیت فعلی:{' '}
+                        {ccSnapshot.state.killSwitchActive
+                          ? 'توقف اضطراری فعال است — اجرای چرخهٔ روزانه، جدول برنامه و پل گفت‌وگو واقعاً مسدود شده‌اند.'
+                          : 'حالت آمادهٔ آزمایش — کنترل‌های ایمنی برقرار است و هیچ سرویس خارجی یا زمان‌بند زنده‌ای فعال نیست.'}
+                      </p>
+                      {ccSnapshot.state.killSwitchActive && ccSnapshot.state.killSwitchReason ? (
+                        <p className="text-xs text-[#FCA5A5] leading-6">
+                          دلیل ثبت‌شده: {ccSnapshot.state.killSwitchReason}
+                        </p>
+                      ) : null}
+                      {ccSnapshot.state.killSwitchUpdatedAt ? (
+                        <p className="text-xs text-[#AAA0B4] tabular-nums">
+                          آخرین تغییر: {new Date(ccSnapshot.state.killSwitchUpdatedAt).toLocaleString('fa-IR')}
+                          {' · '}
+                          توسط: {ccSnapshot.state.killSwitchUpdatedBy || 'اپراتور آزمایشی'}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="w-full lg:w-[360px] space-y-3 shrink-0">
+                      <input
+                        type="text"
+                        value={killReasonInput}
+                        onChange={(e) => setKillReasonInput(e.target.value)}
+                        placeholder="دلیل فعال یا غیرفعال‌سازی (اختیاری)"
+                        className="w-full h-10 px-3 rounded-lg bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] placeholder:text-[#8E8299] focus:outline-none focus:border-[#9B6BE0]"
+                      />
+                      <button
+                        type="button"
+                        disabled={ccBusy}
+                        onClick={() => handleToggleKillSwitch(!ccSnapshot.state.killSwitchActive)}
+                        className={`w-full h-11 inline-flex items-center justify-center gap-2 px-5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-50 transition-colors ${
+                          ccSnapshot.state.killSwitchActive
+                            ? 'bg-[#16A34A] hover:bg-[#15803D] text-white'
+                            : 'bg-[#DC2626] hover:bg-[#B91C1C] text-white'
+                        }`}
+                      >
+                        <OctagonX className="w-4 h-4" />
+                        <span>
+                          {ccSnapshot.state.killSwitchActive
+                            ? 'غیرفعال‌سازی توقف اضطراری'
+                            : 'فعال‌سازی توقف اضطراری واقعی'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Operational Verification Controls */}
+                  <div className="border-t border-[#382D42] pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-[#F7F3FA]">آزمون عملی مسدودسازی</p>
+                      <p className="text-xs text-[#AAA0B4]">
+                        کلید را فعال کنید و سپس یکی از دکمه‌ها را بزنید تا توقف واقعی عملیات در سرور تأیید شود.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                      <button
+                        type="button"
+                        disabled={ccBusy}
+                        onClick={handleTestDryCycle}
+                        className="h-10 inline-flex items-center gap-2 px-4 rounded-lg border border-[#382D42] bg-[#15121B] hover:border-[#9B6BE0] text-xs font-medium text-[#F7F3FA] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                      >
+                        <Play className="w-3.5 h-3.5" />
+                        <span>آزمون چرخهٔ روزانه</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={ccBusy}
+                        onClick={handleTestRadioPreviewGuard}
+                        className="h-10 inline-flex items-center gap-2 px-4 rounded-lg border border-[#382D42] bg-[#15121B] hover:border-[#9B6BE0] text-xs font-medium text-[#F7F3FA] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>آزمون پل گفت‌وگو</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {liveTestResult ? (
+                    <div
+                      role="status"
+                      className={`rounded-lg border px-4 py-3 text-xs leading-6 ${
+                        liveTestResult.ok
+                          ? 'border-[#16A34A]/50 bg-[#16A34A]/10 text-[#86EFAC]'
+                          : 'border-[#DC2626]/50 bg-[#DC2626]/10 text-[#FCA5A5]'
+                      }`}
+                    >
+                      <span className="font-semibold">{liveTestResult.label}</span>
+                      {' · '}
+                      <span className="tabular-nums">کد پاسخ: {liveTestResult.status}</span>
+                      {' · '}
+                      <span>{liveTestResult.message}</span>
+                    </div>
+                  ) : null}
+                </section>
+
+                {/* Full-width 4-column Tabular KPI Strip */}
+                <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="rounded-xl border border-[#382D42] bg-[#211B29] p-5 space-y-1.5">
+                    <p className="text-xs text-[#AAA0B4]">بودجهٔ باقیماندهٔ امروز</p>
+                    <p className="text-2xl font-bold text-[#F7F3FA] tabular-nums">
+                      ${ccSnapshot.safety.remainingBudgetUsd.toFixed(2)}
+                    </p>
+                    <p className="text-xs text-[#CEC6D6] tabular-nums">
+                      از سقف ${ccSnapshot.state.dailyBudgetCapUsd.toFixed(2)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#382D42] bg-[#211B29] p-5 space-y-1.5">
+                    <p className="text-xs text-[#AAA0B4]">سقف تولید روزانه</p>
+                    <p className="text-2xl font-bold text-[#F7F3FA] tabular-nums">
+                      {ccSnapshot.state.episodesProducedToday} / {ccSnapshot.state.maxEpisodesPerDay}
+                    </p>
+                    <p className="text-xs text-[#CEC6D6]">
+                      {ccSnapshot.safety.episodeCapReached ? 'سقف امروز تکمیل است' : 'ظرفیت آزمایشی باقی‌مانده'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#382D42] bg-[#211B29] p-5 space-y-1.5">
+                    <p className="text-xs text-[#AAA0B4]">عملیات متوقف‌شده</p>
+                    <p className="text-2xl font-bold text-[#F7F3FA] tabular-nums">
+                      {ccSnapshot.state.blockedOperationsCount}
+                    </p>
+                    <p className="text-xs text-[#CEC6D6] tabular-nums">
+                      چرخهٔ مجاز: {ccSnapshot.state.successfulDryCyclesCount}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#382D42] bg-[#211B29] p-5 space-y-1.5">
+                    <p className="text-xs text-[#AAA0B4]">نوبت‌های جدول روزانه</p>
+                    <p className="text-2xl font-bold text-[#F7F3FA] tabular-nums">
+                      {ccSnapshot.dailyPlan.filledApprovedSlots} / {ccSnapshot.dailyPlan.totalSlots}
+                    </p>
+                    <p className="text-xs text-[#CEC6D6] tabular-nums">
+                      رزرو ایمن: {ccSnapshot.dailyPlan.fallbackReserveSlots}
+                    </p>
+                  </div>
+                </section>
+
+                {/* 2-Column Workspace: Budget Monitor + Cron Blueprint */}
+                <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+                  <form
+                    onSubmit={handleSaveBudgetConfig}
+                    className="rounded-xl border border-[#382D42] bg-[#211B29] p-6 space-y-5 flex flex-col justify-between"
+                  >
+                    <div className="space-y-4">
+                      <div className="space-y-1">
+                        <h2 className="text-base font-semibold text-[#F7F3FA]">
+                          پایش و تنظیم سقف بودجهٔ آزمایشی
+                        </h2>
+                        <p className="text-xs text-[#AAA0B4]">
+                          مقادیر فقط در حافظهٔ ایزوله نگهداری می‌شوند و سرویس پولی خارجی در این محیط قفل است.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <label className="space-y-1.5 text-xs text-[#CEC6D6]">
+                          <span>سقف بودجهٔ روزانه (دلار)</span>
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.05"
+                            value={capInput}
+                            onChange={(e) => setCapInput(e.target.value)}
+                            className="w-full h-10 px-3 rounded-lg bg-[#15121B] border border-[#382D42] text-sm text-[#F7F3FA] tabular-nums focus:outline-none focus:border-[#9B6BE0]"
+                          />
+                        </label>
+                        <label className="space-y-1.5 text-xs text-[#CEC6D6]">
+                          <span>هزینهٔ شبیه‌سازی‌شدهٔ امروز (دلار)</span>
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.05"
+                            value={spentInput}
+                            onChange={(e) => setSpentInput(e.target.value)}
+                            className="w-full h-10 px-3 rounded-lg bg-[#15121B] border border-[#382D42] text-sm text-[#F7F3FA] tabular-nums focus:outline-none focus:border-[#9B6BE0]"
+                          />
+                        </label>
+                        <label className="space-y-1.5 text-xs text-[#CEC6D6]">
+                          <span>برآورد هزینهٔ اجرای بعدی (دلار)</span>
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.05"
+                            value={estCostInput}
+                            onChange={(e) => setEstCostInput(e.target.value)}
+                            className="w-full h-10 px-3 rounded-lg bg-[#15121B] border border-[#382D42] text-sm text-[#F7F3FA] tabular-nums focus:outline-none focus:border-[#9B6BE0]"
+                          />
+                        </label>
+                        <label className="space-y-1.5 text-xs text-[#CEC6D6]">
+                          <span>سقف تولید اپیزود در روز</span>
+                          <input
+                            type="number"
+                            min="0"
+                            max="24"
+                            step="1"
+                            value={maxEpInput}
+                            onChange={(e) => setMaxEpInput(e.target.value)}
+                            className="w-full h-10 px-3 rounded-lg bg-[#15121B] border border-[#382D42] text-sm text-[#F7F3FA] tabular-nums focus:outline-none focus:border-[#9B6BE0]"
+                          />
+                        </label>
+                        <label className="space-y-1.5 text-xs text-[#CEC6D6] sm:col-span-2">
+                          <span>تعداد تولید شبیه‌سازی‌شدهٔ امروز</span>
+                          <input
+                            type="number"
+                            min="0"
+                            max="24"
+                            step="1"
+                            value={prodEpInput}
+                            onChange={(e) => setProdEpInput(e.target.value)}
+                            className="w-full h-10 px-3 rounded-lg bg-[#15121B] border border-[#382D42] text-sm text-[#F7F3FA] tabular-nums focus:outline-none focus:border-[#9B6BE0]"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-xs text-[#AAA0B4]">
+                        هزینهٔ واقعی مصرف‌شده: <strong className="text-[#F7F3FA] tabular-nums">$0.00</strong>
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={ccBusy}
+                        className="h-10 px-5 rounded-lg bg-[#9B6BE0] hover:bg-[#B184EE] text-[#15121B] text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-50 transition-colors"
+                      >
+                        ذخیرهٔ سقف‌های آزمایشی
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="rounded-xl border border-[#382D42] bg-[#211B29] p-6 space-y-6 flex flex-col justify-between">
+                    <div className="space-y-4">
+                      <div className="space-y-1">
+                        <h2 className="text-base font-semibold text-[#F7F3FA]">
+                          طرح پیشنهادی زمان‌بندها (غیرفعال)
+                        </h2>
+                        <p className="text-xs text-[#AAA0B4]">
+                          هیچ زمان‌بندی روی کلودفلر مستقر نشده و همه فقط به‌عنوان طرح فنی نمایش داده می‌شوند.
+                        </p>
+                      </div>
+                      <div className="divide-y divide-[#382D42]">
+                        {ccSnapshot.cronBlueprint.map((item) => (
+                          <div key={item.id} className="py-3.5 space-y-1">
+                            <div className="flex items-center justify-between gap-3">
+                              <span dir="ltr" className="font-mono text-xs text-[#F0A7C8] tabular-nums">
+                                {item.cronExpressionUtc}
+                              </span>
+                              <span className="text-xs text-[#AAA0B4]">غیرفعال</span>
+                            </div>
+                            <p className="text-xs leading-6 text-[#CEC6D6]">{item.description}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {ccSnapshot.audioSummary ? (
+                      <div className="border-t border-[#382D42] pt-4 space-y-2">
+                        <h3 className="text-xs font-semibold text-[#F7F3FA]">خلاصهٔ بانک صوت تلفظ</h3>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#CEC6D6] tabular-nums">
+                          <span>فایل تأییدشده: {ccSnapshot.audioSummary.approvedPublicAssets}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>ضبط انسانی: {ccSnapshot.audioSummary.humanRecordings}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>نمونهٔ آزمایشی: {ccSnapshot.audioSummary.sampleFixtureAssets}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>در انتظار بازبینی: {ccSnapshot.audioSummary.pendingReviewAssets}</span>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                </section>
+
+                {/* Daily 11-Program Report Table */}
+                <section className="rounded-xl border border-[#382D42] bg-[#211B29] overflow-hidden">
+                  <div className="px-6 py-5 border-b border-[#382D42] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <h2 className="text-base font-semibold text-[#F7F3FA]">
+                        گزارش روزانهٔ جدول ۱۱ برنامه
+                      </h2>
+                      <p className="text-xs text-[#AAA0B4] tabular-nums">
+                        تاریخ: {ccSnapshot.dailyPlan.dateKey} · پوشش برنامه‌ها:{' '}
+                        {ccSnapshot.dailyPlan.programCoverageCount} از {ccSnapshot.dailyPlan.totalSlots}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 p-1 rounded-lg bg-[#15121B] border border-[#382D42] shrink-0">
+                      {(
+                        [
+                          { id: 'all', label: 'همه' },
+                          { id: 'fallback', label: 'رزرو ایمن' },
+                          { id: 'approved', label: 'تأییدشده' },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setSlotFilter(tab.id)}
+                          className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                            slotFilter === tab.id
+                              ? 'bg-[#2E2538] text-[#F7F3FA]'
+                              : 'text-[#AAA0B4] hover:text-[#F7F3FA]'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-right border-collapse">
+                      <thead>
+                        <tr className="border-b border-[#382D42] text-xs text-[#AAA0B4]">
+                          <th className="py-3 px-4 font-medium">ساعت</th>
+                          <th className="py-3 px-4 font-medium">برنامه</th>
+                          <th className="py-3 px-4 font-medium">مدت</th>
+                          <th className="py-3 px-4 font-medium">وضعیت نوبت</th>
+                          <th className="py-3 px-4 font-medium">عنوان / توضیح</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#382D42] text-xs">
+                        {ccSnapshot.dailyPlan.slots
+                          .filter((slot) => {
+                            if (slotFilter === 'fallback') return slot.isFallback;
+                            if (slotFilter === 'approved') return !slot.isFallback;
+                            return true;
+                          })
+                          .map((slot) => (
+                            <tr key={slot.slotIndex} className="hover:bg-[#292134] transition-colors">
+                              <td className="py-3 px-4 text-[#F7F3FA] tabular-nums whitespace-nowrap">
+                                {slot.timeLabel}
+                              </td>
+                              <td className="py-3 px-4 text-[#F7F3FA] whitespace-nowrap">
+                                {slot.programTitle}
+                              </td>
+                              <td className="py-3 px-4 text-[#CEC6D6] tabular-nums whitespace-nowrap">
+                                {slot.durationMinutes} دقیقه
+                              </td>
+                              <td
+                                className={`py-3 px-4 whitespace-nowrap font-medium ${
+                                  ccSnapshot.state.killSwitchActive
+                                    ? 'text-[#F87171]'
+                                    : slot.isFallback
+                                    ? 'text-[#FBBF24]'
+                                    : 'text-[#4ADE80]'
+                                }`}
+                              >
+                                {ccSnapshot.state.killSwitchActive
+                                  ? 'متوقف‌شده'
+                                  : slot.isFallback
+                                  ? 'رزرو ایمن'
+                                  : 'تأییدشده'}
+                              </td>
+                              <td className="py-3 px-4 text-[#CEC6D6] min-w-[260px]">
+                                {slot.episodeTitle}
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                    {ccSnapshot.dailyPlan.slots.filter((slot) =>
+                      slotFilter === 'approved' ? !slot.isFallback : slotFilter === 'fallback' ? slot.isFallback : true
+                    ).length === 0 ? (
+                      <div className="px-6 py-8 text-center text-xs text-[#AAA0B4]">
+                        در محیط ایزوله هیچ نوبت تأییدشده‌ی نهایی برای انتشار قطعی ثبت نشده است.
+                      </div>
+                    ) : null}
+                  </div>
+                </section>
+
+                {/* Audit Log Table */}
+                <section className="rounded-xl border border-[#382D42] bg-[#211B29] overflow-hidden">
+                  <div className="px-6 py-5 border-b border-[#382D42] space-y-1">
+                    <h2 className="text-base font-semibold text-[#F7F3FA]">
+                      دفتر رویدادها و مسدودسازی‌های ایمنی
+                    </h2>
+                    <p className="text-xs text-[#AAA0B4]">
+                      تمام تغییرات کلید توقف اضطراری، تنظیمات بودجه و درخواست‌های مسدودشده به‌ترتیب از جدیدترین ثبت می‌شوند.
+                    </p>
+                  </div>
+                  {ccSnapshot.state.auditLog.length === 0 ? (
+                    <div className="px-6 py-8 text-center text-xs text-[#AAA0B4]">
+                      هنوز رویدادی ثبت نشده است. کلید توقف اضطراری را فعال کنید یا یکی از آزمون‌های بالا را اجرا نمایید.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-right border-collapse">
+                        <thead>
+                          <tr className="border-b border-[#382D42] text-xs text-[#AAA0B4]">
+                            <th className="py-3 px-4 font-medium">زمان</th>
+                            <th className="py-3 px-4 font-medium">رویداد</th>
+                            <th className="py-3 px-4 font-medium">نتیجه</th>
+                            <th className="py-3 px-4 font-medium">عامل</th>
+                            <th className="py-3 px-4 font-medium">توضیح</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#382D42] text-xs">
+                          {ccSnapshot.state.auditLog.map((row) => (
+                            <tr key={row.id} className="hover:bg-[#292134] transition-colors">
+                              <td className="py-3 px-4 text-[#AAA0B4] tabular-nums whitespace-nowrap">
+                                {new Date(row.at).toLocaleTimeString('fa-IR')}
+                              </td>
+                              <td className="py-3 px-4 text-[#F7F3FA] whitespace-nowrap">
+                                {AUDIT_ACTION_LABELS_FA[row.action] || row.action}
+                              </td>
+                              <td
+                                className={`py-3 px-4 whitespace-nowrap font-medium ${
+                                  row.outcome === 'blocked'
+                                    ? 'text-[#F87171]'
+                                    : row.outcome === 'allowed'
+                                    ? 'text-[#4ADE80]'
+                                    : 'text-[#CEC6D6]'
+                                }`}
+                              >
+                                {AUDIT_OUTCOME_LABELS_FA[row.outcome]}
+                              </td>
+                              <td className="py-3 px-4 text-[#CEC6D6] whitespace-nowrap">{row.actor}</td>
+                              <td className="py-3 px-4 text-[#CEC6D6] min-w-[260px]">{row.reason}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </>
+            ) : null}
+          </div>
+        ) : slug ? (
+          /* DEDICATED ENTRY DETAIL VIEW (/pronunciation/:slug) */
           <div className="space-y-10">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#382D42] pb-5">
               <button
