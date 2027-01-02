@@ -14,9 +14,9 @@ export interface SiteConfig {
 export const DEFAULT_SITE_CONFIG: SiteConfig = {
   adBannerEnabled: true,
   adLeaderboardText:
-    'برای درج تبلیغات آموزشگاه‌ها، تجهیزات صدا و ساز با پشتیبانی تلگرام @studionavaa تماس بگیرید.',
+    'برای درج تبلیغات آموزشگاه‌ها، تجهیزات صدا و ساز با آیدی تلگرام @studionavaa تماس بگیرید.',
   adSponsorTitle:
-    'برای تبلیغات تجهیزات استودیویی، سازها و آموزشگاه‌های موسیقی و بیان با پشتیبانی تلگرام @studionavaa تماس بگیرید',
+    'برای تبلیغات تجهیزات استودیویی، سازها و آموزشگاه‌های موسیقی و بیان با آیدی تلگرام @studionavaa تماس بگیرید',
   adContactHandle: '@studionavaa',
   adContactUrl: 'https://t.me/studionavaa',
   adImageUrl: '',
@@ -63,19 +63,15 @@ export function sanitizeSiteConfig(input: unknown, base: SiteConfig = DEFAULT_SI
   const adBannerEnabled =
     typeof obj.adBannerEnabled === 'boolean' ? obj.adBannerEnabled : base.adBannerEnabled;
 
-  const relabelSupportHandle = (text: string) =>
-    text.replace(/با آیدی تلگرام @studionavaa/g, 'با پشتیبانی تلگرام @studionavaa');
-  const adLeaderboardText = relabelSupportHandle(
+  const adLeaderboardText =
     typeof obj.adLeaderboardText === 'string' && obj.adLeaderboardText.trim()
       ? sanitizeText(obj.adLeaderboardText, base.adLeaderboardText, 240)
-      : base.adLeaderboardText
-  );
+      : base.adLeaderboardText;
 
-  const adSponsorTitle = relabelSupportHandle(
+  const adSponsorTitle =
     typeof obj.adSponsorTitle === 'string' && obj.adSponsorTitle.trim()
       ? sanitizeText(obj.adSponsorTitle, base.adSponsorTitle, 240)
-      : base.adSponsorTitle
-  );
+      : base.adSponsorTitle;
 
   const adContactHandle = sanitizeHandle(obj.adContactHandle, base.adContactHandle);
   const adContactUrl = sanitizeSafeUrl(obj.adContactUrl, base.adContactUrl) || base.adContactUrl;
@@ -106,3 +102,10 @@ export function sanitizeSiteConfig(input: unknown, base: SiteConfig = DEFAULT_SI
     updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : base.updatedAt,
   };
 }
+
+export const TELEGRAM_CHANNEL_URL = 'https://t.me/+0MZoMlulyj8zZGM0';
+export const TELEGRAM_SUPPORT_HANDLE = '@studionavaa';
+export const TELEGRAM_SUPPORT_URL = 'https://t.me/studionavaa';
+export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@studio_nava';
+export const PODCAST_RSS_PATH = '/api/radio/rss.xml';
+

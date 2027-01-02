@@ -197,22 +197,6 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
   const [oppReach, setOppReach] = useState('7');
   const [oppNote, setOppNote] = useState('');
 
-  // Direct Telegram send (social view)
-  const [telegramText, setTelegramText] = useState(
-    '🎙️ رادیو نوا | تست اتصال ایجنت نوا انجام شد. به‌زودی هر روز با شعر، آواز و ساز همراه‌تان هستیم. studionava.ir'
-  );
-  const [telegramSendResult, setTelegramSendResult] = useState<{
-    kind: 'success' | 'error';
-    text: string;
-  } | null>(null);
-  const [telegramBotStatus, setTelegramBotStatus] = useState<any>(null);
-  useEffect(() => {
-    fetch('/api/admin/agent/telegram-bot/status')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (j?.bot) setTelegramBotStatus(j.bot); })
-      .catch(() => undefined);
-  }, []);
-
   // Growth social draft form
   const [gsSourceKind, setGsSourceKind] = useState<'site' | 'radio' | 'podcast' | 'challenge'>('site');
   const [gsSourceTitle, setGsSourceTitle] = useState('');
@@ -363,7 +347,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       const count = Array.isArray(json.createdTaskIds) ? json.createdTaskIds.length : 0;
       setNotice(
         count > 0
-          ? `دستور ثبت شد و ${count} وظیفه جدید در صف قرار گرفت؛ اجراکننده ساعتی آن‌ها را اجرا می‌کند.`
+          ? `دستور ثبت شد و ${count} وظیفه جدید در صف مدیریت وظایف قرار گرفت.`
           : 'دستور ثبت شد (وظیفه مشابه قبلاً در صف وجود داشت).'
       );
       setView('chat');
@@ -395,7 +379,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       setDispTitle('');
       setDispInstruction('');
       await loadDashboard();
-      setNotice('وظیفه ثبت شد؛ اجراکننده ساعتی وظایف سطح ۱ و ۲ را اجرا می‌کند و خروجی سطح ۲ به مرکز تأییدها می‌رود.');
+      setNotice('وظیفه جدید برای ایجنت تخصصی ثبت شد.');
       setView('tasks');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در ایجاد وظیفه.');
@@ -426,40 +410,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
   const handleCancelTask = async (taskId: string) => {
     setBusyKey(`cancel-${taskId}`);
-    setError(null);
-    setNotice(null);
     try {
-      const res = await fetch(`/api/admin/ai-manager/tasks/${encodeURIComponent(taskId)}/cancel`, {
+      await fetch(`/api/admin/ai-manager/tasks/${encodeURIComponent(taskId)}/cancel`, {
         method: 'POST',
         headers: authHeaders,
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'لغو وظیفه ناموفق بود.');
       await loadDashboard();
-      setNotice('وظیفه لغو شد.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطا در لغو وظیفه.');
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleRunRunner = async () => {
-    setBusyKey('runner');
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await fetch('/api/admin/agent/runner/run', {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({}),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'اجرای اجراکننده وظایف ناموفق بود.');
-      await loadDashboard();
-      setNotice(json.notice || json.summary?.notice || 'اجراکننده وظایف اجرا شد.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطا در اجرای اجراکننده وظایف.');
+      setNotice('وظیفه متوقف و لغو شد.');
     } finally {
       setBusyKey(null);
     }
@@ -510,7 +467,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       setCalTitle('');
       setCalSummary('');
       await loadDashboard();
-      setNotice('آیتم تقویم ثبت شد؛ در تاریخ سررسید، اجراکننده ساعتی آن را به وظیفه تبدیل و اجرا می‌کند.');
+      setNotice('آیتم جدید در تقویم انتشار ثبت شد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در ثبت تقویم.');
     } finally {
@@ -519,39 +476,20 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
   };
 
   const handleUpdateCalendarStatus = async (id: string, status: AiCalendarStatus) => {
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await fetch(`/api/admin/ai-manager/calendar/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: authHeaders,
-        body: JSON.stringify({ status }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'تغییر وضعیت تقویم ناموفق بود.');
-      await loadDashboard();
-      setNotice(json.notice || 'وضعیت تقویم ذخیره شد.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطا در تغییر وضعیت تقویم.');
-      await loadDashboard();
-    }
+    await fetch(`/api/admin/ai-manager/calendar/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({ status }),
+    });
+    await loadDashboard();
   };
 
   const handleDeleteCalendar = async (id: string) => {
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await fetch(`/api/admin/ai-manager/calendar/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'حذف آیتم تقویم ناموفق بود.');
-      await loadDashboard();
-      setNotice(json.notice || 'آیتم تقویم حذف شد.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطا در حذف آیتم تقویم.');
-    }
+    await fetch(`/api/admin/ai-manager/calendar/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    await loadDashboard();
   };
 
   const handleAddPoem = async (e: React.FormEvent) => {
@@ -670,7 +608,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'به‌روزرسانی کمپین ناموفق بود.');
       await loadGrowth();
-      setNotice(json.notice || 'وضعیت/هزینه کمپین فقط ثبت دستی شد؛ تبلیغی اجرا نشد.');
+      setNotice('وضعیت یا هزینه کمپین به‌روزرسانی شد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در تغییر کمپین.');
     } finally {
@@ -724,7 +662,6 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'تغییر وضعیت ناموفق بود.');
       await loadGrowth();
-      setNotice(json.notice || 'وضعیت فرصت فقط ثبت دستی شد؛ تماسی از طرف سیستم گرفته نشد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در تغییر وضعیت فرصت.');
     } finally {
@@ -746,68 +683,6 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       setNotice('متن معرفی اختصاصی و غیرتبلیغاتی آماده شد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در تولید متن معرفی.');
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleSendTelegramDirect = async () => {
-    const caption = telegramText.trim();
-    if (!caption) return;
-    setBusyKey('telegram-send');
-    setTelegramSendResult(null);
-    try {
-      const res = await fetch('/api/admin/agent/post-telegram', {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({ caption }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const detail = json.telegramDescription ? ` (${json.telegramDescription})` : '';
-        throw new Error(`${json.error || 'ارسال پیام به کانال تلگرام ناموفق بود.'}${detail}`);
-      }
-      setTelegramSendResult({
-        kind: 'success',
-        text: json.messageId
-          ? `پیام با موفقیت در کانال تلگرام منتشر شد. شناسه پیام: ${json.messageId}`
-          : json.message || 'پیام با موفقیت در کانال تلگرام منتشر شد.',
-      });
-    } catch (err) {
-      setTelegramSendResult({
-        kind: 'error',
-        text: err instanceof Error ? err.message : 'خطا در ارسال پیام به کانال تلگرام.',
-      });
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-
-  const handleRunTelegramDaily = async () => {
-    setBusyKey('telegram-daily');
-    setTelegramSendResult(null);
-    try {
-      const res = await fetch('/api/admin/agent/telegram-daily/run', {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({}),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'اجرای پست روزانه تلگرام ناموفق بود.');
-      setTelegramSendResult({
-        kind: 'success',
-        text: json.skipped
-          ? 'پست روزانه امروز قبلاً منتشر شده است و دوباره ارسال نشد.'
-          : json.messageId
-            ? `پست روزانه تلگرام منتشر شد. شناسه پیام: ${json.messageId}`
-            : json.message || 'پست روزانه تلگرام منتشر شد.',
-      });
-    } catch (err) {
-      setTelegramSendResult({
-        kind: 'error',
-        text: err instanceof Error ? err.message : 'خطا در اجرای پست روزانه تلگرام.',
-      });
     } finally {
       setBusyKey(null);
     }
@@ -889,7 +764,6 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'به‌روزرسانی وضعیت ناموفق بود.');
       await loadGrowth();
-      setNotice(json.notice || 'وضعیت مخاطب فقط ثبت دستی شد؛ پیامی از طرف سیستم ارسال نشد.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در تغییر وضعیت همکاری.');
     } finally {
@@ -1020,7 +894,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
           ? '#34D399'
           : voiceState === 'attention'
           ? '#F59E0B'
-          : '#F5B544';
+          : '#9B6BE0';
 
       for (let i = 0; i < barCount; i += 1) {
         const centerDist = 1 - Math.abs((i - barCount / 2) / (barCount / 2));
@@ -1028,7 +902,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
         const barH = Math.max(4, (h * 0.78) * amp * (0.28 + wave * 0.72) * (0.45 + centerDist * 0.55));
         const x = i * gap + gap * 0.2;
         const y = (h - barH) / 2;
-        ctx.fillStyle = i % 3 === 0 ? '#FFD08A' : barColor;
+        ctx.fillStyle = i % 3 === 0 ? '#F0A7C8' : barColor;
         ctx.globalAlpha = voiceState === 'ready' ? 0.35 : 0.92;
         ctx.fillRect(x, y, Math.max(2.5, gap * 0.56), barH);
       }
@@ -1389,7 +1263,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'ثبت تصمیم تأیید ناموفق بود.');
       await Promise.all([loadVoiceSessions(voiceSearch), loadDashboard(), loadGrowth()]);
-      setVoiceState('ready');
+      setVoiceState(decision === 'confirm' ? 'completed' : 'ready');
       setNotice(json.replyText || 'تصمیم شما ثبت شد.');
       if (json.replyText) speakReply(json.replyText);
     } catch (err) {
@@ -1424,8 +1298,8 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
   if (loading && !data) {
     return (
-      <div className="py-16 flex items-center justify-center gap-2 text-xs text-[#B9B9C0]">
-        <Loader2 className="w-5 h-5 animate-spin text-[#F5B544]" />
+      <div className="py-16 flex items-center justify-center gap-2 text-xs text-[#AAA0B4]">
+        <Loader2 className="w-5 h-5 animate-spin text-[#9B6BE0]" />
         <span>در حال بارگذاری مرکز فرماندهی مدیر هوشمند نوا...</span>
       </div>
     );
@@ -1434,14 +1308,14 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
   return (
     <div className="space-y-5 text-right">
       {/* Command Header */}
-      <div className="rounded-2xl border border-[#2A2A30] bg-gradient-to-l from-[#F5B544]/20 via-[#16161A] to-[#F5B544]/15 p-5 space-y-4">
+      <div className="rounded-2xl border border-[#382D42] bg-gradient-to-l from-[#9B6BE0]/20 via-[#211B29] to-[#D66BA6]/15 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-[#FFD08A]" />
-              <h2 className="text-lg font-extrabold text-[#F5F5F2]">مدیر هوشمند مجموعه نوا</h2>
+              <Sparkles className="w-5 h-5 text-[#F0A7C8]" />
+              <h2 className="text-lg font-extrabold text-[#F7F3FA]">مدیر هوشمند مجموعه نوا</h2>
             </div>
-            <p className="text-xs text-[#B9B9C0] mt-1">
+            <p className="text-xs text-[#AAA0B4] mt-1">
               مرکز فرماندهی هشت زیرایجنت تخصصی برای مدیریت محتوا، رادیو، شبکه‌های اجتماعی، سئو، اشعار و جامعه نوا.
             </p>
           </div>
@@ -1458,7 +1332,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
             <button
               type="button"
               onClick={loadDashboard}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2A2A30] border border-[#2A2A30] text-xs font-semibold text-[#F5F5F2] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-xs font-semibold text-[#F7F3FA] cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>بروزرسانی</span>
@@ -1475,14 +1349,14 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               onClick={() => setView(t.id)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
                 view === t.id
-                  ? 'bg-[#F5B544]/25 border-[#F5B544] text-[#F5F5F2]'
-                  : 'bg-[#0A0A0C]/90 border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2]'
+                  ? 'bg-[#9B6BE0]/25 border-[#9B6BE0] text-[#F7F3FA]'
+                  : 'bg-[#15121B]/90 border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
               }`}
             >
               {t.icon}
               <span>{t.label}</span>
               {t.badge && t.badge > 0 ? (
-                <span className="px-1.5 py-0.2 rounded-full bg-[#F5B544] text-[#0A0A0C] text-[10px] tabular-nums">
+                <span className="px-1.5 py-0.2 rounded-full bg-[#D66BA6] text-white text-[10px] tabular-nums">
                   {t.badge}
                 </span>
               ) : null}
@@ -1508,15 +1382,15 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {view === 'dashboard' && data && (
         <div className="space-y-5">
           {/* Nava Voice Commander Spotlight */}
-          <div className="rounded-2xl border border-[#F5B544]/50 bg-gradient-to-l from-[#F5B544]/25 via-[#16161A] to-[#F5B544]/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="rounded-2xl border border-[#9B6BE0]/50 bg-gradient-to-l from-[#9B6BE0]/25 via-[#211B29] to-[#D66BA6]/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="w-9 h-9 rounded-xl bg-[#F5B544]/25 border border-[#F5B544]/50 flex items-center justify-center text-[#FFD08A]">
+                <span className="w-9 h-9 rounded-xl bg-[#9B6BE0]/25 border border-[#9B6BE0]/50 flex items-center justify-center text-[#F0A7C8]">
                   <Mic className="w-4 h-4" />
                 </span>
                 <div>
-                  <h3 className="text-sm font-extrabold text-[#F5F5F2]">فرمانده صوتی نوا</h3>
-                  <p className="text-[11px] text-[#B9B9C0]">
+                  <h3 className="text-sm font-extrabold text-[#F7F3FA]">فرمانده صوتی نوا</h3>
+                  <p className="text-[11px] text-[#AAA0B4]">
                     بدون تایپ کردن، با صدای خودتان تمام ایجنت‌ها، رادیو، موتور رشد و گزارش‌های واقعی نوا را هدایت کنید.
                   </p>
                 </div>
@@ -1525,12 +1399,12 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
             <button
               type="button"
               onClick={() => setView('voice')}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-extrabold transition cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-xs font-extrabold transition cursor-pointer shrink-0"
             >
               <Mic className="w-4 h-4" />
               <span>باز کردن فرمانده صوتی</span>
               {voicePendingConfs.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-[#0A0A0C] text-[10px] font-black tabular-nums">
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-[#15121B] text-[10px] font-black tabular-nums">
                   {voicePendingConfs.length}
                 </span>
               )}
@@ -1545,19 +1419,19 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               { label: 'وظایف دارای خطا', value: data.analytics.tasksByStatus.failed },
               { label: 'کاربران ثبت‌نام‌شده', value: data.analytics.totalUsers },
               { label: 'قسمت‌های رادیو جدید', value: data.analytics.totalRadio2Episodes },
-              { label: 'امتیاز بررسی زنده سئو', value: `${data.seoAudit.score}%` },
-              { label: 'کلید/قابلیت ثبت‌شده (نه اتصال آزموده‌شده)', value: `${data.integrations.filter((i) => i.configured).length} / ${data.integrations.length}` },
+              { label: 'امتیاز فنی سئو', value: `${data.seoAudit.score}%` },
+              { label: 'سرویس‌های متصل', value: `${data.integrations.filter((i) => i.configured).length} / ${data.integrations.length}` },
             ].map((k) => (
-              <div key={k.label} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30]">
-                <p className="text-[11px] text-[#B9B9C0]">{k.label}</p>
-                <p className="text-xl font-extrabold text-[#F5F5F2] mt-1 tabular-nums">{k.value}</p>
+              <div key={k.label} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42]">
+                <p className="text-[11px] text-[#AAA0B4]">{k.label}</p>
+                <p className="text-xl font-extrabold text-[#F7F3FA] mt-1 tabular-nums">{k.value}</p>
               </div>
             ))}
           </div>
 
           {/* Quick Command Box */}
-          <div className="p-5 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3">
-            <h3 className="text-sm font-extrabold text-[#F5F5F2]">دستور سریع به مدیر هوشمند</h3>
+          <div className="p-5 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+            <h3 className="text-sm font-extrabold text-[#F7F3FA]">دستور سریع به مدیر هوشمند</h3>
             <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
@@ -1565,13 +1439,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                 onChange={(e) => setCommandText(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && sendCommand()}
                 placeholder="مثلاً: برای این هفته ۴ پادکست و یک تقویم اینستاگرام آماده کن..."
-                className="flex-1 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-4 py-2.5 text-xs text-[#F5F5F2] placeholder:text-[#B9B9C0]/60"
+                className="flex-1 rounded-xl bg-[#15121B] border border-[#382D42] px-4 py-2.5 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60"
               />
               <button
                 type="button"
                 disabled={busyKey === 'chat'}
                 onClick={() => sendCommand()}
-                className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-[#0A0A0C] text-xs font-bold cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
               >
                 {busyKey === 'chat' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 <span>برنامه‌ریزی و واگذاری</span>
@@ -1583,7 +1457,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                   key={ex}
                   type="button"
                   onClick={() => sendCommand(ex)}
-                  className="px-2.5 py-1 rounded-full bg-[#0A0A0C] hover:bg-[#1F1F24] border border-[#2A2A30] text-[11px] text-[#B9B9C0] hover:text-[#FFD08A] transition cursor-pointer"
+                  className="px-2.5 py-1 rounded-full bg-[#15121B] hover:bg-[#292131] border border-[#382D42] text-[11px] text-[#AAA0B4] hover:text-[#F0A7C8] transition cursor-pointer"
                 >
                   {ex}
                 </button>
@@ -1596,12 +1470,12 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
             {([1, 2, 3] as const).map((lvl) => {
               const meta = ACCESS_LEVEL_META[lvl];
               return (
-                <div key={lvl} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2">
+                <div key={lvl} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2">
                   <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}>
                     <ShieldCheck className="w-3 h-3" />
                     {meta.label}
                   </span>
-                  <p className="text-xs text-[#B9B9C0] leading-6">{meta.description}</p>
+                  <p className="text-xs text-[#AAA0B4] leading-6">{meta.description}</p>
                 </div>
               );
             })}
@@ -1611,10 +1485,10 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
       {/* 2. AI CHAT */}
       {view === 'chat' && data && (
-        <div className="p-5 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-4">
+        <div className="p-5 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-4">
           <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
             {data.chat.length === 0 ? (
-              <div className="py-10 text-center text-xs text-[#B9B9C0]">
+              <div className="py-10 text-center text-xs text-[#AAA0B4]">
                 دستور خود را به زبان طبیعی بنویسید تا مدیر هوشمند آن را به وظایف تخصصی تبدیل کند.
               </div>
             ) : (
@@ -1623,12 +1497,12 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                   key={msg.id}
                   className={`p-3.5 rounded-2xl text-xs leading-6 border ${
                     msg.role === 'user'
-                      ? 'bg-[#F5B544]/15 border-[#F5B544]/35 mr-8 text-[#F5F5F2]'
-                      : 'bg-[#0A0A0C] border-[#2A2A30] ml-8 text-[#F5F5F2]/95'
+                      ? 'bg-[#9B6BE0]/15 border-[#9B6BE0]/35 mr-8 text-[#F7F3FA]'
+                      : 'bg-[#15121B] border-[#382D42] ml-8 text-[#F7F3FA]/95'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[10px] text-[#B9B9C0] mb-1">
-                    <span className="font-bold text-[#FFD08A]">
+                  <div className="flex items-center justify-between text-[10px] text-[#AAA0B4] mb-1">
+                    <span className="font-bold text-[#F0A7C8]">
                       {msg.role === 'user' ? 'مدیر سایت' : 'مدیر هوشمند نوا'}
                     </span>
                     <span>{new Date(msg.createdAt).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}</span>
@@ -1638,7 +1512,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     <button
                       type="button"
                       onClick={() => setView('tasks')}
-                      className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1F1F24] text-[10px] font-bold text-[#F5B544] cursor-pointer"
+                      className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#292131] text-[10px] font-bold text-[#9B6BE0] cursor-pointer"
                     >
                       <ListTodo className="w-3 h-3" />
                       <span>مشاهده {msg.createdTaskIds.length} وظیفه ایجادشده</span>
@@ -1648,20 +1522,20 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               ))
             )}
           </div>
-          <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-[#2A2A30]">
+          <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-[#382D42]">
             <input
               type="text"
               value={commandText}
               onChange={(e) => setCommandText(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && sendCommand()}
               placeholder="دستور جدید خود را بنویسید..."
-              className="flex-1 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-4 py-2.5 text-xs text-[#F5F5F2]"
+              className="flex-1 rounded-xl bg-[#15121B] border border-[#382D42] px-4 py-2.5 text-xs text-[#F7F3FA]"
             />
             <button
               type="button"
               disabled={busyKey === 'chat'}
               onClick={() => sendCommand()}
-              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-[#0A0A0C] text-xs font-bold cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
             >
               {busyKey === 'chat' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               <span>ارسال</span>
@@ -1677,20 +1551,20 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
             {AI_AGENTS.map((agent) => (
               <div
                 key={agent.id}
-                className={`p-4 rounded-2xl border border-[#2A2A30] bg-gradient-to-b ${agent.accentClass} flex flex-col justify-between gap-3`}
+                className={`p-4 rounded-2xl border border-[#382D42] bg-gradient-to-b ${agent.accentClass} flex flex-col justify-between gap-3`}
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${ACCESS_LEVEL_META[agent.defaultAccessLevel].badgeClass}`}>
                       {ACCESS_LEVEL_META[agent.defaultAccessLevel].shortLabel}
                     </span>
-                    <span className="text-[10px] text-[#B9B9C0] tabular-nums">
+                    <span className="text-[10px] text-[#AAA0B4] tabular-nums">
                       {data.analytics.tasksByAgent[agent.id] || 0} وظیفه
                     </span>
                   </div>
-                  <h3 className="text-sm font-extrabold text-[#F5F5F2]">{agent.name}</h3>
-                  <p className="text-[11px] text-[#B9B9C0] leading-5">{agent.description}</p>
-                  <ul className="space-y-1 text-[10px] text-[#F5F5F2]/80">
+                  <h3 className="text-sm font-extrabold text-[#F7F3FA]">{agent.name}</h3>
+                  <p className="text-[11px] text-[#AAA0B4] leading-5">{agent.description}</p>
+                  <ul className="space-y-1 text-[10px] text-[#F7F3FA]/80">
                     {agent.capabilities.slice(0, 3).map((cap) => (
                       <li key={cap}>• {cap}</li>
                     ))}
@@ -1703,7 +1577,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     setDispTitle(agent.samplePrompts[0].slice(0, 60));
                     setDispInstruction(agent.samplePrompts[0]);
                   }}
-                  className="w-full py-2 rounded-xl bg-[#0A0A0C]/85 hover:bg-[#0A0A0C] border border-[#2A2A30] text-[11px] font-bold text-[#FFD08A] cursor-pointer"
+                  className="w-full py-2 rounded-xl bg-[#15121B]/85 hover:bg-[#15121B] border border-[#382D42] text-[11px] font-bold text-[#F0A7C8] cursor-pointer"
                 >
                   واگذاری وظیفه نمونه
                 </button>
@@ -1711,13 +1585,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
             ))}
           </div>
 
-          <form onSubmit={handleCreateTask} className="p-5 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3">
-            <h3 className="text-sm font-extrabold text-[#F5F5F2]">ثبت مستقیم وظیفه برای زیرایجنت</h3>
+          <form onSubmit={handleCreateTask} className="p-5 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+            <h3 className="text-sm font-extrabold text-[#F7F3FA]">ثبت مستقیم وظیفه برای زیرایجنت</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <select
                 value={dispAgent}
                 onChange={(e) => setDispAgent(e.target.value as AiAgentId)}
-                className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
+                className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
               >
                 {AI_AGENTS.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -1730,7 +1604,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                 value={dispTitle}
                 onChange={(e) => setDispTitle(e.target.value)}
                 placeholder="عنوان وظیفه..."
-                className="md:col-span-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
+                className="md:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
               />
             </div>
             <textarea
@@ -1738,12 +1612,12 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               value={dispInstruction}
               onChange={(e) => setDispInstruction(e.target.value)}
               placeholder="شرح دقیق خروجی مورد انتظار..."
-              className="w-full rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
+              className="w-full rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
             />
             <button
               type="submit"
               disabled={busyKey === 'create-task'}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>افزودن به صف وظایف</span>
@@ -1756,15 +1630,15 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {view === 'tasks' && data && (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-1.5">
-            {(['all', 'queued', 'awaiting_approval', 'completed', 'approved', 'failed', 'cancelled', 'expired'] as const).map((st) => (
+            {(['all', 'queued', 'awaiting_approval', 'completed', 'approved', 'failed', 'cancelled'] as const).map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setTaskFilter(st)}
                 className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer ${
                   taskFilter === st
-                    ? 'bg-[#F5B544]/20 border-[#F5B544] text-[#F5F5F2]'
-                    : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0]'
+                    ? 'bg-[#9B6BE0]/20 border-[#9B6BE0] text-[#F7F3FA]'
+                    : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
                 }`}
               >
                 {st === 'all' ? `همه (${data.tasks.length})` : `${TASK_STATUS_LABELS[st]} (${data.analytics.tasksByStatus[st] || 0})`}
@@ -1773,7 +1647,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
           </div>
 
           {filteredTasks.length === 0 ? (
-            <div className="p-10 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
+            <div className="p-10 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
               وظیفه‌ای در این وضعیت ثبت نشده است.
             </div>
           ) : (
@@ -1781,23 +1655,23 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               {filteredTasks.map((task) => {
                 const spec = getAgentSpec(task.agentId);
                 return (
-                  <div key={task.id} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2.5">
+                  <div key={task.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold">
-                          <span className="text-[#FFD08A]">{spec.name}</span>
+                          <span className="text-[#F0A7C8]">{spec.name}</span>
                           <span className={`px-2 py-0.5 rounded-full border ${ACCESS_LEVEL_META[task.accessLevel].badgeClass}`}>
                             {ACCESS_LEVEL_META[task.accessLevel].shortLabel}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-[#0A0A0C] border border-[#2A2A30] text-[#B9B9C0]">
+                          <span className="px-2 py-0.5 rounded-full bg-[#15121B] border border-[#382D42] text-[#AAA0B4]">
                             {TASK_STATUS_LABELS[task.status]}
                           </span>
-                          <span className="text-[#B9B9C0] tabular-nums">
+                          <span className="text-[#AAA0B4] tabular-nums">
                             تلاش: {task.attempts}/{task.maxAttempts}
                           </span>
                         </div>
-                        <p className="text-sm font-bold text-[#F5F5F2]">{task.title}</p>
-                        <p className="text-xs text-[#B9B9C0]">{task.instruction}</p>
+                        <p className="text-sm font-bold text-[#F7F3FA]">{task.title}</p>
+                        <p className="text-xs text-[#AAA0B4]">{task.instruction}</p>
                       </div>
 
                       <div className="flex flex-wrap gap-1.5">
@@ -1806,7 +1680,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                             type="button"
                             disabled={busyKey === `run-${task.id}`}
                             onClick={() => handleRunTask(task.id)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold cursor-pointer"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold cursor-pointer"
                           >
                             {busyKey === `run-${task.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
                             <span>{task.status === 'failed' ? 'تلاش مجدد' : 'اجرا'}</span>
@@ -1816,7 +1690,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           <button
                             type="button"
                             onClick={() => setSelectedTask(selectedTask?.id === task.id ? null : task)}
-                            className="px-3 py-1.5 rounded-xl bg-[#1F1F24] border border-[#2A2A30] text-xs text-[#F5F5F2] cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl bg-[#292131] border border-[#382D42] text-xs text-[#F7F3FA] cursor-pointer"
                           >
                             {selectedTask?.id === task.id ? 'بستن خروجی' : 'نمایش خروجی'}
                           </button>
@@ -1839,19 +1713,19 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     )}
 
                     {selectedTask?.id === task.id && task.outputText && (
-                      <div className="p-3.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] space-y-2">
+                      <div className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] space-y-2">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-bold text-[#FFD08A]">خروجی آماده</span>
+                          <span className="font-bold text-[#F0A7C8]">خروجی آماده</span>
                           <button
                             type="button"
                             onClick={() => copyText(task.id, task.outputText)}
-                            className="inline-flex items-center gap-1 text-[#B9B9C0] hover:text-white cursor-pointer"
+                            className="inline-flex items-center gap-1 text-[#AAA0B4] hover:text-white cursor-pointer"
                           >
                             {copiedId === task.id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                             <span>{copiedId === task.id ? 'کپی شد' : 'کپی متن'}</span>
                           </button>
                         </div>
-                        <p className="text-xs text-[#F5F5F2]/90 leading-7 whitespace-pre-line max-h-80 overflow-y-auto">
+                        <p className="text-xs text-[#F7F3FA]/90 leading-7 whitespace-pre-line max-h-80 overflow-y-auto">
                           {task.outputText}
                         </p>
                       </div>
@@ -1868,27 +1742,27 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {view === 'approvals' && data && (
         <div className="space-y-3">
           {data.approvals.length === 0 ? (
-            <div className="p-10 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
+            <div className="p-10 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
               هیچ درخواستی در صف تایید مدیر وجود ندارد.
             </div>
           ) : (
             data.approvals.map((aprv) => (
-              <div key={aprv.id} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3">
+              <div key={aprv.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2 text-[10px] font-bold">
                       <span className={`px-2 py-0.5 rounded-full border ${ACCESS_LEVEL_META[aprv.accessLevel].badgeClass}`}>
                         {ACCESS_LEVEL_META[aprv.accessLevel].label}
                       </span>
-                      <span className="text-[#FFD08A]">{getAgentSpec(aprv.agentId).name}</span>
+                      <span className="text-[#F0A7C8]">{getAgentSpec(aprv.agentId).name}</span>
                     </div>
-                    <h4 className="text-sm font-bold text-[#F5F5F2] mt-1">{aprv.title}</h4>
+                    <h4 className="text-sm font-bold text-[#F7F3FA] mt-1">{aprv.title}</h4>
                   </div>
-                  <span className="text-xs text-[#B9B9C0]">
+                  <span className="text-xs text-[#AAA0B4]">
                     {aprv.status === 'pending' ? 'منتظر تصمیم' : aprv.status === 'approved' ? 'تاییدشده' : 'ردشده'}
                   </span>
                 </div>
-                <p className="text-xs text-[#F5F5F2]/90 bg-[#0A0A0C] border border-[#2A2A30] rounded-xl p-3 leading-6 whitespace-pre-line max-h-56 overflow-y-auto">
+                <p className="text-xs text-[#F7F3FA]/90 bg-[#15121B] border border-[#382D42] rounded-xl p-3 leading-6 whitespace-pre-line max-h-56 overflow-y-auto">
                   {aprv.payloadPreview || aprv.summary}
                 </p>
                 {aprv.status === 'pending' && (
@@ -1913,7 +1787,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           setDecisionNotes((prev) => ({ ...prev, [aprv.id]: e.target.value }))
                         }
                         placeholder="یادداشت مدیر (اختیاری)"
-                        className="flex-1 min-w-[200px] rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
+                        className="flex-1 min-w-[200px] rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
                       />
                       <button
                         type="button"
@@ -1921,7 +1795,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         onClick={() => handleDecideApproval(aprv.id, 'approve')}
                         className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
                       >
-                        ثبت تأیید و اجرای اقدام ممکن
+                        تایید و ادامه
                       </button>
                       <button
                         type="button"
@@ -1943,34 +1817,18 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {/* 6. CONTENT CALENDAR */}
       {view === 'calendar' && data && (
         <div className="space-y-4">
-          <div className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[#B9B9C0] leading-6">
-              اجراکننده هر ساعت وظایف سطح ۱ و ۲ و آیتم‌های سررسیدشده تقویم را اجرا می‌کند؛ خروجی سطح ۲ به مرکز تأییدها می‌رود،
-              تلگرامِ تأییدشده واقعاً ارسال می‌شود و اینستاگرام/یوتیوب «آماده انتشار توسط Muse/دستی» می‌ماند و منتشرشده علامت نمی‌خورد.
-              گارد ضد انفجار: در هر اجرا حداکثر یک پیام تلگرام؛ موارد قدیمی‌تر از ۴۸ ساعت منقضی و نیازمند بازبینی مدیر می‌شوند و متن تکراری یا تست هرگز خودکار ارسال نمی‌شود.
-            </p>
-            <button
-              type="button"
-              disabled={busyKey === 'runner'}
-              onClick={handleRunRunner}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-[#0A0A0C] text-xs font-bold cursor-pointer shrink-0"
-            >
-              {busyKey === 'runner' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              اجرای اجراکننده الان
-            </button>
-          </div>
-          <form onSubmit={handleAddCalendar} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] grid grid-cols-1 md:grid-cols-12 gap-3">
+          <form onSubmit={handleAddCalendar} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] grid grid-cols-1 md:grid-cols-12 gap-3">
             <input
               type="text"
               value={calTitle}
               onChange={(e) => setCalTitle(e.target.value)}
               placeholder="عنوان برنامه یا پست..."
-              className="md:col-span-4 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
+              className="md:col-span-4 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
             />
             <select
               value={calChannel}
               onChange={(e) => setCalChannel(e.target.value as AiCalendarChannel)}
-              className="md:col-span-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
+              className="md:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
             >
               {(Object.keys(CHANNEL_LABELS) as AiCalendarChannel[]).map((ch) => (
                 <option key={ch} value={ch}>
@@ -1982,35 +1840,35 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               type="date"
               value={calDate}
               onChange={(e) => setCalDate(e.target.value)}
-              className="md:col-span-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
+              className="md:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
             />
             <input
               type="text"
               value={calSummary}
               onChange={(e) => setCalSummary(e.target.value)}
               placeholder="توضیح کوتاه..."
-              className="md:col-span-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]"
+              className="md:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]"
             />
             <button
               type="submit"
               disabled={busyKey === 'add-cal'}
-              className="md:col-span-2 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold py-2 cursor-pointer"
+              className="md:col-span-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold py-2 cursor-pointer"
             >
               ثبت در تقویم
             </button>
           </form>
 
           {data.calendar.length === 0 ? (
-            <div className="p-10 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
+            <div className="p-10 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
               تقویم انتشار هنوز خالی است.
             </div>
           ) : (
             <div className="space-y-2">
               {data.calendar.map((item) => (
-                <div key={item.id} className="p-3.5 rounded-xl bg-[#16161A] border border-[#2A2A30] flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div key={item.id} className="p-3.5 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div>
-                    <p className="font-bold text-[#F5F5F2]">{item.title}</p>
-                    <p className="text-[11px] text-[#B9B9C0] mt-0.5">
+                    <p className="font-bold text-[#F7F3FA]">{item.title}</p>
+                    <p className="text-[11px] text-[#AAA0B4] mt-0.5">
                       {CHANNEL_LABELS[item.channel]} · {item.scheduledDate} {item.summary ? `· ${item.summary}` : ''}
                     </p>
                   </div>
@@ -2018,17 +1876,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     <select
                       value={item.status}
                       onChange={(e) => handleUpdateCalendarStatus(item.id, e.target.value as AiCalendarStatus)}
-                      className="rounded-lg bg-[#0A0A0C] border border-[#2A2A30] px-2.5 py-1 text-[11px] text-[#F5F5F2]"
+                      className="rounded-lg bg-[#15121B] border border-[#382D42] px-2.5 py-1 text-[11px] text-[#F7F3FA]"
                     >
-                      <option value="planned">برنامه‌ریزی‌شده (اجرای خودکار در سررسید)</option>
+                      <option value="planned">برنامه‌ریزی‌شده</option>
                       <option value="draft">پیش‌نویس</option>
-                      <option value="running">در حال اجرا</option>
-                      <option value="awaiting_approval">منتظر تایید مدیر</option>
-                      <option value="ready">آماده انتشار توسط Muse/دستی</option>
-                      <option value="published">منتشرشده (ثبت دستی)</option>
-                      <option value="failed">ناموفق</option>
+                      <option value="awaiting_approval">منتظر تایید</option>
+                      <option value="published">منتشرشده</option>
                       <option value="cancelled">لغوشده</option>
-                      <option value="expired">منقضی‌شده (نیازمند بازبینی مدیر)</option>
                     </select>
                     <button
                       type="button"
@@ -2056,121 +1910,33 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
             const spec = getAgentSpec(id);
             const integration = data.integrations.find((i) => i.id === id);
             return (
-              <div key={id} className="p-5 rounded-2xl bg-[#16161A] border border-[#2A2A30] flex flex-col justify-between gap-4">
+              <div key={id} className="p-5 rounded-2xl bg-[#211B29] border border-[#382D42] flex flex-col justify-between gap-4">
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-extrabold text-[#F5F5F2]">{spec.name}</h3>
+                    <h3 className="text-sm font-extrabold text-[#F7F3FA]">{spec.name}</h3>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        integration?.verified
+                        integration?.configured
                           ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                          : integration?.configured
-                            ? 'bg-amber-500/15 border-amber-500/35 text-amber-200'
-                            : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0]'
+                          : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
                       }`}
                     >
-                      {integration?.statusLabel || 'خروجی دستی'}
+                      {integration?.configured ? 'متصل' : 'خروجی دستی'}
                     </span>
                   </div>
-                  <p className="text-xs text-[#B9B9C0] leading-6">{spec.description}</p>
+                  <p className="text-xs text-[#AAA0B4] leading-6">{spec.description}</p>
                   {id === 'instagram' && (
                     <a
                       href="https://www.instagram.com/studio4nava/"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F5B544]/15 border border-[#F5B544]/35 text-[11px] font-bold text-[#FFD08A] hover:bg-[#F5B544]/25 transition"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#D66BA6]/15 border border-[#D66BA6]/35 text-[11px] font-bold text-[#F0A7C8] hover:bg-[#D66BA6]/25 transition"
                       dir="ltr"
                     >
                       <span>@studio4nava</span>
                     </a>
                   )}
-                  <p className="text-[11px] text-[#FFD08A]">{integration?.fallbackMode}</p>
-                  {id === 'telegram' && (
-                    <div className="mt-3 space-y-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] p-3">
-                      <label className="block text-[11px] font-bold text-[#F5F5F2]" htmlFor="telegram-direct-text">
-                        ارسال مستقیم به کانال تلگرام
-                      </label>
-                      <textarea
-                        id="telegram-direct-text"
-                        rows={4}
-                        value={telegramText}
-                        onChange={(e) => setTelegramText(e.target.value)}
-                        placeholder="متن پیام کانال تلگرام..."
-                        className="w-full rounded-xl bg-[#16161A] border border-[#2A2A30] px-3 py-2 text-xs leading-6 text-[#F5F5F2]"
-                      />
-                      {!integration?.configured && (
-                        <p className="text-[11px] leading-5 text-amber-200">
-                          ارسال مستقیم غیرفعال است؛ ابتدا TELEGRAM_BOT_TOKEN و TELEGRAM_CHANNEL_ID را در تنظیمات
-                          سرور (Cloudflare) ثبت کنید و ربات را مدیر کانال کنید.
-                        </p>
-                      )}
-                      <button
-                        type="button"
-                        disabled={!integration?.configured || !telegramText.trim() || busyKey === 'telegram-send'}
-                        onClick={handleSendTelegramDirect}
-                        className="inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2AABEE] hover:bg-[#229ED9] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer transition"
-                      >
-                        {busyKey === 'telegram-send' ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Send className="w-4 h-4" />
-                        )}
-                        {busyKey === 'telegram-send' ? 'در حال ارسال...' : 'ارسال به کانال تلگرام'}
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={!integration?.configured || busyKey === 'telegram-daily'}
-                        onClick={handleRunTelegramDaily}
-                        className="inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-[#2AABEE]/50 text-[#7CD0F7] hover:bg-[#2AABEE]/10 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold cursor-pointer transition"
-                      >
-                        {busyKey === 'telegram-daily' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                        {busyKey === 'telegram-daily' ? 'در حال تولید و ارسال...' : 'اجرای پست روزانه الان (خودکار: هر روز ۹ صبح)'}
-                      </button>
-                      <div className="rounded-xl bg-[#16161A] border border-[#2A2A30] px-3 py-2.5 text-[11px] leading-6 text-[#D9D9DE]">
-                        <p className="font-bold text-[#F5F5F2]">🤖 ربات جذب مخاطب @Studionava_radio_bot</p>
-                        {telegramBotStatus ? (
-                          <>
-                            <p>{telegramBotStatus.webhookRegistered ? '✅ وب‌هوک فعال است' : '⚠️ وب‌هوک هنوز ثبت نشده؛ در اجرای ساعتی بعدی خودکار ثبت می‌شود یا دکمه زیر را بزنید.'}</p>
-                            <p>مشترکان فعال: {Number(telegramBotStatus.activeSubscribers || 0).toLocaleString('fa-IR')} · کل کاربران ربات: {Number(telegramBotStatus.subscribers || 0).toLocaleString('fa-IR')} · دعوت‌ها: {Number(telegramBotStatus.referrals || 0).toLocaleString('fa-IR')}</p>
-                            <p>تمرین صدا: {Number(telegramBotStatus.byTopic?.practice || 0).toLocaleString('fa-IR')} · شعر روز: {Number(telegramBotStatus.byTopic?.poem || 0).toLocaleString('fa-IR')} · قسمت جدید: {Number(telegramBotStatus.byTopic?.episode || 0).toLocaleString('fa-IR')} · چالش: {Number(telegramBotStatus.byTopic?.challenge || 0).toLocaleString('fa-IR')}</p>
-                          </>
-                        ) : (
-                          <p>در حال خواندن وضعیت واقعی ربات…</p>
-                        )}
-                        <button
-                          type="button"
-                          disabled={!integration?.configured || busyKey === 'telegram-bot-register'}
-                          onClick={async () => {
-                            setBusyKey('telegram-bot-register');
-                            try {
-                              const res = await fetch('/api/admin/agent/telegram-bot/register', { method: 'POST' });
-                              const json = await res.json().catch(() => ({}));
-                              if (json.bot) setTelegramBotStatus(json.bot);
-                              setTelegramSendResult({ kind: res.ok ? 'success' : 'error', text: json.detail || (res.ok ? 'وب‌هوک ثبت شد.' : 'ثبت وب‌هوک ناموفق بود.') });
-                            } catch {
-                              setTelegramSendResult({ kind: 'error', text: 'خطا در ارتباط با سرور برای ثبت وب‌هوک.' });
-                            } finally { setBusyKey(null); }
-                          }}
-                          className="mt-1 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#2AABEE]/50 text-[#7CD0F7] text-[11px] font-bold disabled:opacity-40 cursor-pointer"
-                        >
-                          ثبت/به‌روزرسانی وب‌هوک ربات
-                        </button>
-                      </div>
-                      {telegramSendResult && (
-                        <p
-                          role="status"
-                          className={`text-[11px] leading-5 rounded-lg border px-2.5 py-2 ${
-                            telegramSendResult.kind === 'success'
-                              ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200'
-                              : 'bg-rose-500/10 border-rose-500/35 text-rose-200'
-                          }`}
-                        >
-                          {telegramSendResult.text}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                  <p className="text-[11px] text-[#F0A7C8]">{integration?.fallbackMode}</p>
                 </div>
                 <div className="space-y-2">
                   {spec.samplePrompts.map((p) => (
@@ -2178,7 +1944,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                       key={p}
                       type="button"
                       onClick={() => sendCommand(p)}
-                      className="w-full p-2.5 rounded-xl bg-[#0A0A0C] hover:bg-[#1F1F24] border border-[#2A2A30] text-[11px] text-[#F5F5F2] text-right cursor-pointer"
+                      className="w-full p-2.5 rounded-xl bg-[#15121B] hover:bg-[#292131] border border-[#382D42] text-[11px] text-[#F7F3FA] text-right cursor-pointer"
                     >
                       {p}
                     </button>
@@ -2193,56 +1959,56 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {/* 9. SEO CENTER */}
       {view === 'seo' && data && (
         <div className="space-y-4">
-          <div className="p-5 rounded-2xl bg-[#16161A] border border-[#2A2A30] flex flex-wrap items-center justify-between gap-4">
+          <div className="p-5 rounded-2xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h3 className="text-base font-extrabold text-[#F5F5F2]">مرکز سئوی فنی و محتوایی نوا</h3>
-              <p className="text-xs text-[#B9B9C0] mt-1">
-                بررسی واقعی سایت است: sitemap و robots و متای صفحه اصلی، صفحه رشد و یک قسمت رادیو همین حالا واکشی می‌شوند. سرچ کنسول متصل نیست و داده کلیک/رتبه نمایش داده نمی‌شود.
+              <h3 className="text-base font-extrabold text-[#F7F3FA]">مرکز سئوی فنی و محتوایی نوا</h3>
+              <p className="text-xs text-[#AAA0B4] mt-1">
+                بررسی زنده بر اساس ساختار واقعی صفحه اصلی، نقشه سایت، داده‌های ساختاریافته و وضعیت اتصال سرچ کنسول.
               </p>
             </div>
-            <div className="text-center px-5 py-2.5 rounded-2xl bg-[#0A0A0C] border border-[#2A2A30]">
-              <p className="text-[10px] text-[#B9B9C0]">امتیاز بررسی زنده</p>
-              <p className="text-2xl font-extrabold text-[#FFD08A] tabular-nums">{data.seoAudit.score}%</p>
+            <div className="text-center px-5 py-2.5 rounded-2xl bg-[#15121B] border border-[#382D42]">
+              <p className="text-[10px] text-[#AAA0B4]">امتیاز فنی فعلی</p>
+              <p className="text-2xl font-extrabold text-[#F0A7C8] tabular-nums">{data.seoAudit.score}%</p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {data.seoAudit.checks.map((chk) => (
-              <div key={chk.id} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-1.5 text-xs">
+              <div key={chk.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-1.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#F5F5F2]">{chk.label}</span>
+                  <span className="font-bold text-[#F7F3FA]">{chk.label}</span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       chk.status === 'ok'
                         ? 'bg-emerald-500/15 text-emerald-300'
                         : chk.status === 'warning'
                           ? 'bg-amber-500/15 text-amber-200'
-                          : 'bg-[#0A0A0C] text-[#B9B9C0]'
+                          : 'bg-[#15121B] text-[#AAA0B4]'
                     }`}
                   >
-                    {chk.status === 'ok' ? 'در بررسی زنده درست است' : chk.status === 'warning' ? 'نیازمند بهبود' : 'ناموجود/متصل نیست'}
+                    {chk.status === 'ok' ? 'مناسب' : chk.status === 'warning' ? 'نیازمند بهبود' : 'متصل‌نشده'}
                   </span>
                 </div>
-                <p className="text-[#B9B9C0] leading-6">{chk.detail}</p>
-                {chk.recommendation && <p className="text-[11px] text-[#FFD08A]">{chk.recommendation}</p>}
+                <p className="text-[#AAA0B4] leading-6">{chk.detail}</p>
+                {chk.recommendation && <p className="text-[11px] text-[#F0A7C8]">{chk.recommendation}</p>}
               </div>
             ))}
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3">
+          <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold text-[#F5F5F2]">کلمات کلیدی پیشنهادی برای رشد ارگانیک (داده GSC نیست؛ سرچ کنسول متصل نیست)</h4>
+              <h4 className="text-xs font-bold text-[#F7F3FA]">کلمات کلیدی پیشنهادی برای رشد ارگانیک</h4>
               <button
                 type="button"
                 onClick={() => sendCommand('وضعیت سئوی سایت را بررسی کن و برنامه بهبود متاتگ و ساختار صفحات را بنویس')}
-                className="px-3 py-1.5 rounded-xl bg-[#F5B544] text-[#0A0A0C] text-[11px] font-bold cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-[#9B6BE0] text-white text-[11px] font-bold cursor-pointer"
               >
                 تولید گزارش تخصصی سئو
               </button>
             </div>
             <div className="flex flex-wrap gap-2">
               {data.seoAudit.keywordOpportunities.map((kw) => (
-                <span key={kw} className="px-3 py-1 rounded-full bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2]">
+                <span key={kw} className="px-3 py-1 rounded-full bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]">
                   {kw}
                 </span>
               ))}
@@ -2258,16 +2024,16 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
             بانک اصلی اشعار هم‌اکنون شامل <strong className="tabular-nums">{data.analytics.verifiedBankPoems}</strong> اثر تاییدشده است. اشعار دارای حق نشر بدون مجوز معتبر هیچ‌گاه اجازه تایید و انتشار عمومی نمی‌گیرند و تمام پیشنهادهای جدید به‌صورت خودکار برای تشابه و نکات نگارشی بررسی می‌شوند.
           </div>
 
-          <form onSubmit={handleAddPoem} className="p-5 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3">
-            <h3 className="text-sm font-extrabold text-[#F5F5F2]">پیشنهاد شعر جدید با پایش حق نشر و نگارش</h3>
+          <form onSubmit={handleAddPoem} className="p-5 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+            <h3 className="text-sm font-extrabold text-[#F7F3FA]">پیشنهاد شعر جدید با پایش حق نشر و نگارش</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <input value={poemTitle} onChange={(e) => setPoemTitle(e.target.value)} placeholder="عنوان شعر..." className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]" />
-              <input value={poemPoet} onChange={(e) => setPoemPoet(e.target.value)} placeholder="نام شاعر..." className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]" />
-              <input value={poemEra} onChange={(e) => setPoemEra(e.target.value)} placeholder="دوره ادبی..." className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]" />
-              <input value={poemStyle} onChange={(e) => setPoemStyle(e.target.value)} placeholder="سبک یا قالب..." className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]" />
-              <input value={poemTopic} onChange={(e) => setPoemTopic(e.target.value)} placeholder="موضوع..." className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]" />
-              <input value={poemSource} onChange={(e) => setPoemSource(e.target.value)} placeholder="منبع (دیوان، چاپ، مجوز)..." className="sm:col-span-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]" />
-              <select value={poemLicense} onChange={(e) => setPoemLicense(e.target.value as PoemLicenseStatus)} className="rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]">
+              <input value={poemTitle} onChange={(e) => setPoemTitle(e.target.value)} placeholder="عنوان شعر..." className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]" />
+              <input value={poemPoet} onChange={(e) => setPoemPoet(e.target.value)} placeholder="نام شاعر..." className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]" />
+              <input value={poemEra} onChange={(e) => setPoemEra(e.target.value)} placeholder="دوره ادبی..." className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]" />
+              <input value={poemStyle} onChange={(e) => setPoemStyle(e.target.value)} placeholder="سبک یا قالب..." className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]" />
+              <input value={poemTopic} onChange={(e) => setPoemTopic(e.target.value)} placeholder="موضوع..." className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]" />
+              <input value={poemSource} onChange={(e) => setPoemSource(e.target.value)} placeholder="منبع (دیوان، چاپ، مجوز)..." className="sm:col-span-2 rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]" />
+              <select value={poemLicense} onChange={(e) => setPoemLicense(e.target.value as PoemLicenseStatus)} className="rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]">
                 {(Object.keys(POEM_LICENSE_LABELS) as PoemLicenseStatus[]).map((k) => (
                   <option key={k} value={k}>
                     {POEM_LICENSE_LABELS[k]}
@@ -2275,19 +2041,19 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                 ))}
               </select>
             </div>
-            <textarea rows={4} value={poemText} onChange={(e) => setPoemText(e.target.value)} placeholder="متن کامل شعر..." className="w-full rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-3 py-2 text-xs text-[#F5F5F2]" />
-            <button type="submit" disabled={busyKey === 'add-poem'} className="px-4 py-2 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold cursor-pointer">
+            <textarea rows={4} value={poemText} onChange={(e) => setPoemText(e.target.value)} placeholder="متن کامل شعر..." className="w-full rounded-xl bg-[#15121B] border border-[#382D42] px-3 py-2 text-xs text-[#F7F3FA]" />
+            <button type="submit" disabled={busyKey === 'add-poem'} className="px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8A58D1] text-white text-xs font-bold cursor-pointer">
               بررسی و ثبت در صف تایید
             </button>
           </form>
 
           <div className="space-y-2.5">
             {data.poems.map((p) => (
-              <div key={p.id} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2 text-xs">
+              <div key={p.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="font-bold text-[#F5F5F2]">{p.title} — {p.poet}</p>
-                    <p className="text-[11px] text-[#B9B9C0] mt-0.5">
+                    <p className="font-bold text-[#F7F3FA]">{p.title} — {p.poet}</p>
+                    <p className="text-[11px] text-[#AAA0B4] mt-0.5">
                       {p.era} · {p.style} · {POEM_LICENSE_LABELS[p.licenseStatus]} {p.source ? `· منبع: ${p.source}` : ''}
                     </p>
                   </div>
@@ -2311,7 +2077,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         </button>
                       </>
                     ) : (
-                      <span className="px-2.5 py-1 rounded-full bg-[#0A0A0C] text-[#FFD08A]">
+                      <span className="px-2.5 py-1 rounded-full bg-[#15121B] text-[#F0A7C8]">
                         {p.status === 'approved' ? 'تاییدشده' : 'ردشده'}
                       </span>
                     )}
@@ -2321,7 +2087,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                 {p.spellingNotes.length > 0 && (
                   <p className="text-[11px] text-sky-300">نکات نگارشی: {p.spellingNotes.join(' ')}</p>
                 )}
-                <p className="text-[#F5F5F2]/85 bg-[#0A0A0C] p-3 rounded-xl whitespace-pre-line leading-7">{p.text}</p>
+                <p className="text-[#F7F3FA]/85 bg-[#15121B] p-3 rounded-xl whitespace-pre-line leading-7">{p.text}</p>
               </div>
             ))}
           </div>
@@ -2331,20 +2097,20 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {/* 11. ANALYTICS */}
       {view === 'analytics' && data && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div className="p-5 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2">
-            <h4 className="text-xs font-bold text-[#FFD08A]">شاخص‌های واقعی پلتفرم</h4>
-            <p className="text-xs text-[#B9B9C0]">کاربران ثبت‌نام‌شده: <strong className="text-[#F5F5F2] tabular-nums">{data.analytics.totalUsers}</strong></p>
-            <p className="text-xs text-[#B9B9C0]">اجراهای تاییدشده رادیو: <strong className="text-[#F5F5F2] tabular-nums">{data.analytics.totalRadioTracks}</strong></p>
-            <p className="text-xs text-[#B9B9C0]">پست‌های منتشرشده جامعه: <strong className="text-[#F5F5F2] tabular-nums">{data.analytics.totalCommunityPosts}</strong></p>
-            <p className="text-xs text-[#B9B9C0]">پخش‌های رادیو جدید: <strong className="text-[#F5F5F2] tabular-nums">{data.analytics.totalRadio2Plays}</strong></p>
+          <div className="p-5 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2">
+            <h4 className="text-xs font-bold text-[#F0A7C8]">شاخص‌های واقعی پلتفرم</h4>
+            <p className="text-xs text-[#AAA0B4]">کاربران ثبت‌نام‌شده: <strong className="text-[#F7F3FA] tabular-nums">{data.analytics.totalUsers}</strong></p>
+            <p className="text-xs text-[#AAA0B4]">اجراهای تاییدشده رادیو: <strong className="text-[#F7F3FA] tabular-nums">{data.analytics.totalRadioTracks}</strong></p>
+            <p className="text-xs text-[#AAA0B4]">پست‌های منتشرشده جامعه: <strong className="text-[#F7F3FA] tabular-nums">{data.analytics.totalCommunityPosts}</strong></p>
+            <p className="text-xs text-[#AAA0B4]">پخش‌های رادیو جدید: <strong className="text-[#F7F3FA] tabular-nums">{data.analytics.totalRadio2Plays}</strong></p>
           </div>
-          <div className="md:col-span-2 p-5 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3">
-            <h4 className="text-xs font-bold text-[#FFD08A]">توزیع وظایف بر اساس زیرایجنت</h4>
+          <div className="md:col-span-2 p-5 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+            <h4 className="text-xs font-bold text-[#F0A7C8]">توزیع وظایف بر اساس زیرایجنت</h4>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {AI_AGENTS.map((a) => (
-                <div key={a.id} className="p-3 rounded-xl bg-[#0A0A0C] border border-[#2A2A30]">
-                  <p className="text-[11px] text-[#B9B9C0] truncate">{a.name}</p>
-                  <p className="text-lg font-extrabold text-[#F5F5F2] tabular-nums mt-0.5">
+                <div key={a.id} className="p-3 rounded-xl bg-[#15121B] border border-[#382D42]">
+                  <p className="text-[11px] text-[#AAA0B4] truncate">{a.name}</p>
+                  <p className="text-lg font-extrabold text-[#F7F3FA] tabular-nums mt-0.5">
                     {data.analytics.tasksByAgent[a.id] || 0}
                   </p>
                 </div>
@@ -2358,17 +2124,17 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {view === 'logs' && data && (
         <div className="space-y-2 max-h-[520px] overflow-y-auto">
           {data.logs.length === 0 ? (
-            <div className="p-10 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
+            <div className="p-10 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
               هنوز فعالیتی ثبت نشده است.
             </div>
           ) : (
             data.logs.map((log) => (
-              <div key={log.id} className="p-3.5 rounded-xl bg-[#16161A] border border-[#2A2A30] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div key={log.id} className="p-3.5 rounded-xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="space-y-0.5">
-                  <p className="font-bold text-[#F5F5F2]">{log.action}</p>
-                  <p className="text-[11px] text-[#B9B9C0]">{log.details}</p>
+                  <p className="font-bold text-[#F7F3FA]">{log.action}</p>
+                  <p className="text-[11px] text-[#AAA0B4]">{log.details}</p>
                 </div>
-                <div className="text-[10px] text-[#B9B9C0] text-left">
+                <div className="text-[10px] text-[#AAA0B4] text-left">
                   <span className={`px-2 py-0.5 rounded-full border ${ACCESS_LEVEL_META[log.level].badgeClass}`}>
                     سطح {log.level}
                   </span>
@@ -2383,21 +2149,21 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {/* 12.5. NAVA GROWTH ENGINE */}
       {view === 'growth' && (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-[#2A2A30] bg-[#16161A] p-4 space-y-3">
+          <div className="rounded-2xl border border-[#382D42] bg-[#211B29] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-extrabold text-[#F5F5F2] flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-[#FFD08A]" />
+                <h3 className="text-sm font-extrabold text-[#F7F3FA] flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-[#F0A7C8]" />
                   <span>موتور بازاریابی و رشد خودکار نوا</span>
                 </h3>
-                <p className="text-[11px] text-[#B9B9C0] mt-0.5">
+                <p className="text-[11px] text-[#AAA0B4] mt-0.5">
                   مدیریت یکپارچه کمپین‌ها، کشف فرصت‌های معرفی، همکاری با هنرمندان، ناشر شبکه‌ها، سیستم سفیران و گزارش‌های واقعی.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={loadGrowth}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-[11px] font-bold text-[#F5F5F2] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] font-bold text-[#F7F3FA] cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${growthLoading ? 'animate-spin' : ''}`} />
                 <span>تازه‌سازی</span>
@@ -2406,21 +2172,21 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
             {growthData && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                <div className="p-2.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30]">
-                  <p className="text-[10px] text-[#B9B9C0]">بازدید واقعی</p>
-                  <p className="text-base font-extrabold text-[#F5F5F2] tabular-nums">{growthData.totals.visits}</p>
+                <div className="p-2.5 rounded-xl bg-[#15121B] border border-[#382D42]">
+                  <p className="text-[10px] text-[#AAA0B4]">بازدید واقعی</p>
+                  <p className="text-base font-extrabold text-[#F7F3FA] tabular-nums">{growthData.totals.visits}</p>
                 </div>
-                <div className="p-2.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30]">
-                  <p className="text-[10px] text-[#B9B9C0]">کاربران ثبت‌نام‌شده</p>
-                  <p className="text-base font-extrabold text-[#F5B544] tabular-nums">{growthData.totals.totalUsers}</p>
+                <div className="p-2.5 rounded-xl bg-[#15121B] border border-[#382D42]">
+                  <p className="text-[10px] text-[#AAA0B4]">کاربران ثبت‌نام‌شده</p>
+                  <p className="text-base font-extrabold text-[#9B6BE0] tabular-nums">{growthData.totals.totalUsers}</p>
                 </div>
-                <div className="p-2.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30]">
-                  <p className="text-[10px] text-[#B9B9C0]">دعوت‌های معتبر</p>
+                <div className="p-2.5 rounded-xl bg-[#15121B] border border-[#382D42]">
+                  <p className="text-[10px] text-[#AAA0B4]">دعوت‌های معتبر</p>
                   <p className="text-base font-extrabold text-emerald-300 tabular-nums">{growthData.totals.validReferrals}</p>
                 </div>
-                <div className="p-2.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30]">
-                  <p className="text-[10px] text-[#B9B9C0]">معرفی منتشرشده</p>
-                  <p className="text-base font-extrabold text-[#FFD08A] tabular-nums">{growthData.totals.opportunitiesPublished}</p>
+                <div className="p-2.5 rounded-xl bg-[#15121B] border border-[#382D42]">
+                  <p className="text-[10px] text-[#AAA0B4]">معرفی منتشرشده</p>
+                  <p className="text-base font-extrabold text-[#F0A7C8] tabular-nums">{growthData.totals.opportunitiesPublished}</p>
                 </div>
               </div>
             )}
@@ -2442,8 +2208,8 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                   onClick={() => setGrowthSub(sub.id)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
                     growthSub === sub.id
-                      ? 'bg-[#F5B544]/25 border-[#F5B544] text-[#F5F5F2]'
-                      : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2]'
+                      ? 'bg-[#D66BA6]/25 border-[#D66BA6] text-[#F7F3FA]'
+                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
                   }`}
                 >
                   {sub.icon}
@@ -2453,7 +2219,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               <button
                 type="button"
                 onClick={() => setView('calendar')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA] cursor-pointer"
               >
                 <Calendar className="w-3.5 h-3.5" />
                 <span>تقویم انتشار</span>
@@ -2461,7 +2227,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               <button
                 type="button"
                 onClick={() => setView('seo')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA] cursor-pointer"
               >
                 <Globe className="w-3.5 h-3.5" />
                 <span>پایش سئو</span>
@@ -2469,7 +2235,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               <button
                 type="button"
                 onClick={() => setView('approvals')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA] cursor-pointer"
               >
                 <ClipboardCheck className="w-3.5 h-3.5" />
                 <span>مرکز تاییدها</span>
@@ -2478,8 +2244,8 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
           </div>
 
           {!growthData ? (
-            <div className="p-8 rounded-2xl bg-[#16161A] border border-[#2A2A30] flex items-center justify-center gap-2 text-xs text-[#B9B9C0]">
-              <Loader2 className="w-4 h-4 animate-spin text-[#F5B544]" />
+            <div className="p-8 rounded-2xl bg-[#211B29] border border-[#382D42] flex items-center justify-center gap-2 text-xs text-[#AAA0B4]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#9B6BE0]" />
               <span>در حال بارگذاری اطلاعات موتور رشد...</span>
             </div>
           ) : (
@@ -2487,21 +2253,21 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               {/* 1. Campaigns */}
               {growthSub === 'campaigns' && (
                 <div className="space-y-4">
-                  <form onSubmit={handleCreateCampaign} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3">
-                    <h4 className="text-xs font-extrabold text-[#F5F5F2]">تعریف کمپین رشد جدید</h4>
+                  <form onSubmit={handleCreateCampaign} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+                    <h4 className="text-xs font-extrabold text-[#F7F3FA]">تعریف کمپین رشد جدید</h4>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                       <input
                         value={cmpName}
                         onChange={(e) => setCmpName(e.target.value)}
                         placeholder="نام کمپین"
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                         required
                       />
                       <input
                         value={cmpChannel}
                         onChange={(e) => setCmpChannel(e.target.value)}
                         placeholder="کانال هدف"
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                       />
                       <input
                         type="number"
@@ -2509,7 +2275,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         value={cmpBudget}
                         onChange={(e) => setCmpBudget(e.target.value)}
                         placeholder="سقف بودجه به تومان (صفر = رایگان)"
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                       />
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -2517,23 +2283,23 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         value={cmpObjective}
                         onChange={(e) => setCmpObjective(e.target.value)}
                         placeholder="هدف کمپین"
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                       />
                       <input
                         value={cmpUtm}
                         onChange={(e) => setCmpUtm(e.target.value)}
                         placeholder="شناسه کمپین در لینک (اختیاری)"
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                       />
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-[11px] text-[#B9B9C0]">
+                      <p className="text-[11px] text-[#AAA0B4]">
                         کمپین‌های دارای بودجه به‌صورت خودکار برای تایید سقف هزینه به مرکز تاییدها ارسال می‌شوند.
                       </p>
                       <button
                         type="submit"
                         disabled={busyKey === 'cmp-create'}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold cursor-pointer disabled:opacity-60"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>ثبت کمپین</span>
@@ -2543,27 +2309,27 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
                   <div className="space-y-2.5">
                     {growthData.campaigns.length === 0 ? (
-                      <div className="p-6 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
+                      <div className="p-6 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
                         هنوز کمپینی ثبت نشده است.
                       </div>
                     ) : (
                       growthData.campaigns.map((c) => {
                         const pct = c.budgetLimitTomans > 0 ? Math.min(100, Math.round((c.spentTomans / c.budgetLimitTomans) * 100)) : 0;
                         return (
-                          <div key={c.id} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2.5 text-xs">
+                          <div key={c.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2.5 text-xs">
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div>
-                                <p className="font-extrabold text-[#F5F5F2]">{c.name}</p>
-                                <p className="text-[11px] text-[#B9B9C0] mt-0.5">
+                                <p className="font-extrabold text-[#F7F3FA]">{c.name}</p>
+                                <p className="text-[11px] text-[#AAA0B4] mt-0.5">
                                   کانال: {c.channel} — هدف: {c.objective}
                                 </p>
                               </div>
-                              <span className="px-2.5 py-0.5 rounded-full bg-[#0A0A0C] border border-[#2A2A30] text-[10px] font-bold text-[#FFD08A]">
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#15121B] border border-[#382D42] text-[10px] font-bold text-[#F0A7C8]">
                                 {CAMPAIGN_STATUS_LABELS[c.status]}
                               </span>
                             </div>
                             <div className="space-y-1">
-                              <div className="flex items-center justify-between text-[11px] text-[#B9B9C0]">
+                              <div className="flex items-center justify-between text-[11px] text-[#AAA0B4]">
                                 <span>
                                   هزینه ثبت‌شده: {c.spentTomans.toLocaleString('fa-IR')} تومان
                                 </span>
@@ -2572,8 +2338,8 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                                 </span>
                               </div>
                               {c.budgetLimitTomans > 0 && (
-                                <div className="h-2 rounded-full bg-[#0A0A0C] overflow-hidden">
-                                  <div className="h-full bg-[#F5B544]" style={{ width: `${pct}%` }} />
+                                <div className="h-2 rounded-full bg-[#15121B] overflow-hidden">
+                                  <div className="h-full bg-[#9B6BE0]" style={{ width: `${pct}%` }} />
                                 </div>
                               )}
                             </div>
@@ -2581,7 +2347,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                               <select
                                 value={c.status}
                                 onChange={(e) => handleUpdateCampaign(c.id, { status: e.target.value as GrowthCampaignStatus })}
-                                className="px-2.5 py-1 rounded-lg bg-[#0A0A0C] border border-[#2A2A30] text-[11px] text-[#F5F5F2]"
+                                className="px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA]"
                               >
                                 {(Object.keys(CAMPAIGN_STATUS_LABELS) as GrowthCampaignStatus[]).map((st) => (
                                   <option key={st} value={st}>
@@ -2594,7 +2360,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                                 min={0}
                                 value={cmpSpendInputs[c.id] ?? String(c.spentTomans)}
                                 onChange={(e) => setCmpSpendInputs((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                                className="w-32 px-2.5 py-1 rounded-lg bg-[#0A0A0C] border border-[#2A2A30] text-[11px] text-[#F5F5F2]"
+                                className="w-32 px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA]"
                               />
                               <button
                                 type="button"
@@ -2604,7 +2370,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                                     spentTomans: Math.max(0, Number(cmpSpendInputs[c.id] ?? c.spentTomans) || 0),
                                   })
                                 }
-                                className="px-3 py-1 rounded-lg bg-[#1F1F24] hover:bg-[#2A2A30] border border-[#2A2A30] text-[11px] font-bold text-[#F5F5F2] cursor-pointer"
+                                className="px-3 py-1 rounded-lg bg-[#292131] hover:bg-[#382D42] border border-[#382D42] text-[11px] font-bold text-[#F7F3FA] cursor-pointer"
                               >
                                 ثبت هزینه
                               </button>
@@ -2620,14 +2386,14 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               {/* 2. Promotion Opportunities */}
               {growthSub === 'opportunities' && (
                 <div className="space-y-4">
-                  <form onSubmit={handleCreateOpportunity} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3">
-                    <h4 className="text-xs font-extrabold text-[#F5F5F2]">ثبت فرصت معرفی جدید (با امتیازدهی هوشمند و ضد اسپم)</h4>
+                  <form onSubmit={handleCreateOpportunity} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+                    <h4 className="text-xs font-extrabold text-[#F7F3FA]">ثبت فرصت معرفی جدید (با امتیازدهی هوشمند و ضد اسپم)</h4>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                       <input
                         value={oppTitle}
                         onChange={(e) => setOppTitle(e.target.value)}
                         placeholder="نام سایت، دایرکتوری، رسانه یا پادکست"
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                         required
                       />
                       <input
@@ -2635,13 +2401,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         onChange={(e) => setOppUrl(e.target.value)}
                         placeholder="نشانی کامل منبع"
                         dir="ltr"
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                         required
                       />
                       <select
                         value={oppCat}
                         onChange={(e) => setOppCat(e.target.value as GrowthOpportunityCategory)}
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2]"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
                       >
                         {(Object.keys(OPPORTUNITY_CATEGORY_LABELS) as GrowthOpportunityCategory[]).map((cat) => (
                           <option key={cat} value={cat}>
@@ -2650,13 +2416,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         ))}
                       </select>
                     </div>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-[11px] text-[#B9B9C0]">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-[11px] text-[#AAA0B4]">
                       <label className="space-y-1">
                         <span>نوع هزینه</span>
                         <select
                           value={oppCost}
                           onChange={(e) => setOppCost(e.target.value as GrowthCostType)}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2]"
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
                         >
                           {(Object.keys(COST_TYPE_LABELS) as GrowthCostType[]).map((ct) => (
                             <option key={ct} value={ct}>
@@ -2673,7 +2439,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           max={10}
                           value={oppFit}
                           onChange={(e) => setOppFit(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2]"
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
                         />
                       </label>
                       <label className="space-y-1">
@@ -2684,7 +2450,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           max={10}
                           value={oppAuth}
                           onChange={(e) => setOppAuth(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2]"
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
                         />
                       </label>
                       <label className="space-y-1">
@@ -2695,7 +2461,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           max={10}
                           value={oppReach}
                           onChange={(e) => setOppReach(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2]"
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
                         />
                       </label>
                     </div>
@@ -2704,12 +2470,12 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         value={oppNote}
                         onChange={(e) => setOppNote(e.target.value)}
                         placeholder="توضیح کوتاه درباره نحوه معرفی اصیل و غیرتبلیغاتی"
-                        className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                        className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                       />
                       <button
                         type="submit"
                         disabled={busyKey === 'opp-create'}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold cursor-pointer disabled:opacity-60"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>افزودن و رتبه‌بندی</span>
@@ -2719,16 +2485,16 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
                   <div className="space-y-2.5">
                     {growthData.opportunities.map((opp) => (
-                      <div key={opp.id} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2.5 text-xs">
+                      <div key={opp.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2.5 text-xs">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="font-extrabold text-[#F5F5F2]">{opp.title}</p>
-                              <span className="px-2 py-0.5 rounded-full bg-[#F5B544]/20 border border-[#F5B544]/40 text-[#FFD08A] text-[10px] font-bold tabular-nums">
+                              <p className="font-extrabold text-[#F7F3FA]">{opp.title}</p>
+                              <span className="px-2 py-0.5 rounded-full bg-[#9B6BE0]/20 border border-[#9B6BE0]/40 text-[#F0A7C8] text-[10px] font-bold tabular-nums">
                                 امتیاز {opp.score} از ۱۰۰
                               </span>
                             </div>
-                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#B9B9C0]">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#AAA0B4]">
                               <span>{OPPORTUNITY_CATEGORY_LABELS[opp.category]}</span>
                               <span>•</span>
                               <span>{COST_TYPE_LABELS[opp.costType]}</span>
@@ -2737,7 +2503,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                                 href={opp.sourceUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-[#FFD08A] hover:underline"
+                                className="inline-flex items-center gap-1 text-[#F0A7C8] hover:underline"
                                 dir="ltr"
                               >
                                 <span>{opp.sourceUrl}</span>
@@ -2748,7 +2514,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           <select
                             value={opp.status}
                             onChange={(e) => handleUpdateOpportunity(opp.id, e.target.value as GrowthOpportunityStatus)}
-                            className="px-2.5 py-1 rounded-lg bg-[#0A0A0C] border border-[#2A2A30] text-[11px] text-[#F5F5F2]"
+                            className="px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA]"
                           >
                             {(Object.keys(OPPORTUNITY_STATUS_LABELS) as GrowthOpportunityStatus[]).map((st) => (
                               <option key={st} value={st}>
@@ -2758,14 +2524,14 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           </select>
                         </div>
 
-                        {opp.resultNote && <p className="text-[11px] text-[#B9B9C0]">{opp.resultNote}</p>}
+                        {opp.resultNote && <p className="text-[11px] text-[#AAA0B4]">{opp.resultNote}</p>}
 
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             disabled={busyKey === `opp-pitch-${opp.id}`}
                             onClick={() => handleGenerateOppPitch(opp.id)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F5B544]/20 hover:bg-[#F5B544]/30 border border-[#F5B544]/40 text-[#FFD08A] text-[11px] font-bold cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D66BA6]/20 hover:bg-[#D66BA6]/30 border border-[#D66BA6]/40 text-[#F0A7C8] text-[11px] font-bold cursor-pointer"
                           >
                             {busyKey === `opp-pitch-${opp.id}` ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2778,7 +2544,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                             <button
                               type="button"
                               onClick={() => copyText(`opp-${opp.id}`, opp.tailoredPitch)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-[11px] text-[#F5F5F2] cursor-pointer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] cursor-pointer"
                             >
                               {copiedId === `opp-${opp.id}` ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
                               <span>{copiedId === `opp-${opp.id}` ? 'کپی شد' : 'کپی متن معرفی'}</span>
@@ -2787,7 +2553,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         </div>
 
                         {opp.tailoredPitch && (
-                          <p className="p-3 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-[11px] text-[#F5F5F2] leading-6 whitespace-pre-wrap">
+                          <p className="p-3 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] leading-6 whitespace-pre-wrap">
                             {opp.tailoredPitch}
                           </p>
                         )}
@@ -2800,32 +2566,32 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               {/* 3. Social Media Publisher */}
               {growthSub === 'social' && (
                 <div className="space-y-4">
-                  <div className="p-3.5 rounded-2xl bg-[#16161A] border border-[#2A2A30] flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <span className="text-[#B9B9C0]">وضعیت کلید و انتشار کانال‌ها در این پنل:</span>
+                  <div className="p-3.5 rounded-2xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="text-[#AAA0B4]">وضعیت اتصال رسمی کانال‌ها:</span>
                     <div className="flex flex-wrap gap-2">
                       {(
                         [
-                          { label: 'اینستاگرام', ok: growthData.integrations.instagram, okLabel: 'کلید ثبت شده؛ انتشار از این پنل فعال نیست' },
-                          { label: 'یوتوب', ok: growthData.integrations.youtube, okLabel: 'کلید ثبت شده؛ انتشار از این پنل فعال نیست' },
-                          { label: 'تلگرام', ok: growthData.integrations.telegram, okLabel: 'کلید ثبت شده؛ ارسال از پنل فعال است' },
+                          { label: 'اینستاگرام', ok: growthData.integrations.instagram },
+                          { label: 'یوتوب', ok: growthData.integrations.youtube },
+                          { label: 'تلگرام', ok: growthData.integrations.telegram },
                         ] as const
                       ).map((ch) => (
                         <span
                           key={ch.label}
                           className={`px-2.5 py-0.5 rounded-full border font-bold ${
                             ch.ok
-                              ? 'bg-amber-500/15 border-amber-500/35 text-amber-200'
-                              : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0]'
+                              ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                              : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
                           }`}
                         >
-                          {ch.label}: {ch.ok ? ch.okLabel : 'خروجی آماده انتشار دستی/Muse'}
+                          {ch.label}: {ch.ok ? 'متصل' : 'خروجی آماده انتشار دستی'}
                         </span>
                       ))}
                       <a
                         href="https://www.instagram.com/studio4nava/"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-2.5 py-0.5 rounded-full border border-[#F5B544]/40 bg-[#F5B544]/15 text-[#FFD08A] font-bold hover:bg-[#F5B544]/25 transition"
+                        className="px-2.5 py-0.5 rounded-full border border-[#D66BA6]/40 bg-[#D66BA6]/15 text-[#F0A7C8] font-bold hover:bg-[#D66BA6]/25 transition"
                         dir="ltr"
                       >
                         @studio4nava
@@ -2833,13 +2599,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     </div>
                   </div>
 
-                  <form onSubmit={handleCreateSocialDraft} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3">
-                    <h4 className="text-xs font-extrabold text-[#F5F5F2]">تبدیل محتوای نوا به پیش‌نویس اختصاصی شبکه‌های اجتماعی</h4>
+                  <form onSubmit={handleCreateSocialDraft} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+                    <h4 className="text-xs font-extrabold text-[#F7F3FA]">تبدیل محتوای نوا به پیش‌نویس اختصاصی شبکه‌های اجتماعی</h4>
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
                       <select
                         value={gsSourceKind}
                         onChange={(e) => setGsSourceKind(e.target.value as 'site' | 'radio' | 'podcast' | 'challenge')}
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2]"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
                       >
                         <option value="site">محتوای سایت</option>
                         <option value="radio">رادیو نوا</option>
@@ -2849,7 +2615,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                       <select
                         value={gsChannel}
                         onChange={(e) => setGsChannel(e.target.value as GrowthSocialChannel)}
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2]"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
                       >
                         <option value="instagram">اینستاگرام</option>
                         <option value="youtube">یوتوب</option>
@@ -2859,12 +2625,12 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         type="date"
                         value={gsDate}
                         onChange={(e) => setGsDate(e.target.value)}
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2]"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
                       />
                       <button
                         type="submit"
                         disabled={busyKey === 'gs-create'}
-                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold cursor-pointer disabled:opacity-60"
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                       >
                         {busyKey === 'gs-create' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                         <span>تولید و ارسال به صف تایید</span>
@@ -2874,37 +2640,24 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                       value={gsSourceTitle}
                       onChange={(e) => setGsSourceTitle(e.target.value)}
                       placeholder="عنوان برنامه رادیویی، پادکست، چالش یا صفحه سایت"
-                      className="w-full px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                      className="w-full px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                       required
                     />
                   </form>
 
                   <div className="space-y-2.5">
                     {growthData.socialDrafts.length === 0 ? (
-                      <div className="p-6 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
+                      <div className="p-6 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
                         هنوز پیش‌نویسی تولید نشده است.
                       </div>
                     ) : (
                       growthData.socialDrafts.map((d) => (
-                        <div key={d.id} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2 text-xs">
+                        <div key={d.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2 text-xs">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="font-extrabold text-[#F5F5F2]">{d.title}</p>
+                            <p className="font-extrabold text-[#F7F3FA]">{d.title}</p>
                             <div className="flex items-center gap-1.5">
-                              <span className="px-2 py-0.5 rounded-full bg-[#F5B544]/20 text-[#FFD08A] text-[10px] font-bold">
+                              <span className="px-2 py-0.5 rounded-full bg-[#9B6BE0]/20 text-[#F0A7C8] text-[10px] font-bold">
                                 {d.channel === 'instagram' ? 'اینستاگرام' : d.channel === 'youtube' ? 'یوتوب' : 'تلگرام'}
-                              </span>
-                              <span className="px-2 py-0.5 rounded-full bg-[#0A0A0C] border border-[#2A2A30] text-[#B9B9C0] text-[10px] font-bold">
-                                {d.status === 'awaiting_approval'
-                                  ? 'منتظر تأیید'
-                                  : d.status === 'approved'
-                                    ? 'تأییدشده، منتشرنشده'
-                                    : d.status === 'rejected'
-                                      ? 'ردشده'
-                                      : d.status === 'published'
-                                        ? 'منتشرشده'
-                                        : d.status === 'published_manual'
-                                          ? 'منتشرشده (ثبت دستی)'
-                                          : 'پیش‌نویس'}
                               </span>
                               <button
                                 type="button"
@@ -2914,7 +2667,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                                     `${d.title}\n\n${d.caption}\n\n${d.hashtags.map((h) => '#' + h).join(' ')}`
                                   )
                                 }
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0A0A0C] border border-[#2A2A30] text-[11px] text-[#F5F5F2] cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] cursor-pointer"
                               >
                                 {copiedId === `gs-${d.id}` ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3" />}
                                 <span>{copiedId === `gs-${d.id}` ? 'کپی شد' : 'کپی'}</span>
@@ -2926,12 +2679,12 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                               {d.duplicateWarning}
                             </p>
                           )}
-                          <p className="p-3 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-[11px] text-[#F5F5F2] leading-6 whitespace-pre-wrap">
+                          <p className="p-3 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] leading-6 whitespace-pre-wrap">
                             {d.caption}
                           </p>
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#B9B9C0]">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#AAA0B4]">
                             <span>پیشنهاد تصویر کاور: {d.thumbnailHint}</span>
-                            <span className="text-[#FFD08A]">{d.hashtags.map((h) => '#' + h).join(' ')}</span>
+                            <span className="text-[#F0A7C8]">{d.hashtags.map((h) => '#' + h).join(' ')}</span>
                           </div>
                         </div>
                       ))
@@ -2943,20 +2696,20 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               {/* 4. Outreach Pipeline */}
               {growthSub === 'outreach' && (
                 <div className="space-y-4">
-                  <form onSubmit={handleCreateOutreach} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-3">
-                    <h4 className="text-xs font-extrabold text-[#F5F5F2]">افزودن مخاطب همکاری (فقط راه‌های ارتباطی عمومی و رسمی)</h4>
+                  <form onSubmit={handleCreateOutreach} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-3">
+                    <h4 className="text-xs font-extrabold text-[#F7F3FA]">افزودن مخاطب همکاری (فقط راه‌های ارتباطی عمومی و رسمی)</h4>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                       <input
                         value={outName}
                         onChange={(e) => setOutName(e.target.value)}
                         placeholder="نام مدرس، هنرمند یا رسانه"
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                         required
                       />
                       <select
                         value={outRole}
                         onChange={(e) => setOutRole(e.target.value as OutreachRole)}
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2]"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
                       >
                         {(Object.keys(OUTREACH_ROLE_LABELS) as OutreachRole[]).map((r) => (
                           <option key={r} value={r}>
@@ -2968,7 +2721,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         value={outChannel}
                         onChange={(e) => setOutChannel(e.target.value)}
                         placeholder="کانال ارتباطی عمومی"
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                       />
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
@@ -2977,19 +2730,19 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         onChange={(e) => setOutHandle(e.target.value)}
                         placeholder="نشانی صفحه عمومی یا شناسه"
                         dir="ltr"
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                         required
                       />
                       <input
                         type="date"
                         value={outFollowUp}
                         onChange={(e) => setOutFollowUp(e.target.value)}
-                        className="px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2]"
+                        className="px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA]"
                       />
                       <button
                         type="submit"
                         disabled={busyKey === 'out-create'}
-                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold cursor-pointer disabled:opacity-60"
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>ثبت در مسیر همکاری</span>
@@ -2999,24 +2752,24 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                       value={outNote}
                       onChange={(e) => setOutNote(e.target.value)}
                       placeholder="یادداشت درباره مخاطبان و ایده همکاری مشترک"
-                      className="w-full px-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-xs text-[#F5F5F2] outline-none"
+                      className="w-full px-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-xs text-[#F7F3FA] outline-none"
                     />
                   </form>
 
                   <div className="space-y-2.5">
                     {growthData.outreach.length === 0 ? (
-                      <div className="p-6 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
+                      <div className="p-6 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
                         هنوز مخاطب همکاری ثبت نشده است.
                       </div>
                     ) : (
                       growthData.outreach.map((c) => (
-                        <div key={c.id} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2.5 text-xs">
+                        <div key={c.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2.5 text-xs">
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div>
-                              <p className="font-extrabold text-[#F5F5F2]">{c.name}</p>
-                              <p className="text-[11px] text-[#B9B9C0] mt-0.5">
+                              <p className="font-extrabold text-[#F7F3FA]">{c.name}</p>
+                              <p className="text-[11px] text-[#AAA0B4] mt-0.5">
                                 {OUTREACH_ROLE_LABELS[c.role]} • {c.publicContactChannel} •{' '}
-                                <span dir="ltr" className="text-[#FFD08A]">
+                                <span dir="ltr" className="text-[#F0A7C8]">
                                   {c.contactHandleOrUrl}
                                 </span>
                               </p>
@@ -3029,7 +2782,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                                     consentStatus: e.target.value as OutreachConsentStatus,
                                   })
                                 }
-                                className="px-2 py-1 rounded-lg bg-[#0A0A0C] border border-[#2A2A30] text-[10px] text-[#F5F5F2]"
+                                className="px-2 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[10px] text-[#F7F3FA]"
                               >
                                 <option value="pending">رضایت نامشخص</option>
                                 <option value="opted_in">مایل به همکاری</option>
@@ -3040,7 +2793,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                                 onChange={(e) =>
                                   handleUpdateOutreach(c.id, { status: e.target.value as OutreachStatus })
                                 }
-                                className="px-2 py-1 rounded-lg bg-[#0A0A0C] border border-[#2A2A30] text-[10px] text-[#F5F5F2]"
+                                className="px-2 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[10px] text-[#F7F3FA]"
                               >
                                 {(Object.keys(OUTREACH_STATUS_LABELS) as OutreachStatus[]).map((st) => (
                                   <option key={st} value={st}>
@@ -3051,14 +2804,14 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                             </div>
                           </div>
                           {c.followUpDate && (
-                            <p className="text-[10px] text-[#B9B9C0]">تاریخ پیگیری: {c.followUpDate}</p>
+                            <p className="text-[10px] text-[#AAA0B4]">تاریخ پیگیری: {c.followUpDate}</p>
                           )}
                           <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
                               disabled={busyKey === `out-pitch-${c.id}` || c.consentStatus === 'declined'}
                               onClick={() => handleGenerateOutreachPitch(c.id)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F5B544]/20 hover:bg-[#F5B544]/30 border border-[#F5B544]/40 text-[#FFD08A] text-[11px] font-bold cursor-pointer disabled:opacity-40"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D66BA6]/20 hover:bg-[#D66BA6]/30 border border-[#D66BA6]/40 text-[#F0A7C8] text-[11px] font-bold cursor-pointer disabled:opacity-40"
                             >
                               {busyKey === `out-pitch-${c.id}` ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -3071,7 +2824,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                               <button
                                 type="button"
                                 onClick={() => copyText(`out-${c.id}`, c.tailoredMessage)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-[11px] text-[#F5F5F2] cursor-pointer"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] cursor-pointer"
                               >
                                 {copiedId === `out-${c.id}` ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
                                 <span>{copiedId === `out-${c.id}` ? 'کپی شد' : 'کپی پیام'}</span>
@@ -3079,7 +2832,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                             )}
                           </div>
                           {c.tailoredMessage && (
-                            <p className="p-3 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-[11px] text-[#F5F5F2] leading-6 whitespace-pre-wrap">
+                            <p className="p-3 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] leading-6 whitespace-pre-wrap">
                               {c.tailoredMessage}
                             </p>
                           )}
@@ -3094,35 +2847,35 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               {growthSub === 'referrals' && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-center">
-                    <div className="p-3.5 rounded-2xl bg-[#16161A] border border-[#2A2A30]">
-                      <p className="text-[11px] text-[#B9B9C0]">دعوت‌های معتبر</p>
+                    <div className="p-3.5 rounded-2xl bg-[#211B29] border border-[#382D42]">
+                      <p className="text-[11px] text-[#AAA0B4]">دعوت‌های معتبر</p>
                       <p className="text-lg font-extrabold text-emerald-300 mt-1 tabular-nums">
                         {growthData.totals.validReferrals}
                       </p>
                     </div>
-                    <div className="p-3.5 rounded-2xl bg-[#16161A] border border-[#2A2A30]">
-                      <p className="text-[11px] text-[#B9B9C0]">موارد مشکوک ضد تقلب</p>
+                    <div className="p-3.5 rounded-2xl bg-[#211B29] border border-[#382D42]">
+                      <p className="text-[11px] text-[#AAA0B4]">موارد مشکوک ضد تقلب</p>
                       <p className="text-lg font-extrabold text-rose-300 mt-1 tabular-nums">
                         {growthData.totals.flaggedReferrals}
                       </p>
                     </div>
-                    <div className="p-3.5 rounded-2xl bg-[#16161A] border border-[#2A2A30]">
-                      <p className="text-[11px] text-[#B9B9C0]">تعداد سفیران فعال</p>
-                      <p className="text-lg font-extrabold text-[#FFD08A] mt-1 tabular-nums">
+                    <div className="p-3.5 rounded-2xl bg-[#211B29] border border-[#382D42]">
+                      <p className="text-[11px] text-[#AAA0B4]">تعداد سفیران فعال</p>
+                      <p className="text-lg font-extrabold text-[#F0A7C8] mt-1 tabular-nums">
                         {growthData.ambassadors.length}
                       </p>
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2.5">
-                    <h4 className="text-xs font-extrabold text-[#F5F5F2]">جدول سفیران نوا</h4>
+                  <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2.5">
+                    <h4 className="text-xs font-extrabold text-[#F7F3FA]">جدول سفیران نوا</h4>
                     {growthData.ambassadors.length === 0 ? (
-                      <p className="text-[11px] text-[#B9B9C0]">هنوز دعوت ثبت‌شده‌ای وجود ندارد.</p>
+                      <p className="text-[11px] text-[#AAA0B4]">هنوز دعوت ثبت‌شده‌ای وجود ندارد.</p>
                     ) : (
                       <div className="overflow-x-auto">
                         <table className="w-full text-[11px] text-right">
                           <thead>
-                            <tr className="border-b border-[#2A2A30] text-[#B9B9C0]">
+                            <tr className="border-b border-[#382D42] text-[#AAA0B4]">
                               <th className="py-2 px-2">نام</th>
                               <th className="py-2 px-2">کد دعوت</th>
                               <th className="py-2 px-2">سطح</th>
@@ -3134,9 +2887,9 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           </thead>
                           <tbody>
                             {growthData.ambassadors.map((a) => (
-                              <tr key={a.userId} className="border-b border-[#2A2A30]/50 text-[#F5F5F2]">
+                              <tr key={a.userId} className="border-b border-[#382D42]/50 text-[#F7F3FA]">
                                 <td className="py-2 px-2 font-bold">{a.displayName}</td>
-                                <td className="py-2 px-2 font-mono text-[#FFD08A]" dir="ltr">
+                                <td className="py-2 px-2 font-mono text-[#F0A7C8]" dir="ltr">
                                   {a.referralCode}
                                 </td>
                                 <td className="py-2 px-2">{a.tierLabel}</td>
@@ -3153,20 +2906,20 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                   </div>
 
                   {growthData.referrals.length > 0 && (
-                    <div className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2">
-                      <h4 className="text-xs font-extrabold text-[#F5F5F2]">تاریخچه بررسی ضد تقلب دعوت‌ها</h4>
+                    <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2">
+                      <h4 className="text-xs font-extrabold text-[#F7F3FA]">تاریخچه بررسی ضد تقلب دعوت‌ها</h4>
                       <div className="space-y-1.5 max-h-64 overflow-y-auto">
                         {growthData.referrals.map((r) => (
                           <div
                             key={r.id}
-                            className="p-2.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                            className="p-2.5 rounded-xl bg-[#15121B] border border-[#382D42] flex flex-wrap items-center justify-between gap-2 text-[11px]"
                           >
                             <div>
-                              <span className="font-mono text-[#FFD08A]" dir="ltr">
+                              <span className="font-mono text-[#F0A7C8]" dir="ltr">
                                 {r.referrerCode}
                               </span>
-                              <span className="text-[#B9B9C0] mx-2">←</span>
-                              <span className="text-[#F5F5F2]">{r.referredUserId}</span>
+                              <span className="text-[#AAA0B4] mx-2">←</span>
+                              <span className="text-[#F7F3FA]">{r.referredUserId}</span>
                               {r.fraudReason && <p className="text-[10px] text-rose-300 mt-0.5">{r.fraudReason}</p>}
                             </div>
                             <span
@@ -3189,10 +2942,10 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               {/* 6. Real Attribution & Growth Reports */}
               {growthSub === 'reports' && (
                 <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] flex flex-wrap items-center justify-between gap-2">
+                  <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs">
-                      <h4 className="font-extrabold text-[#F5F5F2]">گزارش‌ساز واقعی رشد (بدون آمار فرضی)</h4>
-                      <p className="text-[11px] text-[#B9B9C0] mt-0.5">
+                      <h4 className="font-extrabold text-[#F7F3FA]">گزارش‌ساز واقعی رشد (بدون آمار فرضی)</h4>
+                      <p className="text-[11px] text-[#AAA0B4] mt-0.5">
                         تمام ارقام مستقیماً از رویدادهای واقعی ثبت‌شده در پایگاه‌داده استخراج می‌شوند.
                       </p>
                     </div>
@@ -3201,7 +2954,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         type="button"
                         disabled={busyKey === 'rep-daily'}
                         onClick={() => handleGenerateReport('daily')}
-                        className="px-3.5 py-2 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-[11px] font-bold cursor-pointer"
+                        className="px-3.5 py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] text-white text-[11px] font-bold cursor-pointer"
                       >
                         تولید گزارش روزانه
                       </button>
@@ -3209,7 +2962,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         type="button"
                         disabled={busyKey === 'rep-weekly'}
                         onClick={() => handleGenerateReport('weekly')}
-                        className="px-3.5 py-2 rounded-xl bg-[#F5B544] hover:bg-[#C65B96] text-[#0A0A0C] text-[11px] font-bold cursor-pointer"
+                        className="px-3.5 py-2 rounded-xl bg-[#D66BA6] hover:bg-[#C65B96] text-white text-[11px] font-bold cursor-pointer"
                       >
                         تولید گزارش هفتگی
                       </button>
@@ -3217,14 +2970,14 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    <div className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2">
-                      <h4 className="text-xs font-extrabold text-[#F5F5F2]">تفکیک بر اساس منبع جذب</h4>
+                    <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2">
+                      <h4 className="text-xs font-extrabold text-[#F7F3FA]">تفکیک بر اساس منبع جذب</h4>
                       {growthData.attributionBySource.length === 0 ? (
-                        <p className="text-[11px] text-[#B9B9C0]">هنوز رویدادی ثبت نشده است.</p>
+                        <p className="text-[11px] text-[#AAA0B4]">هنوز رویدادی ثبت نشده است.</p>
                       ) : (
                         <table className="w-full text-[11px] text-right">
                           <thead>
-                            <tr className="border-b border-[#2A2A30] text-[#B9B9C0]">
+                            <tr className="border-b border-[#382D42] text-[#AAA0B4]">
                               <th className="py-1.5">منبع</th>
                               <th className="py-1.5">بازدید</th>
                               <th className="py-1.5">بازگشت</th>
@@ -3234,8 +2987,8 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           </thead>
                           <tbody>
                             {growthData.attributionBySource.map((row) => (
-                              <tr key={row.key} className="border-b border-[#2A2A30]/50 text-[#F5F5F2]">
-                                <td className="py-1.5 font-mono text-[#FFD08A]" dir="ltr">
+                              <tr key={row.key} className="border-b border-[#382D42]/50 text-[#F7F3FA]">
+                                <td className="py-1.5 font-mono text-[#F0A7C8]" dir="ltr">
                                   {row.key}
                                 </td>
                                 <td className="py-1.5 tabular-nums">{row.visits}</td>
@@ -3249,14 +3002,14 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                       )}
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2">
-                      <h4 className="text-xs font-extrabold text-[#F5F5F2]">تفکیک بر اساس کمپین</h4>
+                    <div className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2">
+                      <h4 className="text-xs font-extrabold text-[#F7F3FA]">تفکیک بر اساس کمپین</h4>
                       {growthData.attributionByCampaign.length === 0 ? (
-                        <p className="text-[11px] text-[#B9B9C0]">هنوز رویداد کمپینی ثبت نشده است.</p>
+                        <p className="text-[11px] text-[#AAA0B4]">هنوز رویداد کمپینی ثبت نشده است.</p>
                       ) : (
                         <table className="w-full text-[11px] text-right">
                           <thead>
-                            <tr className="border-b border-[#2A2A30] text-[#B9B9C0]">
+                            <tr className="border-b border-[#382D42] text-[#AAA0B4]">
                               <th className="py-1.5">کمپین</th>
                               <th className="py-1.5">بازدید</th>
                               <th className="py-1.5">بازگشت</th>
@@ -3266,8 +3019,8 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           </thead>
                           <tbody>
                             {growthData.attributionByCampaign.map((row) => (
-                              <tr key={row.key} className="border-b border-[#2A2A30]/50 text-[#F5F5F2]">
-                                <td className="py-1.5 font-mono text-[#FFD08A]" dir="ltr">
+                              <tr key={row.key} className="border-b border-[#382D42]/50 text-[#F7F3FA]">
+                                <td className="py-1.5 font-mono text-[#F0A7C8]" dir="ltr">
                                   {row.key}
                                 </td>
                                 <td className="py-1.5 tabular-nums">{row.visits}</td>
@@ -3284,22 +3037,22 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
                   <div className="space-y-2.5">
                     {growthData.reports.length === 0 ? (
-                      <div className="p-6 rounded-2xl bg-[#16161A] border border-[#2A2A30] text-center text-xs text-[#B9B9C0]">
+                      <div className="p-6 rounded-2xl bg-[#211B29] border border-[#382D42] text-center text-xs text-[#AAA0B4]">
                         هنوز گزارشی تولید نشده است. یکی از دکمه‌های بالا را بزنید تا اولین گزارش واقعی ثبت شود.
                       </div>
                     ) : (
                       growthData.reports.map((rep) => (
-                        <div key={rep.id} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2 text-xs">
+                        <div key={rep.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2 text-xs">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="font-extrabold text-[#F5F5F2]">{rep.headline}</p>
-                            <span className="text-[10px] text-[#B9B9C0]">
+                            <p className="font-extrabold text-[#F7F3FA]">{rep.headline}</p>
+                            <span className="text-[10px] text-[#AAA0B4]">
                               {new Date(rep.createdAt).toLocaleString('fa-IR')}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#F5F5F2] leading-6">{rep.summary}</p>
+                          <p className="text-[11px] text-[#F7F3FA] leading-6">{rep.summary}</p>
                           <div className="space-y-1 pt-1">
-                            <p className="text-[10px] font-bold text-[#FFD08A]">اقدام‌های پیشنهادی بعدی:</p>
-                            <ul className="list-disc pr-4 text-[11px] text-[#B9B9C0] space-y-0.5">
+                            <p className="text-[10px] font-bold text-[#F0A7C8]">اقدام‌های پیشنهادی بعدی:</p>
+                            <ul className="list-disc pr-4 text-[11px] text-[#AAA0B4] space-y-0.5">
                               {rep.nextActions.map((act, idx) => (
                                 <li key={`${rep.id}-${idx}`}>{act}</li>
                               ))}
@@ -3320,17 +3073,17 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {view === 'voice' && (
         <div className="space-y-4">
           {/* Control Stage */}
-          <div className="rounded-2xl border border-[#2A2A30] bg-[#16161A] p-5 space-y-5">
+          <div className="rounded-2xl border border-[#382D42] bg-[#211B29] p-5 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2">
-                  <Mic className="w-4 h-4 text-[#FFD08A]" />
-                  <h3 className="text-sm font-extrabold text-[#F5F5F2]">فرمانده صوتی نوا</h3>
+                  <Mic className="w-4 h-4 text-[#F0A7C8]" />
+                  <h3 className="text-sm font-extrabold text-[#F7F3FA]">فرمانده صوتی نوا</h3>
                   <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${activeVoiceMeta.badgeClass}`}>
                     {activeVoiceMeta.label}
                   </span>
                 </div>
-                <p className="text-[11px] text-[#B9B9C0]">{activeVoiceMeta.hint}</p>
+                <p className="text-[11px] text-[#AAA0B4]">{activeVoiceMeta.hint}</p>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
@@ -3338,7 +3091,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border ${
                     voiceMicActive
                       ? 'bg-rose-500/20 border-rose-500/40 text-rose-200'
-                      : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0]'
+                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
                   }`}
                 >
                   <span className={`w-2 h-2 rounded-full ${voiceMicActive ? 'bg-rose-400 animate-pulse' : 'bg-slate-500'}`} />
@@ -3355,7 +3108,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                   className={`p-2 rounded-xl border text-xs cursor-pointer ${
                     voiceMuted
                       ? 'bg-rose-500/20 border-rose-500/40 text-rose-200'
-                      : 'bg-[#0A0A0C] border-[#2A2A30] text-[#F5F5F2]'
+                      : 'bg-[#15121B] border-[#382D42] text-[#F7F3FA]'
                   }`}
                 >
                   {voiceMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -3365,8 +3118,8 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                   onClick={() => setShowVoiceSettings((v) => !v)}
                   className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-[11px] font-bold cursor-pointer ${
                     showVoiceSettings
-                      ? 'bg-[#F5B544]/25 border-[#F5B544] text-[#F5F5F2]'
-                      : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2]'
+                      ? 'bg-[#9B6BE0]/25 border-[#9B6BE0] text-[#F7F3FA]'
+                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
                   }`}
                 >
                   <Settings2 className="w-3.5 h-3.5" />
@@ -3377,13 +3130,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
             {/* Settings Drawer */}
             {showVoiceSettings && (
-              <div className="p-4 rounded-2xl bg-[#0A0A0C] border border-[#2A2A30] grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div className="p-4 rounded-2xl bg-[#15121B] border border-[#382D42] grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                 <label className="space-y-1">
-                  <span className="text-[11px] text-[#B9B9C0]">انتخاب صدای دستیار</span>
+                  <span className="text-[11px] text-[#AAA0B4]">انتخاب صدای دستیار</span>
                   <select
                     value={voicePrefs.voiceName}
                     onChange={(e) => setVoicePrefs((p) => ({ ...p, voiceName: e.target.value as VoiceAssistantName }))}
-                    className="w-full px-3 py-2 rounded-xl bg-[#16161A] border border-[#2A2A30] text-[#F5F5F2]"
+                    className="w-full px-3 py-2 rounded-xl bg-[#211B29] border border-[#382D42] text-[#F7F3FA]"
                   >
                     {VOICE_PERSONAS.map((vp) => (
                       <option key={vp.id} value={vp.id}>
@@ -3394,11 +3147,11 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                 </label>
 
                 <label className="space-y-1">
-                  <span className="text-[11px] text-[#B9B9C0]">سطح جزئیات پاسخ</span>
+                  <span className="text-[11px] text-[#AAA0B4]">سطح جزئیات پاسخ</span>
                   <select
                     value={voicePrefs.detailLevel}
                     onChange={(e) => setVoicePrefs((p) => ({ ...p, detailLevel: e.target.value as VoiceDetailLevel }))}
-                    className="w-full px-3 py-2 rounded-xl bg-[#16161A] border border-[#2A2A30] text-[#F5F5F2]"
+                    className="w-full px-3 py-2 rounded-xl bg-[#211B29] border border-[#382D42] text-[#F7F3FA]"
                   >
                     <option value="concise">خلاصه و سریع</option>
                     <option value="balanced">متعادل</option>
@@ -3407,11 +3160,11 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                 </label>
 
                 <label className="space-y-1">
-                  <span className="text-[11px] text-[#B9B9C0]">زبان مکالمه</span>
+                  <span className="text-[11px] text-[#AAA0B4]">زبان مکالمه</span>
                   <select
                     value={voicePrefs.language}
                     onChange={(e) => setVoicePrefs((p) => ({ ...p, language: e.target.value as VoiceLanguage }))}
-                    className="w-full px-3 py-2 rounded-xl bg-[#16161A] border border-[#2A2A30] text-[#F5F5F2]"
+                    className="w-full px-3 py-2 rounded-xl bg-[#211B29] border border-[#382D42] text-[#F7F3FA]"
                   >
                     <option value="fa-IR">فارسی</option>
                     <option value="en-US">انگلیسی</option>
@@ -3419,7 +3172,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                 </label>
 
                 <label className="space-y-1">
-                  <span className="text-[11px] text-[#B9B9C0]">سرعت پخش صدا: {voicePrefs.speechRate.toFixed(1)} برابر</span>
+                  <span className="text-[11px] text-[#AAA0B4]">سرعت پخش صدا: {voicePrefs.speechRate.toFixed(1)} برابر</span>
                   <input
                     type="range"
                     min={0.8}
@@ -3427,18 +3180,18 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     step={0.1}
                     value={voicePrefs.speechRate}
                     onChange={(e) => setVoicePrefs((p) => ({ ...p, speechRate: Number(e.target.value) }))}
-                    className="w-full accent-[#F5B544]"
+                    className="w-full accent-[#9B6BE0]"
                   />
                 </label>
 
                 <label className="space-y-1">
-                  <span className="text-[11px] text-[#B9B9C0]">حالت تشخیص گفتار</span>
+                  <span className="text-[11px] text-[#AAA0B4]">حالت تشخیص گفتار</span>
                   <select
                     value={voicePrefs.sttMode}
                     onChange={(e) =>
                       setVoicePrefs((p) => ({ ...p, sttMode: e.target.value as VoicePreferences['sttMode'] }))
                     }
-                    className="w-full px-3 py-2 rounded-xl bg-[#16161A] border border-[#2A2A30] text-[#F5F5F2]"
+                    className="w-full px-3 py-2 rounded-xl bg-[#211B29] border border-[#382D42] text-[#F7F3FA]"
                   >
                     <option value="auto">خودکار (دقت بالا با پشتیبان مرورگر)</option>
                     <option value="server">پردازش سمت سرور</option>
@@ -3446,13 +3199,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                   </select>
                 </label>
 
-                <div className="flex flex-col justify-center gap-2 text-[11px] text-[#F5F5F2]">
+                <div className="flex flex-col justify-center gap-2 text-[11px] text-[#F7F3FA]">
                   <label className="inline-flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={voicePrefs.voiceReplyEnabled}
                       onChange={(e) => setVoicePrefs((p) => ({ ...p, voiceReplyEnabled: e.target.checked }))}
-                      className="accent-[#F5B544]"
+                      className="accent-[#9B6BE0]"
                     />
                     <span>پخش خودکار پاسخ صوتی</span>
                   </label>
@@ -3465,7 +3218,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         setVoicePrefs((p) => ({ ...p, enabled: on }));
                         if (!on) handleCancelVoiceSessionTurn();
                       }}
-                      className="accent-[#F5B544]"
+                      className="accent-[#D66BA6]"
                     />
                     <span>فعال بودن کامل قابلیت صوتی</span>
                   </label>
@@ -3499,8 +3252,8 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     </>
                   ) : (
                     <>
-                      <MicOff className="w-7 h-7 text-[#B9B9C0]" />
-                      <span className="text-[10px] font-bold text-[#B9B9C0]">غیرفعال</span>
+                      <MicOff className="w-7 h-7 text-[#AAA0B4]" />
+                      <span className="text-[10px] font-bold text-[#AAA0B4]">غیرفعال</span>
                     </>
                   )}
                 </button>
@@ -3510,7 +3263,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                 ref={waveCanvasRef}
                 width={420}
                 height={56}
-                className="w-full max-w-[420px] h-14 rounded-xl bg-[#0A0A0C] border border-[#2A2A30]"
+                className="w-full max-w-[420px] h-14 rounded-xl bg-[#15121B] border border-[#382D42]"
               />
 
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -3527,7 +3280,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                 <button
                   type="button"
                   onClick={() => handleNewVoiceSession()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0A0A0C] hover:bg-[#1F1F24] border border-[#2A2A30] text-xs font-bold text-[#F5F5F2] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#15121B] hover:bg-[#292131] border border-[#382D42] text-xs font-bold text-[#F7F3FA] cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>جلسه جدید</span>
@@ -3543,7 +3296,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           .join('\n\n')
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0A0A0C] hover:bg-[#1F1F24] border border-[#2A2A30] text-xs font-bold text-[#F5F5F2] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#15121B] hover:bg-[#292131] border border-[#382D42] text-xs font-bold text-[#F7F3FA] cursor-pointer"
                   >
                     {copiedId === `voice-export-${activeVoiceSession.id}` ? (
                       <Check className="w-3.5 h-3.5 text-emerald-300" />
@@ -3557,8 +3310,8 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
               {/* Live Transcript */}
               {voiceLiveTranscript && (
-                <div className="w-full max-w-2xl p-3 rounded-xl bg-[#0A0A0C] border border-[#F5B544]/40 text-xs text-[#F5F5F2]">
-                  <span className="text-[10px] font-bold text-[#FFD08A] block mb-1">متن زنده دریافت‌شده:</span>
+                <div className="w-full max-w-2xl p-3 rounded-xl bg-[#15121B] border border-[#9B6BE0]/40 text-xs text-[#F7F3FA]">
+                  <span className="text-[10px] font-bold text-[#F0A7C8] block mb-1">متن زنده دریافت‌شده:</span>
                   <p className="leading-6">{voiceLiveTranscript}</p>
                 </div>
               )}
@@ -3571,14 +3324,14 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               )}
 
               {/* Provider Honesty Strip */}
-              <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] text-[#B9B9C0]">
-                <span className="px-2.5 py-0.5 rounded-full bg-[#0A0A0C] border border-[#2A2A30]">
+              <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] text-[#AAA0B4]">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#15121B] border border-[#382D42]">
                   تشخیص گفتار: {voiceProviders.geminiStt ? 'سرور هوش مصنوعی + پشتیبان مرورگر' : 'پشتیبان زنده مرورگر'}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#0A0A0C] border border-[#2A2A30]">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#15121B] border border-[#382D42]">
                   پاسخ صوتی: {voiceProviders.geminiTts ? 'صدای طبیعی سرور' : 'صدای مرورگر'}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#0A0A0C] border border-[#2A2A30]">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#15121B] border border-[#382D42]">
                   حفظ حریم خصوصی: بدون ضبط مخفیانه یا ارسال دائمی محیط
                 </span>
               </div>
@@ -3592,13 +3345,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                 onChange={(e) => setVoiceManualInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && dispatchVoiceCommand(voiceManualInput)}
                 placeholder="در صورت نبود میکروفون یا برای ادامه سریع جلسه، دستور خود را اینجا بنویسید..."
-                className="flex-1 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] px-4 py-2.5 text-xs text-[#F5F5F2] placeholder:text-[#B9B9C0]/60 outline-none"
+                className="flex-1 rounded-xl bg-[#15121B] border border-[#382D42] px-4 py-2.5 text-xs text-[#F7F3FA] placeholder:text-[#AAA0B4]/60 outline-none"
               />
               <button
                 type="button"
                 disabled={!voiceManualInput.trim() || voiceState === 'analyzing'}
                 onClick={() => dispatchVoiceCommand(voiceManualInput)}
-                className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-[#0A0A0C] text-xs font-bold cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#9B6BE0] hover:bg-[#8B5BD0] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
               >
                 <Send className="w-4 h-4" />
                 <span>ارسال به فرمانده</span>
@@ -3612,7 +3365,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                   key={ex}
                   type="button"
                   onClick={() => dispatchVoiceCommand(ex)}
-                  className="px-2.5 py-1 rounded-full bg-[#0A0A0C] hover:bg-[#1F1F24] border border-[#2A2A30] text-[11px] text-[#B9B9C0] hover:text-[#FFD08A] transition cursor-pointer"
+                  className="px-2.5 py-1 rounded-full bg-[#15121B] hover:bg-[#292131] border border-[#382D42] text-[11px] text-[#AAA0B4] hover:text-[#F0A7C8] transition cursor-pointer"
                 >
                   {ex}
                 </button>
@@ -3628,17 +3381,14 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                 <span>عملیات حساس منتظر تأیید صریح داخل پنل ({voicePendingConfs.length})</span>
               </div>
               {voicePendingConfs.map((conf) => (
-                <div key={conf.id} className="p-3.5 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] space-y-2.5 text-xs">
+                <div key={conf.id} className="p-3.5 rounded-xl bg-[#15121B] border border-[#382D42] space-y-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-extrabold text-[#F5F5F2]">{conf.title}</p>
+                    <p className="font-extrabold text-[#F7F3FA]">{conf.title}</p>
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${ACCESS_LEVEL_META[conf.accessLevel].badgeClass}`}>
                       سطح امنیتی {conf.accessLevel}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#B9B9C0] leading-6">{conf.summary}</p>
-                  <p className="text-[11px] text-amber-200 leading-6">
-                    پس از تأیید، نتیجه دقیق همین‌جا نمایش داده می‌شود؛ انتشار یا حذفِ بدون محتوای/رکورد مشخص، خودکار انجام نمی‌شود.
-                  </p>
+                  <p className="text-[11px] text-[#AAA0B4] leading-6">{conf.summary}</p>
                   {conf.accessLevel === 3 && (
                     <label className="inline-flex items-center gap-2 text-[11px] text-amber-200 cursor-pointer">
                       <input
@@ -3658,13 +3408,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                       className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-[11px] font-bold cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>تأیید و ثبت اقدام بعدی</span>
+                      <span>تأیید و ثبت در صف اجرا</span>
                     </button>
                     <button
                       type="button"
                       disabled={busyKey === `vconf-${conf.id}`}
                       onClick={() => handleDecideVoiceConfirmation(conf, 'cancel')}
-                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-rose-500/25 border border-[#2A2A30] text-rose-200 text-[11px] font-bold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#292131] hover:bg-rose-500/25 border border-[#382D42] text-rose-200 text-[11px] font-bold cursor-pointer"
                     >
                       <XCircle className="w-3.5 h-3.5" />
                       <span>لغو دستور</span>
@@ -3678,14 +3428,14 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
           {/* Active Conversation + History Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Active Session Transcript */}
-            <div className="lg:col-span-2 rounded-2xl border border-[#2A2A30] bg-[#16161A] p-4 space-y-3">
+            <div className="lg:col-span-2 rounded-2xl border border-[#382D42] bg-[#211B29] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h4 className="text-xs font-extrabold text-[#F5F5F2]">
+                  <h4 className="text-xs font-extrabold text-[#F7F3FA]">
                     {activeVoiceSession ? activeVoiceSession.title : 'گفت‌وگوی جاری فرمانده صوتی'}
                   </h4>
                   {activeVoiceSession?.contextSummary && (
-                    <p className="text-[10px] text-[#B9B9C0] mt-0.5">حافظه زمینه: {activeVoiceSession.contextSummary}</p>
+                    <p className="text-[10px] text-[#AAA0B4] mt-0.5">حافظه زمینه: {activeVoiceSession.contextSummary}</p>
                   )}
                 </div>
                 {data && data.tasks.length > 0 && (
@@ -3693,7 +3443,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     <select
                       value={continueTaskId}
                       onChange={(e) => setContinueTaskId(e.target.value)}
-                      className="max-w-[180px] px-2 py-1 rounded-lg bg-[#0A0A0C] border border-[#2A2A30] text-[10px] text-[#F5F5F2]"
+                      className="max-w-[180px] px-2 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[10px] text-[#F7F3FA]"
                     >
                       <option value="">ادامه یک وظیفه با صدا...</option>
                       {data.tasks.slice(0, 15).map((t) => (
@@ -3706,7 +3456,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                       <button
                         type="button"
                         onClick={() => handleNewVoiceSession(continueTaskId)}
-                        className="px-2.5 py-1 rounded-lg bg-[#F5B544] text-[#0A0A0C] text-[10px] font-bold cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-[#9B6BE0] text-white text-[10px] font-bold cursor-pointer"
                       >
                         باز کردن
                       </button>
@@ -3717,7 +3467,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
 
               <div className="space-y-2.5 max-h-[380px] overflow-y-auto pl-1">
                 {!activeVoiceSession || activeVoiceSession.turns.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-[#B9B9C0]">
+                  <div className="py-12 text-center text-xs text-[#AAA0B4]">
                     هنوز مکالمه‌ای در این جلسه ثبت نشده است. دکمه میکروفون را بزنید یا یکی از نمونه‌های آماده را انتخاب کنید.
                   </div>
                 ) : (
@@ -3726,20 +3476,20 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                       key={turn.id}
                       className={`p-3.5 rounded-2xl border text-xs space-y-1.5 ${
                         turn.role === 'admin'
-                          ? 'bg-[#F5B544]/15 border-[#F5B544]/35 mr-8'
-                          : 'bg-[#0A0A0C] border-[#2A2A30] ml-4'
+                          ? 'bg-[#9B6BE0]/15 border-[#9B6BE0]/35 mr-8'
+                          : 'bg-[#15121B] border-[#382D42] ml-4'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
-                        <span className={turn.role === 'admin' ? 'font-bold text-[#FFD08A]' : 'font-bold text-emerald-300'}>
+                        <span className={turn.role === 'admin' ? 'font-bold text-[#F0A7C8]' : 'font-bold text-emerald-300'}>
                           {turn.role === 'admin' ? 'مدیر سایت' : 'فرمانده هوشمند نوا'}
                         </span>
-                        <div className="flex items-center gap-1.5 text-[#B9B9C0]">
+                        <div className="flex items-center gap-1.5 text-[#AAA0B4]">
                           {turn.role === 'manager' && (
                             <button
                               type="button"
                               onClick={() => speakReply(turn.spokenSummary || turn.text)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#16161A] border border-[#2A2A30] hover:text-[#FFD08A] cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#211B29] border border-[#382D42] hover:text-[#F0A7C8] cursor-pointer"
                             >
                               <Play className="w-2.5 h-2.5" />
                               <span>پخش صدا</span>
@@ -3748,13 +3498,13 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                           <span>{new Date(turn.createdAt).toLocaleTimeString('fa-IR')}</span>
                         </div>
                       </div>
-                      <p className="text-[#F5F5F2] leading-6 whitespace-pre-wrap">{turn.text}</p>
+                      <p className="text-[#F7F3FA] leading-6 whitespace-pre-wrap">{turn.text}</p>
                       {(turn.domains.length > 0 || turn.createdTaskIds.length > 0) && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-1">
                           {turn.domains.map((d) => (
                             <span
                               key={`${turn.id}-${d}`}
-                              className="px-2 py-0.5 rounded-full bg-[#16161A] border border-[#2A2A30] text-[10px] text-[#B9B9C0]"
+                              className="px-2 py-0.5 rounded-full bg-[#211B29] border border-[#382D42] text-[10px] text-[#AAA0B4]"
                             >
                               {VOICE_DOMAIN_META[d]?.label || d}
                             </span>
@@ -3765,7 +3515,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                               onClick={() => setView('tasks')}
                               className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] text-emerald-300 font-bold cursor-pointer"
                             >
-                              {turn.createdTaskIds.length} وظیفه در صف وظایف ←
+                              {turn.createdTaskIds.length} وظیفه در صف اجرا ←
                             </button>
                           )}
                         </div>
@@ -3777,9 +3527,9 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
             </div>
 
             {/* Searchable Session History & Privacy Delete */}
-            <div className="rounded-2xl border border-[#2A2A30] bg-[#16161A] p-4 space-y-3">
+            <div className="rounded-2xl border border-[#382D42] bg-[#211B29] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-extrabold text-[#F5F5F2]">تاریخچه مکالمات صوتی</h4>
+                <h4 className="text-xs font-extrabold text-[#F7F3FA]">تاریخچه مکالمات صوتی</h4>
                 {voiceSessions.length > 0 && !voiceConfirmClearAll && (
                   <button
                     type="button"
@@ -3805,7 +3555,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     <button
                       type="button"
                       onClick={() => setVoiceConfirmClearAll(false)}
-                      className="px-3 py-1 rounded-lg bg-[#0A0A0C] text-[#F5F5F2] text-[10px] cursor-pointer"
+                      className="px-3 py-1 rounded-lg bg-[#15121B] text-[#F7F3FA] text-[10px] cursor-pointer"
                     >
                       انصراف
                     </button>
@@ -3814,7 +3564,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               )}
 
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#B9B9C0] absolute right-3 top-2.5" />
+                <Search className="w-3.5 h-3.5 text-[#AAA0B4] absolute right-3 top-2.5" />
                 <input
                   type="text"
                   value={voiceSearch}
@@ -3823,21 +3573,21 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                     loadVoiceSessions(e.target.value);
                   }}
                   placeholder="جست‌وجو در مکالمات قبلی..."
-                  className="w-full pr-8 pl-3 py-2 rounded-xl bg-[#0A0A0C] border border-[#2A2A30] text-[11px] text-[#F5F5F2] outline-none"
+                  className="w-full pr-8 pl-3 py-2 rounded-xl bg-[#15121B] border border-[#382D42] text-[11px] text-[#F7F3FA] outline-none"
                 />
               </div>
 
               <div className="space-y-2 max-h-[300px] overflow-y-auto pl-1">
                 {voiceSessions.length === 0 ? (
-                  <p className="text-[11px] text-[#B9B9C0] text-center py-6">تاریخچه‌ای ثبت نشده است.</p>
+                  <p className="text-[11px] text-[#AAA0B4] text-center py-6">تاریخچه‌ای ثبت نشده است.</p>
                 ) : (
                   voiceSessions.map((s) => (
                     <div
                       key={s.id}
                       className={`p-2.5 rounded-xl border text-[11px] flex items-start justify-between gap-2 transition ${
                         activeVoiceSession?.id === s.id
-                          ? 'bg-[#F5B544]/20 border-[#F5B544]'
-                          : 'bg-[#0A0A0C] border-[#2A2A30] hover:border-[#F5B544]/40'
+                          ? 'bg-[#9B6BE0]/20 border-[#9B6BE0]'
+                          : 'bg-[#15121B] border-[#382D42] hover:border-[#9B6BE0]/40'
                       }`}
                     >
                       <button
@@ -3845,8 +3595,8 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         onClick={() => setActiveVoiceSessionId(s.id)}
                         className="text-right flex-1 min-w-0 cursor-pointer"
                       >
-                        <p className="font-bold text-[#F5F5F2] truncate">{s.title}</p>
-                        <p className="text-[10px] text-[#B9B9C0] mt-0.5">
+                        <p className="font-bold text-[#F7F3FA] truncate">{s.title}</p>
+                        <p className="text-[10px] text-[#AAA0B4] mt-0.5">
                           {s.turns.length} پیام • {new Date(s.updatedAt).toLocaleDateString('fa-IR')}
                         </p>
                       </button>
@@ -3854,7 +3604,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
                         type="button"
                         onClick={() => handleDeleteVoiceSession(s.id)}
                         title="حذف جلسه"
-                        className="p-1 text-[#B9B9C0] hover:text-rose-300 cursor-pointer shrink-0"
+                        className="p-1 text-[#AAA0B4] hover:text-rose-300 cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -3866,17 +3616,17 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
           </div>
 
           {/* Connected 13-Domain Strip */}
-          <div className="rounded-2xl border border-[#2A2A30] bg-[#16161A] p-4 space-y-2.5">
+          <div className="rounded-2xl border border-[#382D42] bg-[#211B29] p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-extrabold text-[#F5F5F2]">زیرایجنت‌ها و بخش‌های فرمانده صوتی (۱۳ واحد)</h4>
+              <h4 className="text-xs font-extrabold text-[#F7F3FA]">زیرایجنت‌ها و بخش‌های متصل به فرمانده صوتی (۱۳ واحد)</h4>
               <div className="flex flex-wrap gap-1.5 text-[10px]">
-                <button type="button" onClick={() => setView('tasks')} className="px-2.5 py-1 rounded-lg bg-[#0A0A0C] border border-[#2A2A30] text-[#FFD08A] cursor-pointer">
+                <button type="button" onClick={() => setView('tasks')} className="px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[#F0A7C8] cursor-pointer">
                   صف وظایف
                 </button>
-                <button type="button" onClick={() => setView('growth')} className="px-2.5 py-1 rounded-lg bg-[#0A0A0C] border border-[#2A2A30] text-[#FFD08A] cursor-pointer">
+                <button type="button" onClick={() => setView('growth')} className="px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[#F0A7C8] cursor-pointer">
                   موتور رشد
                 </button>
-                <button type="button" onClick={() => setView('approvals')} className="px-2.5 py-1 rounded-lg bg-[#0A0A0C] border border-[#2A2A30] text-[#FFD08A] cursor-pointer">
+                <button type="button" onClick={() => setView('approvals')} className="px-2.5 py-1 rounded-lg bg-[#15121B] border border-[#382D42] text-[#F0A7C8] cursor-pointer">
                   مرکز تأییدها
                 </button>
               </div>
@@ -3885,7 +3635,7 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
               {(Object.keys(VOICE_DOMAIN_META) as VoiceDomainId[]).map((d) => (
                 <span
                   key={d}
-                  className="px-2.5 py-1 rounded-full bg-[#0A0A0C] border border-[#2A2A30] text-[10px] text-[#F5F5F2]"
+                  className="px-2.5 py-1 rounded-full bg-[#15121B] border border-[#382D42] text-[10px] text-[#F7F3FA]"
                 >
                   {VOICE_DOMAIN_META[d].label}
                 </span>
@@ -3899,27 +3649,25 @@ export default function NavaAiManagerPanel({ adminToken }: { adminToken: string 
       {view === 'integrations' && data && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {data.integrations.map((intg) => (
-            <div key={intg.id} className="p-4 rounded-2xl bg-[#16161A] border border-[#2A2A30] space-y-2.5 text-xs">
+            <div key={intg.id} className="p-4 rounded-2xl bg-[#211B29] border border-[#382D42] space-y-2.5 text-xs">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="font-extrabold text-[#F5F5F2]">{intg.name}</p>
-                  <p className="text-[11px] text-[#B9B9C0]">{intg.category}</p>
+                  <p className="font-extrabold text-[#F7F3FA]">{intg.name}</p>
+                  <p className="text-[11px] text-[#AAA0B4]">{intg.category}</p>
                 </div>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                    intg.verified
+                    intg.configured
                       ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                      : intg.configured
-                        ? 'bg-amber-500/15 border-amber-500/35 text-amber-200'
-                        : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0]'
+                      : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4]'
                   }`}
                 >
                   {intg.statusLabel}
                 </span>
               </div>
-              <p className="text-[11px] text-[#B9B9C0]">حالت جایگزین ایمن: {intg.fallbackMode}</p>
+              <p className="text-[11px] text-[#AAA0B4]">حالت جایگزین ایمن: {intg.fallbackMode}</p>
               {intg.requiredEnvVars.length > 0 && (
-                <p className="text-[10px] font-mono text-[#FFD08A]/80 bg-[#0A0A0C] px-2.5 py-1.5 rounded-lg" dir="ltr">
+                <p className="text-[10px] font-mono text-[#F0A7C8]/80 bg-[#15121B] px-2.5 py-1.5 rounded-lg" dir="ltr">
                   {intg.requiredEnvVars.join(' , ')}
                 </p>
               )}

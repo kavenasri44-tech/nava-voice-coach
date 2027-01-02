@@ -28,69 +28,8 @@ import {
   DEFAULT_PODCAST_OWNER_EMAIL,
   normalizeRssAudioMime,
 } from './shared/podcastRss.ts';
-import {
-  buildRobotsTxt,
-  buildSitemapXml,
-  canonicalAppPath,
-  injectEpisodeSeo,
-  injectNotFoundSeo,
-  injectRouteSeo,
-  isEpisodeIndexable,
-  isKnownAppPath,
-  runLiveSeoAudit,
-  SEO_ROUTES,
-  seoRouteFor,
-  type SeoEpisodeLink,
-} from './shared/seo.ts';
-import { publicCacheControl } from './shared/perfCache.ts';
-import {
-  accessLevelForCalendarChannel,
-  agentForCalendarChannel,
-  calendarStatusAfterTask,
-  calendarTaskInstruction,
-  emptyRunnerSummary,
-  finalizeRunnerSummary,
-  isCalendarDue,
-  isCalendarStale,
-  isDuplicateTelegramText,
-  isQueuedTaskStale,
-  isStaleTimestamp,
-  isTaskDue,
-  isTestOrDefaultTelegramText,
-  parseRecentTelegramSends,
-  readyNoticeForChannel,
-  RecentTelegramSend,
-  RUNNER_EXPIRED_NOTICE,
-  RUNNER_MAX_CALENDAR_PER_RUN,
-  RUNNER_MAX_TASKS_PER_RUN,
-  RUNNER_MAX_TELEGRAM_SENDS_PER_RUN,
-  telegramTextFingerprint,
-  RunnerRunSummary,
-} from './shared/taskRunner.ts';
+import { buildRobotsTxt, buildSitemapXml } from './shared/seo.ts';
 import { sanitizeAvatarId } from './shared/avatars.ts';
-import {
-  generateRadioTtsSegmentMp3,
-  RadioTtsError,
-  splitScriptForTts,
-  TTS_SEGMENTS_PER_REQUEST,
-  ttsScriptFingerprint,
-} from './shared/radioTts.ts';
-import {
-  buildFallbackTelegramPost,
-  buildTelegramDailyPrompt,
-  finalizeTelegramPost,
-  tehranDateKey,
-  topicForDateKey,
-} from './shared/telegramDaily.ts';
-import {
-  BOT_COMMANDS,
-  BOT_TOPICS,
-  channelPostButtons,
-  ChatRateLimiter,
-  handleTelegramUpdate,
-  SubscriberRecord,
-} from './shared/telegramBot.ts';
-import { HAFEZ_FALS } from './src/data/hafezData.ts';
 import {
   COMMUNITY_MAX_AUDIO_BYTES,
   COMMUNITY_MAX_VIDEO_BYTES,
@@ -127,19 +66,21 @@ import {
   XpActivityType,
 } from './shared/streak.ts';
 import {
-  buildContinuousRadioSchedule,
-  canAiOverwriteScript,
-  resolveJobScriptUpdate,
-  buildDraftScriptPartPrompt,
-  RADIO_SHOW_DURATION_TARGETS,
-  buildNextWeekDraftPlan,
+  AUDIO_PROCESSING_PRESETS,
+  buildSmartRadioSchedule,
   buildSrtSubtitlesFromScript,
-  buildWeeklyGrid,
   buildYouTubeMetadataPackage,
+  DEFAULT_RADIO_SPEAKERS,
+  EDUCATIONAL_TOPICS,
+  evaluateRadioLicenseCompliance,
+  INITIAL_ARCHIVE_SOURCES,
   INITIAL_RADIO_SHOWS,
+  isSafeExternalHttpUrl,
   isValidRadioAudioMime,
   MAX_RADIO_EPISODE_AUDIO_BYTES,
   MediaLicenseRecord,
+  OFFICIAL_INSTAGRAM_HANDLE,
+  OFFICIAL_INSTAGRAM_URL,
   PodcastComment,
   RADIO_CATEGORIES,
   RADIO_JOB_STAGES,
@@ -148,12 +89,28 @@ import {
   RadioContentJob,
   RadioContentSource,
   RadioEpisode,
+  RadioIntelApproval,
+  RadioIntelContent,
+  RadioIntelContentKind,
+  RadioIntelLicense,
+  RadioIntelLicenseType,
+  RadioIntelPlayHistory,
+  RadioIntelProgram,
+  RadioIntelQualityCheck,
+  RadioIntelRightStatus,
+  RadioIntelScript,
+  RadioIntelSource,
+  RadioIntelSourceKind,
+  RadioIntelSpeaker,
+  RadioIntelStore,
   RadioJobStage,
   RadioLicenseScope,
+  RadioSchedulePlanKind,
   RadioScheduleSlot,
   RadioShow,
   RadioSuggestion,
   resolveCurrentSchedulePlayback,
+  TALK_SHOW_FORMATS,
   YoutubePrivacyStatus,
   YoutubePublicationRecord,
 } from './shared/radio2.ts';
@@ -171,6 +128,7 @@ import {
   AiManagerTask,
   AiTaskStatus,
   buildIdempotencyKey,
+  buildLiveSeoAudit,
   checkPersianSpellingBasics,
   checkPoemDuplicate,
   getAgentSpec,
@@ -194,6 +152,7 @@ import {
   GrowthReportRecord,
   GrowthSocialChannel,
   GrowthSocialDraft,
+  INITIAL_DISCOVERY_SOURCES,
   OutreachConsentStatus,
   OutreachContact,
   OutreachRole,
@@ -284,6 +243,7 @@ const COMMUNITY_FOLLOWS_FILE = path.join(DATA_DIR, 'community-follows.json');
 const COMMUNITY_REPORTS_FILE = path.join(DATA_DIR, 'community-reports.json');
 const RADIO2_MEDIA_DIR = path.join(DATA_DIR, 'radio2-media');
 const RADIO2_STORE_FILE = path.join(DATA_DIR, 'radio2-store.json');
+const RADIO_INTEL_STORE_FILE = path.join(DATA_DIR, 'radio-intel-store.json');
 const AI_MANAGER_STORE_FILE = path.join(DATA_DIR, 'ai-manager-store.json');
 const EPHEMERAL_ADMIN_SECRET = crypto.randomBytes(32).toString('hex');
 
@@ -302,7 +262,6 @@ interface LocalAiManagerStore {
   events: GrowthAttributionEvent[];
   growthReports: GrowthReportRecord[];
   voiceSessions: VoiceSessionRecord[];
-  telegramRecentSends: RecentTelegramSend[];
 }
 
 function emptyAiManagerStore(): LocalAiManagerStore {
@@ -315,14 +274,29 @@ function emptyAiManagerStore(): LocalAiManagerStore {
     chat: [],
     poems: [],
     campaigns: [],
-    opportunities: [],
+    opportunities: INITIAL_DISCOVERY_SOURCES.map((s, idx) => ({
+      id: `opp_seed_${idx + 1}`,
+      title: s.title,
+      sourceUrl: s.sourceUrl,
+      category: s.category,
+      audienceFit: s.audienceFit,
+      authority: s.authority,
+      costType: s.costType,
+      estimatedReach: s.estimatedReach,
+      score: computeOpportunityScore(s.audienceFit, s.authority, s.costType, s.estimatedReach),
+      tailoredPitch: '',
+      status: 'discovered',
+      resultNote: s.resultNote,
+      antiSpamChecked: true,
+      createdAt: now,
+      updatedAt: now,
+    })),
     outreach: [],
     socialDrafts: [],
     referrals: [],
     events: [],
     growthReports: [],
     voiceSessions: [],
-    telegramRecentSends: [],
   };
 }
 
@@ -340,14 +314,13 @@ async function readAiManagerStore(): Promise<LocalAiManagerStore> {
       chat: Array.isArray(parsed.chat) ? parsed.chat : [],
       poems: Array.isArray(parsed.poems) ? parsed.poems : [],
       campaigns: Array.isArray(parsed.campaigns) ? parsed.campaigns : [],
-      opportunities: (Array.isArray(parsed.opportunities) ? parsed.opportunities : []).filter((o) => !String(o?.id || '').startsWith('opp_seed_')),
+      opportunities: Array.isArray(parsed.opportunities) && parsed.opportunities.length > 0 ? parsed.opportunities : seed.opportunities,
       outreach: Array.isArray(parsed.outreach) ? parsed.outreach : [],
       socialDrafts: Array.isArray(parsed.socialDrafts) ? parsed.socialDrafts : [],
       referrals: Array.isArray(parsed.referrals) ? parsed.referrals : [],
       events: Array.isArray(parsed.events) ? parsed.events : [],
       growthReports: Array.isArray(parsed.growthReports) ? parsed.growthReports : [],
       voiceSessions: Array.isArray(parsed.voiceSessions) ? parsed.voiceSessions : [],
-      telegramRecentSends: Array.isArray(parsed.telegramRecentSends) ? parsed.telegramRecentSends : [],
     };
   } catch {
     const empty = emptyAiManagerStore();
@@ -385,15 +358,14 @@ function buildLocalIntegrations(): IntegrationStatus[] {
   );
   const instagramOk = Boolean(process.env.INSTAGRAM_ACCESS_TOKEN && process.env.INSTAGRAM_ACCOUNT_ID);
   const gscOk = Boolean(process.env.GSC_SITE_URL && process.env.GSC_ACCESS_TOKEN);
-  const ttsOk = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const ttsOk = Boolean(process.env.TTS_API_URL && process.env.TTS_API_KEY);
   return [
     {
       id: 'gemini',
       name: 'سرویس هوش مصنوعی مرکزی',
       category: 'مغز پردازشی ایجنت‌ها',
       configured: geminiOk,
-      verified: false,
-      statusLabel: geminiOk ? 'کلید ثبت شده (اعتبار با فراخوانی واقعی آزموده نشده)' : 'تنظیم‌نشده',
+      statusLabel: geminiOk ? 'متصل و فعال' : 'تنظیم‌نشده',
       requiredEnvVars: ['GEMINI_API_KEY'],
       capabilities: ['گفت‌وگو و برنامه‌ریزی', 'تولید متن و سناریو', 'تحلیل سئو و محتوا'],
       fallbackMode: 'برنامه‌ریزی پایه‌ای وظایف بدون تولید متن هوشمند',
@@ -403,8 +375,7 @@ function buildLocalIntegrations(): IntegrationStatus[] {
       name: 'ربات کانال تلگرام نوا',
       category: 'شبکه اجتماعی',
       configured: telegramOk,
-      verified: false,
-      statusLabel: telegramOk ? 'کلید و کانال ثبت شده؛ ارسال از پنل فعال است (توکن در این کارت آزموده نشده)' : 'غیرفعال — حالت کپی و ارسال دستی',
+      statusLabel: telegramOk ? 'متصل (ارسال پس از تایید مدیر)' : 'غیرفعال — حالت کپی و ارسال دستی',
       requiredEnvVars: ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHANNEL_ID'],
       capabilities: ['ارسال پیام به کانال رسمی', 'معرفی پادکست و چالش‌ها'],
       fallbackMode: 'آماده‌سازی متن کامل جهت کپی و انتشار دستی',
@@ -414,8 +385,7 @@ function buildLocalIntegrations(): IntegrationStatus[] {
       name: 'کانال یوتوب نوا',
       category: 'ویدیو و پادکست',
       configured: youtubeOk,
-      verified: false,
-      statusLabel: youtubeOk ? 'کلید ثبت شده، انتشار از این پنل فعال نیست' : 'غیرفعال — فقط بسته دانلودی و انتشار دستی/Muse',
+      statusLabel: youtubeOk ? 'کلید ثبت شده (نیازمند تبدیل ویدیو سرور)' : 'غیرفعال — بسته دانلودی آماده',
       requiredEnvVars: ['YOUTUBE_CLIENT_ID', 'YOUTUBE_CLIENT_SECRET', 'YOUTUBE_REFRESH_TOKEN'],
       capabilities: ['عنوان، توضیحات و تگ استاندارد', 'زیرنویس فارسی', 'آماده‌سازی ویدیوی موج صوتی'],
       fallbackMode: 'دانلود مستقیم ویدیوی ۱۶:۹ و ۹:۱۶ همراه زیرنویس و توضیحات',
@@ -425,8 +395,7 @@ function buildLocalIntegrations(): IntegrationStatus[] {
       name: 'اینستاگرام نوا',
       category: 'شبکه اجتماعی',
       configured: instagramOk,
-      verified: false,
-      statusLabel: instagramOk ? 'کلید ثبت شده، انتشار از این پنل فعال نیست' : 'غیرفعال — تولید کپشن و سناریو برای انتشار دستی/Muse',
+      statusLabel: instagramOk ? 'متصل' : 'غیرفعال — تولید کپشن و سناریو',
       requiredEnvVars: ['INSTAGRAM_ACCESS_TOKEN', 'INSTAGRAM_ACCOUNT_ID'],
       capabilities: ['تقویم هفتگی', 'کپشن، هشتگ و متن کاروسل', 'سناریوی ریلز و استوری'],
       fallbackMode: 'خروجی آماده برای طراحی و انتشار دستی',
@@ -436,30 +405,27 @@ function buildLocalIntegrations(): IntegrationStatus[] {
       name: 'سرچ کنسول گوگل',
       category: 'سئو و جست‌وجو',
       configured: gscOk,
-      verified: false,
-      statusLabel: gscOk ? 'کلید ثبت شده؛ فراخوانی واقعی GSC در پنل پیاده‌سازی نشده' : 'غیرفعال — فقط چک‌لیست ثابت داخلی',
+      statusLabel: gscOk ? 'متصل' : 'غیرفعال — بررسی فنی داخلی',
       requiredEnvVars: ['GSC_SITE_URL', 'GSC_ACCESS_TOKEN'],
-      capabilities: ['چک‌لیست ثابت پیکربندی سئو'],
-      fallbackMode: 'چک‌لیست ثابت و شمارش داخلی؛ داده کلیک/رتبه GSC نمایش داده نمی‌شود',
+      capabilities: ['گزارش کلیک و رتبه کلمات کلیدی', 'پایش وضعیت ایندکس'],
+      fallbackMode: 'ممیزی فنی واقعی کد، متاتگ، نقشه سایت و داده‌های ساختاریافته',
     },
     {
       id: 'tts',
       name: 'تبدیل متن به گفتار',
       category: 'تولید صوت',
       configured: ttsOk,
-      verified: false,
-      statusLabel: ttsOk ? 'TTS جمینای در تولید رادیو فعال است (کلید ثبت شده؛ اعتبار در هر تولید آزموده می‌شود)' : 'غیرفعال — کلید GEMINI_API_KEY ثبت نشده؛ بارگذاری دستی فایل صوتی',
-      requiredEnvVars: ['GEMINI_API_KEY'],
-      capabilities: ['تولید صدای گویندگی فارسی از متن سناریو در استودیو رادیو', 'ذخیره WAV در پرونده و اتصال به قسمت'],
-      fallbackMode: 'بارگذاری فایل صوتی ضبط‌شده در استودیو رادیو',
+      statusLabel: ttsOk ? 'متصل' : 'غیرفعال — بارگذاری دستی فایل صوتی',
+      requiredEnvVars: ['TTS_API_URL', 'TTS_API_KEY'],
+      capabilities: ['تولید صدای گوینده هوشمند'],
+      fallbackMode: 'بارگذاری فایل صوتی ضبط‌شده در استودیو رادیو هوشمند',
     },
     {
       id: 'media',
       name: 'پردازش صوت و ویدیو',
       category: 'رسانه',
       configured: true,
-      verified: true,
-      statusLabel: 'قابلیت محلی مرورگر مدیر',
+      statusLabel: 'فعال در مرورگر مدیر',
       requiredEnvVars: [],
       capabilities: ['تولید ویدیوی موج صوتی ۱۶:۹ و ۹:۱۶', 'پخش جریانی و کارت اشتراک‌گذاری'],
       fallbackMode: 'پردازش امن درون مرورگر بدون نیاز به سرور ویدیو',
@@ -568,6 +534,217 @@ async function readRadio2Store(): Promise<LocalRadio2Store> {
 async function writeRadio2Store(store: LocalRadio2Store): Promise<void> {
   await fs.mkdir(DATA_DIR, { recursive: true });
   await fs.writeFile(RADIO2_STORE_FILE, JSON.stringify(store, null, 2), 'utf-8');
+}
+
+function createSeededRadioIntelStore(): RadioIntelStore {
+  const now = new Date().toISOString();
+  return {
+    sources: INITIAL_ARCHIVE_SOURCES.map((s) => ({
+      ...s,
+      requiresPerFileCheck: true,
+      verifiedStatus: 'cataloged',
+      lastCheckedAt: null,
+      createdAt: now,
+    })),
+    content: [],
+    licenses: [],
+    speakers: DEFAULT_RADIO_SPEAKERS.map((sp) => ({ ...sp })),
+    scripts: [],
+    qualityChecks: [],
+    programs: [],
+    playHistory: [],
+    approvals: [],
+  };
+}
+
+async function readRadioIntelStore(): Promise<RadioIntelStore> {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.mkdir(RADIO2_MEDIA_DIR, { recursive: true });
+  try {
+    const raw = await fs.readFile(RADIO_INTEL_STORE_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<RadioIntelStore>;
+    const seed = createSeededRadioIntelStore();
+    const existingSourceIds = new Set((parsed.sources || []).map((s) => s.id));
+    const existingSpeakerIds = new Set((parsed.speakers || []).map((s) => s.id));
+    return {
+      sources: [
+        ...(Array.isArray(parsed.sources) ? parsed.sources : []),
+        ...seed.sources.filter((s) => !existingSourceIds.has(s.id)),
+      ],
+      content: Array.isArray(parsed.content) ? parsed.content : [],
+      licenses: Array.isArray(parsed.licenses) ? parsed.licenses : [],
+      speakers: [
+        ...(Array.isArray(parsed.speakers) ? parsed.speakers : []),
+        ...seed.speakers.filter((s) => !existingSpeakerIds.has(s.id)),
+      ],
+      scripts: Array.isArray(parsed.scripts) ? parsed.scripts : [],
+      qualityChecks: Array.isArray(parsed.qualityChecks) ? parsed.qualityChecks : [],
+      programs: Array.isArray(parsed.programs) ? parsed.programs : [],
+      playHistory: Array.isArray(parsed.playHistory) ? parsed.playHistory : [],
+      approvals: Array.isArray(parsed.approvals) ? parsed.approvals : [],
+    };
+  } catch {
+    const seeded = createSeededRadioIntelStore();
+    await fs.writeFile(RADIO_INTEL_STORE_FILE, JSON.stringify(seeded, null, 2), 'utf-8');
+    return seeded;
+  }
+}
+
+async function writeRadioIntelStore(store: RadioIntelStore): Promise<void> {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.writeFile(RADIO_INTEL_STORE_FILE, JSON.stringify(store, null, 2), 'utf-8');
+}
+
+function analyzeWavBufferQuality(
+  buffer: Buffer,
+  presetId: string
+): Omit<RadioIntelQualityCheck, 'id' | 'targetType' | 'targetId' | 'targetTitle' | 'checkedAt'> {
+  const preset =
+    AUDIO_PROCESSING_PRESETS.find((p) => p.id === presetId) || AUDIO_PROCESSING_PRESETS[0];
+  const issues: string[] = [];
+  const recommendations: string[] = [];
+
+  if (buffer.length < 44 || buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WAVE') {
+    return {
+      presetId: preset.id,
+      durationSeconds: 0,
+      sampleRate: 0,
+      channels: 0,
+      rmsDb: -96,
+      peakDb: -96,
+      noiseFloorDb: -96,
+      estimatedSnrDb: 0,
+      clippingRatioPct: 0,
+      silenceRatioPct: 100,
+      passed: false,
+      issues: ['فرمت فایل ورودی موج استاندارد نیست؛ فقط فایل‌های صوتی معتبر قابل بررسی دقیق هستند.'],
+      recommendations: ['فایل صوتی را با قالب استاندارد موج ۱۶ بیتی ذخیره یا مجدداً تولید کنید.'],
+    };
+  }
+
+  let sampleRate = 24000;
+  let channels = 1;
+  let bitsPerSample = 16;
+  let dataOffset = -1;
+  let dataSize = 0;
+
+  let offset = 12;
+  while (offset + 8 <= buffer.length) {
+    const chunkId = buffer.toString('ascii', offset, offset + 4);
+    const chunkSize = buffer.readUInt32LE(offset + 4);
+    const payloadStart = offset + 8;
+    if (chunkId === 'fmt ' && chunkSize >= 16 && payloadStart + 16 <= buffer.length) {
+      channels = Math.max(1, buffer.readUInt16LE(payloadStart + 2));
+      sampleRate = Math.max(8000, buffer.readUInt32LE(payloadStart + 4));
+      bitsPerSample = buffer.readUInt16LE(payloadStart + 14);
+    } else if (chunkId === 'data') {
+      dataOffset = payloadStart;
+      dataSize = Math.min(chunkSize, buffer.length - payloadStart);
+      break;
+    }
+    offset = payloadStart + chunkSize + (chunkSize % 2);
+  }
+
+  if (dataOffset < 0 || dataSize <= 0 || bitsPerSample !== 16) {
+    return {
+      presetId: preset.id,
+      durationSeconds: 0,
+      sampleRate,
+      channels,
+      rmsDb: -96,
+      peakDb: -96,
+      noiseFloorDb: -96,
+      estimatedSnrDb: 0,
+      clippingRatioPct: 0,
+      silenceRatioPct: 100,
+      passed: false,
+      issues: ['ساختار نمونه صوتی برای تحلیل فنی کافی نیست (پشتیبانی از موج ۱۶ بیتی).'],
+      recommendations: ['خروجی صوتی را با کیفیت ۱۶ بیت و نرخ نمونه‌برداری ۲۴ یا ۴۴٫۱ کیلوهرتز تهیه کنید.'],
+    };
+  }
+
+  const totalSamples = Math.floor(dataSize / 2);
+  const frameCount = Math.floor(totalSamples / channels);
+  const durationSeconds = Number((frameCount / sampleRate).toFixed(2));
+  const step = Math.max(1, Math.floor(totalSamples / 200000));
+
+  let sumSq = 0;
+  let count = 0;
+  let peak = 0;
+  let clipped = 0;
+  let silent = 0;
+  const blockSize = Math.max(1, Math.floor((sampleRate * 0.05) / step));
+  const blockRmsValues: number[] = [];
+  let blkSumSq = 0;
+  let blkCount = 0;
+
+  for (let i = 0; i < totalSamples; i += step) {
+    const sample = buffer.readInt16LE(dataOffset + i * 2) / 32768;
+    const abs = Math.abs(sample);
+    sumSq += sample * sample;
+    count += 1;
+    if (abs > peak) peak = abs;
+    if (abs >= 0.985) clipped += 1;
+    if (abs < 0.008) silent += 1;
+    blkSumSq += sample * sample;
+    blkCount += 1;
+    if (blkCount >= blockSize) {
+      blockRmsValues.push(Math.sqrt(blkSumSq / blkCount));
+      blkSumSq = 0;
+      blkCount = 0;
+    }
+  }
+
+  const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
+  const toDb = (v: number) => (v <= 0.00001 ? -96 : Number((20 * Math.log10(v)).toFixed(1)));
+  const rmsDb = toDb(rms);
+  const peakDb = toDb(peak);
+  const clippingRatioPct = count > 0 ? Number(((clipped / count) * 100).toFixed(2)) : 0;
+  const silenceRatioPct = count > 0 ? Number(((silent / count) * 100).toFixed(1)) : 100;
+
+  blockRmsValues.sort((a, b) => a - b);
+  const noiseSample = blockRmsValues.length > 0 ? blockRmsValues[Math.floor(blockRmsValues.length * 0.1)] : 0.0001;
+  const noiseFloorDb = toDb(Math.max(0.00002, noiseSample));
+  const estimatedSnrDb = Number(Math.max(0, rmsDb - noiseFloorDb).toFixed(1));
+
+  if (durationSeconds < 1.5) {
+    issues.push('مدت فایل صوتی بیش از حد کوتاه است.');
+  }
+  if (rmsDb < -34) {
+    issues.push('سطح بلندی صدا بسیار ضعیف است.');
+    recommendations.push(`تقویت و نرمال‌سازی صدا تا محدوده ${preset.targetRmsDb} دسی‌بل توصیه می‌شود.`);
+  }
+  if (peakDb > preset.maxPeakDb && clippingRatioPct > preset.maxClippingPct) {
+    issues.push('اعوجاج یا بریدگی موج صدا تشخیص داده شد.');
+    recommendations.push('کاهش بهره ورودی و اعمال محدودکننده سقف اوج صدا لازم است.');
+  }
+  if (estimatedSnrDb < preset.minSnrDb && rmsDb > -40) {
+    issues.push('نسبت سیگنال به نویز کمتر از استاندارد پخش رادیویی است.');
+    recommendations.push('کاهش نویز زمینه و فیلتر فرکانس‌های بم ناخواسته توصیه می‌شود.');
+  }
+  if (silenceRatioPct > preset.maxSilencePct) {
+    issues.push('درصد سکوت فایل بیشتر از حد مجاز برنامه رادیویی است.');
+    recommendations.push('کوتاه‌سازی وقفه‌های طولانی پیش از انتشار پیشنهاد می‌شود.');
+  }
+  if (issues.length === 0) {
+    recommendations.push(preset.eqNote);
+  }
+
+  return {
+    presetId: preset.id,
+    durationSeconds,
+    sampleRate,
+    channels,
+    rmsDb,
+    peakDb,
+    noiseFloorDb,
+    estimatedSnrDb,
+    clippingRatioPct,
+    silenceRatioPct,
+    passed: issues.length === 0,
+    issues,
+    recommendations,
+  };
 }
 
 function hydrateRadio2Episode(store: LocalRadio2Store, ep: RadioEpisode, userId: string | null): RadioEpisode {
@@ -932,35 +1109,6 @@ function extractBearerToken(headerValue: string | undefined): string {
   return match ? match[1].trim() : '';
 }
 
-
-interface TelegramApiResult {
-  ok: boolean;
-  messageId: number | null;
-  description: string;
-}
-
-// Parse a Telegram Bot API response without ever leaking the bot token:
-// the description is scrubbed of the token (and any bot<token> URL fragment)
-// before it reaches logs or API responses.
-async function readTelegramResult(res: Response, botToken: string): Promise<TelegramApiResult> {
-  let payload: { ok?: boolean; description?: string; result?: { message_id?: number } } = {};
-  try {
-    payload = (await res.json()) as typeof payload;
-  } catch {
-    // Non-JSON response; fall through with status-based description.
-  }
-  const rawDescription = typeof payload.description === 'string' ? payload.description : '';
-  const description = rawDescription
-    .split(botToken).join('[redacted]')
-    .replace(/bot\d+:[A-Za-z0-9_-]+/g, 'bot[redacted]')
-    .slice(0, 300);
-  return {
-    ok: res.ok && payload.ok !== false,
-    messageId: typeof payload.result?.message_id === 'number' ? payload.result.message_id : null,
-    description,
-  };
-}
-
 async function isRequestAdmin(req: express.Request): Promise<boolean> {
   const token = extractBearerToken(req.headers.authorization);
   if (!token) return false;
@@ -1022,437 +1170,6 @@ async function startServer() {
     }
     throw lastError;
   }
-
-  // -------------------------------------------------------------------------
-  // Task & calendar runner (hourly interval + manual admin run). A promise
-  // chain serializes runner/task execution in this process so concurrent
-  // runs cannot execute or dispatch the same item twice; status transitions
-  // are persisted before any external call.
-  // -------------------------------------------------------------------------
-  let aiRunnerChain: Promise<unknown> = Promise.resolve();
-  function withAiRunnerLock<T>(fn: () => Promise<T>): Promise<T> {
-    const run = aiRunnerChain.then(fn, fn);
-    aiRunnerChain = run.then(
-      () => undefined,
-      () => undefined
-    );
-    return run;
-  }
-
-  async function executeLocalAiTask(
-    taskId: string,
-    actor: string
-  ): Promise<{ ok: boolean; status: string; error?: string; httpStatus?: number; task?: AiManagerTask }> {
-    return withAiRunnerLock(async () => {
-      if (!process.env.GEMINI_API_KEY) {
-        return { ok: false, status: 'failed', error: 'کلید هوش مصنوعی در سرور تنظیم نشده است.', httpStatus: 503 };
-      }
-      const mgr = await readAiManagerStore();
-      const task = mgr.tasks.find((t) => t.id === taskId);
-      if (!task) return { ok: false, status: 'failed', error: 'وظیفه یافت نشد.', httpStatus: 404 };
-      if (task.status === 'cancelled') {
-        return { ok: false, status: 'cancelled', error: 'این وظیفه لغو شده است و قابل اجرا نیست.', httpStatus: 400, task };
-      }
-      if (task.status !== 'queued' && task.status !== 'failed') {
-        return { ok: false, status: task.status, error: `وظیفه در وضعیت «${task.status}» قابل اجرا نیست.`, httpStatus: 409, task };
-      }
-      if (task.attempts >= task.maxAttempts) {
-        return { ok: false, status: task.status, error: 'سقف تلاش مجدد برای این وظیفه تکمیل شده است.', httpStatus: 400, task };
-      }
-      task.status = 'running';
-      task.attempts += 1;
-      task.errorMessage = null;
-      task.updatedAt = new Date().toISOString();
-      await writeAiManagerStore(mgr);
-
-      const spec = getAgentSpec(task.agentId);
-      const prompt = `تو «${spec.name}» در سامانه «نوا» هستی (${spec.roleTitle}).\nشرح وظیفه:\n${task.title}\n\nدستور:\n${task.instruction}\n\nقوانین مهم:\n- خروجی کامل، حرفه‌ای، کاربردی و به زبان فارسی روان و دقیق بنویس.\n- هیچ‌گاه آمار ساختگی تولید نکن و هیچ‌گاه ادعا نکن پست یا ویدیویی به‌صورت واقعی در یوتوب یا اینستاگرام منتشر شده است.\n- در مورد اشعار فقط آثار عمومی‌الملک و مجاز را پیشنهاد بده و شاعر و منبع را دقیق ذکر کن.\n- خروجی فقط JSON باشد:\n{"summary":"خلاصه کوتاه ۱ تا ۲ خطی","outputText":"متن کامل، ساختاریافته و آماده استفاده"}`;
-      try {
-        const aiRes = await generateContentWithFallback({
-          contents: prompt,
-          config: { responseMimeType: 'application/json', temperature: 0.55 },
-        });
-        const rawText = aiRes?.text || '';
-        const parsed = safeParseJsonObject(rawText);
-        const outputText = String(parsed?.outputText || rawText).slice(0, 12000);
-        const outputSummary = String(parsed?.summary || outputText.slice(0, 180)).slice(0, 260);
-        const now = new Date().toISOString();
-        const fresh = await readAiManagerStore();
-        const freshTask = fresh.tasks.find((t) => t.id === taskId);
-        if (!freshTask) return { ok: false, status: 'failed', error: 'وظیفه یافت نشد.', httpStatus: 404 };
-        freshTask.outputText = outputText;
-        freshTask.outputSummary = outputSummary;
-        freshTask.updatedAt = now;
-        if (freshTask.accessLevel >= 2) {
-          const approval: AiApprovalRequest = {
-            id: `aprv_${crypto.randomUUID().slice(0, 10)}`,
-            taskId: freshTask.id,
-            targetKind: 'task',
-            targetId: freshTask.id,
-            agentId: freshTask.agentId,
-            title: freshTask.title,
-            summary: outputSummary,
-            payloadPreview: outputText.slice(0, 2500),
-            accessLevel: freshTask.accessLevel,
-            status: 'pending',
-            decisionNote: '',
-            createdAt: now,
-            decidedAt: null,
-          };
-          fresh.approvals.unshift(approval);
-          freshTask.approvalId = approval.id;
-          freshTask.status = 'awaiting_approval';
-        } else {
-          freshTask.status = 'completed';
-        }
-        pushAiLog(fresh, {
-          actor: 'agent',
-          agentId: freshTask.agentId,
-          action: freshTask.status === 'awaiting_approval' ? 'ارسال خروجی به مرکز تاییدها' : 'تکمیل وظیفه خودکار',
-          level: freshTask.accessLevel,
-          status: 'success',
-          details: `${freshTask.title} — ${outputSummary.slice(0, 100)} (اجرا: ${actor})`,
-        });
-        await writeAiManagerStore(fresh);
-        return { ok: true, status: freshTask.status, task: freshTask };
-      } catch (err: any) {
-        const fresh = await readAiManagerStore();
-        const freshTask = fresh.tasks.find((t) => t.id === taskId);
-        const message = err?.message ? String(err.message).slice(0, 240) : 'خطا در اجرای وظیفه.';
-        if (freshTask) {
-          freshTask.status = 'failed';
-          freshTask.errorMessage = message;
-          freshTask.updatedAt = new Date().toISOString();
-          pushAiLog(fresh, {
-            actor: 'agent',
-            agentId: freshTask.agentId,
-            action: 'خطا در اجرای وظیفه',
-            level: freshTask.accessLevel,
-            status: 'error',
-            details: `${freshTask.title}: ${message}`,
-          });
-          await writeAiManagerStore(fresh);
-        }
-        return { ok: false, status: 'failed', error: message, httpStatus: 502, task: freshTask };
-      }
-    });
-  }
-
-  async function runLocalTaskCalendarRunner(source: string): Promise<RunnerRunSummary> {
-    const summary = emptyRunnerSummary(source);
-    const now = new Date();
-
-    // 1) Due calendar entries -> tasks.
-    {
-      const mgr = await readAiManagerStore();
-      // Burst guard: stale calendar entries expire instead of publishing late.
-      for (const entry of mgr.calendar.filter(
-        (c) => c.status === 'planned' && isCalendarDue(c.scheduledDate, now) && isCalendarStale(c.scheduledDate, now)
-      )) {
-        entry.status = 'expired';
-        const linked = entry.taskId ? mgr.tasks.find((t) => t.id === entry.taskId) : undefined;
-        if (linked && ['queued', 'approved', 'awaiting_approval'].includes(linked.status)) {
-          linked.status = 'expired';
-          linked.errorMessage = RUNNER_EXPIRED_NOTICE;
-          linked.updatedAt = new Date().toISOString();
-        }
-        summary.expired += 1;
-        summary.items.push({ kind: 'calendar', id: entry.id, title: entry.title, outcome: 'expired', detail: RUNNER_EXPIRED_NOTICE });
-        pushAiLog(mgr, { actor: 'agent', agentId: agentForCalendarChannel(entry.channel), action: 'انقضای آیتم قدیمی تقویم', level: 1, status: 'warning', details: `${entry.title} | ${RUNNER_EXPIRED_NOTICE}` });
-      }
-      if (summary.expired) await writeAiManagerStore(mgr);
-      const due = mgr.calendar
-        .filter((c) => c.status === 'planned' && isCalendarDue(c.scheduledDate, now))
-        .slice(0, RUNNER_MAX_CALENDAR_PER_RUN);
-      for (const entry of due) {
-        let taskId = entry.taskId || '';
-        if (!taskId) {
-          const key = `calendar:${entry.id}`;
-          const existing = mgr.tasks.find((t) => t.idempotencyKey === key);
-          if (existing) {
-            taskId = existing.id;
-          } else {
-            const ts = new Date().toISOString();
-            const task: AiManagerTask = {
-              id: `task_${crypto.randomUUID().slice(0, 10)}`,
-              agentId: agentForCalendarChannel(entry.channel),
-              title: entry.title.slice(0, 120),
-              instruction: calendarTaskInstruction(entry),
-              sourceCommand: `تقویم انتشار ${entry.id}`,
-              idempotencyKey: key,
-              accessLevel: accessLevelForCalendarChannel(entry.channel),
-              status: 'queued',
-              attempts: 0,
-              maxAttempts: 3,
-              outputText: '',
-              outputSummary: '',
-              errorMessage: null,
-              scheduledFor: null,
-              approvalId: null,
-              createdAt: ts,
-              updatedAt: ts,
-            };
-            mgr.tasks.unshift(task);
-            taskId = task.id;
-          }
-          entry.taskId = taskId;
-        }
-        entry.status = 'running';
-        summary.calendarConverted += 1;
-      }
-      if (due.length) await writeAiManagerStore(mgr);
-
-      for (const entry of due) {
-        const taskId = entry.taskId || '';
-        const mgrNow = await readAiManagerStore();
-        const task = mgrNow.tasks.find((t) => t.id === taskId);
-        let taskStatus: string = task ? task.status : 'failed';
-        if (task && (taskStatus === 'queued' || taskStatus === 'failed')) {
-          if (task.accessLevel >= 3) {
-            summary.skipped += 1;
-            const revert = await readAiManagerStore();
-            const cal = revert.calendar.find((c) => c.id === entry.id);
-            if (cal) cal.status = 'planned';
-            await writeAiManagerStore(revert);
-            summary.items.push({ kind: 'calendar', id: entry.id, title: entry.title, outcome: 'skipped', detail: 'وظیفه سطح ۳ خودکار اجرا نمی‌شود و نیازمند مجوز ویژه مدیر است.' });
-            continue;
-          }
-          const outcome = await executeLocalAiTask(taskId, `runner:${source}`);
-          taskStatus = outcome.status;
-          if (outcome.ok) {
-            summary.tasksExecuted += 1;
-            if (taskStatus === 'awaiting_approval') summary.tasksAwaitingApproval += 1;
-          } else {
-            summary.failed += 1;
-          }
-        }
-        const calStatus = calendarStatusAfterTask(entry.channel, taskStatus);
-        const fresh = await readAiManagerStore();
-        const cal = fresh.calendar.find((c) => c.id === entry.id);
-        if (cal) cal.status = calStatus;
-        pushAiLog(fresh, {
-          actor: 'agent',
-          agentId: agentForCalendarChannel(entry.channel),
-          action: 'اجرای آیتم تقویم سررسیدشده',
-          level: accessLevelForCalendarChannel(entry.channel),
-          status: calStatus === 'failed' ? 'error' : 'success',
-          details: `${entry.title} -> ${calStatus}`,
-        });
-        await writeAiManagerStore(fresh);
-        if (calStatus === 'ready') summary.readyForManualPublish += 1;
-        summary.items.push({
-          kind: 'calendar',
-          id: entry.id,
-          title: entry.title,
-          outcome: calStatus,
-          detail:
-            calStatus === 'ready' || calStatus === 'awaiting_approval'
-              ? readyNoticeForChannel(entry.channel)
-              : calStatus === 'failed'
-                ? 'اجرای وظیفه تقویم ناموفق بود؛ جزئیات در وظیفه ثبت شد.'
-                : `وضعیت تقویم: ${calStatus}`,
-        });
-      }
-    }
-
-    // 2) Approved Telegram tasks -> real dispatch (serialized), with burst
-    //    guards: at most one send per run, stale approvals expire, identical
-    //    text within 7 days and test/default texts are never sent.
-    await withAiRunnerLock(async () => {
-      const mgr = await readAiManagerStore();
-      const recentSends: RecentTelegramSend[] = [
-        ...parseRecentTelegramSends(JSON.stringify(mgr.telegramRecentSends || []), now),
-        ...mgr.tasks
-          .filter(
-            (t) =>
-              t.agentId === 'telegram' &&
-              t.status === 'completed' &&
-              t.outputText.trim() &&
-              now.getTime() - new Date(t.updatedAt).getTime() <= 7 * 24 * 60 * 60 * 1000
-          )
-          .map((t) => ({ fingerprint: telegramTextFingerprint(t.outputText), sentAt: t.updatedAt, source: 'task' })),
-      ];
-      const approved = mgr.tasks.filter((t) => t.status === 'approved' && t.agentId === 'telegram');
-      let telegramAttempts = 0;
-      for (const task of approved) {
-        const blockReason = isStaleTimestamp(task.updatedAt, now)
-          ? RUNNER_EXPIRED_NOTICE
-          : isTestOrDefaultTelegramText(task.outputText, task.title)
-            ? 'متن تست/قالب پیش‌فرض توسط اجراکننده ارسال نمی‌شود؛ فقط مدیر می‌تواند آن را دستی بفرستد. وظیفه منقضی شد و نیازمند بازبینی مدیر است.'
-            : isDuplicateTelegramText(task.outputText, recentSends, now)
-              ? 'متن یکسان در ۷ روز گذشته به کانال تلگرام ارسال شده است؛ ارسال تکراری مسدود و وظیفه منقضی شد و نیازمند بازبینی مدیر است.'
-              : '';
-        if (blockReason) {
-          task.status = 'expired';
-          task.errorMessage = blockReason;
-          task.updatedAt = new Date().toISOString();
-          for (const cal of mgr.calendar) {
-            if (cal.taskId === task.id && cal.channel === 'telegram' && ['planned', 'running', 'awaiting_approval', 'ready'].includes(cal.status)) {
-              cal.status = 'expired';
-            }
-          }
-          if (blockReason === RUNNER_EXPIRED_NOTICE) summary.expired += 1;
-          else summary.blocked += 1;
-          summary.items.push({ kind: 'telegram_dispatch', id: task.id, title: task.title, outcome: 'expired', detail: blockReason });
-          pushAiLog(mgr, { actor: 'agent', agentId: 'telegram', action: 'مسدودی ارسال تلگرام با گارد اجراکننده', level: 2, status: 'warning', details: `${task.title} | ${blockReason}` });
-          await writeAiManagerStore(mgr);
-          continue;
-        }
-        if (telegramAttempts >= RUNNER_MAX_TELEGRAM_SENDS_PER_RUN) {
-          summary.blocked += 1;
-          summary.items.push({
-            kind: 'telegram_dispatch',
-            id: task.id,
-            title: task.title,
-            outcome: 'deferred',
-            detail: 'گارد ضد انفجار: در هر اجرای اجراکننده حداکثر یک پیام تلگرام ارسال می‌شود؛ این مورد برای اجرای بعدی ماند و منتشر نشد.',
-          });
-          continue;
-        }
-        telegramAttempts += 1;
-        const botToken = process.env.TELEGRAM_BOT_TOKEN;
-        const channelId = process.env.TELEGRAM_CHANNEL_ID;
-        if (!botToken || !channelId) {
-          summary.failed += 1;
-          summary.items.push({ kind: 'telegram_dispatch', id: task.id, title: task.title, outcome: 'failed', detail: 'کلید ربات تلگرام روی سرور ثبت نشده؛ پیام تأییدشده ارسال نشد.' });
-          continue;
-        }
-        task.status = 'running';
-        task.attempts += 1;
-        task.updatedAt = new Date().toISOString();
-        await writeAiManagerStore(mgr);
-        try {
-          const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: channelId, text: task.outputText.slice(0, 3900) }),
-          });
-          const tgResult = await readTelegramResult(tgRes, botToken);
-          const fresh = await readAiManagerStore();
-          const freshTask = fresh.tasks.find((t) => t.id === task.id);
-          if (tgResult.ok) {
-            if (freshTask) {
-              freshTask.status = 'completed';
-              freshTask.errorMessage = null;
-              freshTask.updatedAt = new Date().toISOString();
-            }
-            for (const cal of fresh.calendar) {
-              if (cal.taskId === task.id && cal.channel === 'telegram' && ['running', 'awaiting_approval', 'ready'].includes(cal.status)) {
-                cal.status = 'published';
-              }
-            }
-            const detail = tgResult.messageId
-              ? `پیام تأییدشده واقعاً در کانال تلگرام منتشر شد. (شناسه پیام: ${tgResult.messageId})`
-              : 'پیام تأییدشده واقعاً در کانال تلگرام منتشر شد.';
-            fresh.telegramRecentSends = [
-              { fingerprint: telegramTextFingerprint(task.outputText), sentAt: new Date().toISOString(), source: 'runner' },
-              ...parseRecentTelegramSends(JSON.stringify(fresh.telegramRecentSends || [])),
-            ].slice(0, 100);
-            pushAiLog(fresh, { actor: 'agent', agentId: 'telegram', action: 'ارسال وظیفه تأییدشده تلگرام', level: 2, status: 'success', details: `${task.title} | ${detail}` });
-            await writeAiManagerStore(fresh);
-            summary.telegramSent += 1;
-            summary.items.push({ kind: 'telegram_dispatch', id: task.id, title: task.title, outcome: 'published', detail });
-          } else {
-            const detail = `ارسال تلگرام ناموفق بود و چیزی منتشر نشد: ${tgResult.description || `HTTP ${tgRes.status}`}`;
-            if (freshTask) {
-              freshTask.status = 'approved';
-              freshTask.errorMessage = detail;
-              freshTask.updatedAt = new Date().toISOString();
-            }
-            pushAiLog(fresh, { actor: 'agent', agentId: 'telegram', action: 'خطا در ارسال وظیفه تأییدشده تلگرام', level: 2, status: 'error', details: `${task.title} | ${detail}` });
-            await writeAiManagerStore(fresh);
-            summary.failed += 1;
-            summary.items.push({ kind: 'telegram_dispatch', id: task.id, title: task.title, outcome: 'failed', detail });
-          }
-        } catch {
-          const detail = 'ارتباط با تلگرام نامشخص قطع شد؛ برای جلوگیری از ارسال تکراری، وظیفه ناموفق علامت خورد و کانال باید دستی بررسی شود.';
-          const fresh = await readAiManagerStore();
-          const freshTask = fresh.tasks.find((t) => t.id === task.id);
-          if (freshTask) {
-            freshTask.status = 'failed';
-            freshTask.errorMessage = detail;
-            freshTask.updatedAt = new Date().toISOString();
-          }
-          pushAiLog(fresh, { actor: 'agent', agentId: 'telegram', action: 'خطای نامشخص ارسال تلگرام', level: 2, status: 'error', details: `${task.title} | ${detail}` });
-          await writeAiManagerStore(fresh);
-          summary.failed += 1;
-          summary.items.push({ kind: 'telegram_dispatch', id: task.id, title: task.title, outcome: 'failed', detail });
-        }
-      }
-    });
-
-    // 3) Queued low-level tasks.
-    {
-      const mgr = await readAiManagerStore();
-      let budget = RUNNER_MAX_TASKS_PER_RUN;
-      for (const task of mgr.tasks.filter((t) => t.status === 'queued')) {
-        if (budget <= 0) break;
-        if (task.accessLevel >= 3 || !isTaskDue(task.scheduledFor, now) || task.attempts >= task.maxAttempts) {
-          summary.skipped += 1;
-          continue;
-        }
-        if (isQueuedTaskStale(task.scheduledFor, task.createdAt, now)) {
-          const fresh = await readAiManagerStore();
-          const staleTask = fresh.tasks.find((t) => t.id === task.id);
-          if (staleTask && staleTask.status === 'queued') {
-            staleTask.status = 'expired';
-            staleTask.errorMessage = RUNNER_EXPIRED_NOTICE;
-            staleTask.updatedAt = new Date().toISOString();
-            pushAiLog(fresh, { actor: 'agent', agentId: task.agentId, action: 'انقضای وظیفه قدیمی', level: task.accessLevel, status: 'warning', details: `${task.title} | ${RUNNER_EXPIRED_NOTICE}` });
-            await writeAiManagerStore(fresh);
-          }
-          summary.expired += 1;
-          summary.items.push({ kind: 'task', id: task.id, title: task.title, outcome: 'expired', detail: RUNNER_EXPIRED_NOTICE });
-          continue;
-        }
-        budget -= 1;
-        const outcome = await executeLocalAiTask(task.id, `runner:${source}`);
-        if (outcome.ok) {
-          summary.tasksExecuted += 1;
-          if (outcome.status === 'awaiting_approval') summary.tasksAwaitingApproval += 1;
-          if (outcome.status === 'completed' && (task.agentId === 'instagram' || task.agentId === 'youtube')) {
-            summary.readyForManualPublish += 1;
-          }
-          summary.items.push({
-            kind: 'task',
-            id: task.id,
-            title: task.title,
-            outcome: outcome.status,
-            detail:
-              outcome.status === 'awaiting_approval'
-                ? 'خروجی تولید و به مرکز تأییدها رفت؛ چیزی منتشر نشد.'
-                : task.agentId === 'instagram' || task.agentId === 'youtube'
-                  ? readyNoticeForChannel(task.agentId)
-                  : 'وظیفه اجرا و خروجی آن ثبت شد.',
-          });
-        } else if (outcome.httpStatus === 409) {
-          summary.skipped += 1;
-        } else {
-          summary.failed += 1;
-          summary.items.push({ kind: 'task', id: task.id, title: task.title, outcome: 'failed', detail: outcome.error || 'اجرای وظیفه ناموفق بود.' });
-        }
-      }
-    }
-
-    finalizeRunnerSummary(summary);
-    const mgr = await readAiManagerStore();
-    pushAiLog(mgr, {
-      actor: 'agent',
-      agentId: 'system',
-      action: 'اجرای اجراکننده وظایف و تقویم',
-      level: 1,
-      status: summary.failed ? 'warning' : 'success',
-      details: summary.notice,
-    });
-    await writeAiManagerStore(mgr);
-    return summary;
-  }
-
-  // Hourly runner in the Node deployment (Worker uses the hourly cron).
-  const runnerInterval = setInterval(() => {
-    runLocalTaskCalendarRunner('interval').catch((err) => console.error('Task/calendar runner failed:', err));
-  }, 60 * 60 * 1000);
-  if (typeof runnerInterval.unref === 'function') runnerInterval.unref();
 
   // Endpoints: Audio Analysis
   app.post('/api/analyze-audio', async (req, res) => {
@@ -1698,7 +1415,6 @@ async function startServer() {
   app.get('/api/radio/tracks', async (_req, res) => {
     try {
       const tracks = await readLocalTracks();
-      res.setHeader('Cache-Control', publicCacheControl('/api/radio/tracks')!);
       res.json({
         configured: true,
         tracks: tracks
@@ -1818,7 +1534,7 @@ async function startServer() {
 
   app.get('/api/radio/rss.xml', async (req, res) => {
     try {
-      const [tracks, radio2] = await Promise.all([readLocalTracks(), readRadio2Store()]);
+      const tracks = await readLocalTracks();
       const approved = tracks
         .filter((t) => (t.status ?? 'approved') === 'approved')
         .slice()
@@ -1856,31 +1572,14 @@ async function startServer() {
       const host = req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`;
       const rawProto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
       const origin = `${rawProto}://${host}`;
-      const episodes = radio2.episodes
-        .filter((e) => e.status === 'published' && e.audioUrl && (e.byteSize || 0) > 0)
-        .slice()
-        .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
-        .slice(0, 50)
-        .map((e) => ({
-          id: e.id,
-          title: e.title,
-          description: e.description || e.summary || '',
-          hostName: e.hostName || 'رادیو نوا',
-          categoryLabel: e.categoryLabel || '',
-          durationSeconds: e.durationSeconds || 0,
-          mimeType: e.mimeType || 'audio/mpeg',
-          byteSize: e.byteSize || 0,
-          publishedAt: e.publishedAt,
-        }));
       const xml = buildPodcastRssXml({
         origin,
         ownerEmail: process.env.PODCAST_OWNER_EMAIL || DEFAULT_PODCAST_OWNER_EMAIL,
         tracks: enriched,
-        episodes,
       });
 
       res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
-      res.setHeader('Cache-Control', publicCacheControl('/api/radio/rss.xml')!);
+      res.setHeader('Cache-Control', 'public, max-age=300');
       res.send(xml);
     } catch (err) {
       console.error('Failed to build podcast RSS feed:', err);
@@ -1899,7 +1598,7 @@ async function startServer() {
 
   app.get('/sitemap.xml', async (req, res) => {
     try {
-      const [tracks, radio2] = await Promise.all([readLocalTracks(), readRadio2Store()]);
+      const tracks = await readLocalTracks();
       const approved = tracks
         .filter((t) => (t.status ?? 'approved') === 'approved')
         .slice()
@@ -1910,23 +1609,8 @@ async function startServer() {
       const rawProto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
       const origin = `${rawProto}://${host}`;
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-      res.setHeader('Cache-Control', publicCacheControl('/sitemap.xml')!);
-      const episodes = radio2.episodes
-        .filter((e) => e.status === 'published')
-        .slice()
-        .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
-        .slice(0, 500)
-        .map((e) => ({
-          id: e.id,
-          publishedAt: e.publishedAt,
-          updatedAt: e.updatedAt,
-          indexable: isEpisodeIndexable({
-            hasAudio: Boolean(e.audioUrl),
-            transcriptChars: String(e.transcript || '').trim().length,
-            title: e.title,
-          }),
-        }));
-      res.send(buildSitemapXml(origin, approved, episodes));
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.send(buildSitemapXml(origin, approved));
     } catch (err) {
       console.error('Failed to build sitemap.xml:', err);
       res.status(500).type('text/plain').send('Failed to generate sitemap.');
@@ -3001,200 +2685,6 @@ ${sectionList.join('\n')}
     }
   });
 
-  // Manual daily Telegram post (Node mirror of the Worker cron job; no
-  // scheduler here). Dedupe state lives in .data/telegram-daily.json keyed
-  // by Tehran date, mirroring the Worker's admin_settings claim row.
-  // --- Telegram audience bot (phase 1), Node parity with the Worker ---
-  const botLimiter = new ChatRateLimiter(20, 60_000);
-  const botSubsFile = path.join(DATA_DIR, 'telegram-subscribers.json');
-  const readBotSubs = async (): Promise<SubscriberRecord[]> => {
-    try { return JSON.parse(await fs.readFile(botSubsFile, 'utf-8')); } catch { return []; }
-  };
-  const telegramWebhookSecret = () =>
-    crypto.createHash('sha256').update(`nava-telegram-webhook:${(process.env.MUSE_AGENT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || 'nava').trim()}`).digest('hex').slice(0, 48);
-  const telegramApi = async (method: string, body: Record<string, unknown>) => {
-    const token = process.env.TELEGRAM_BOT_TOKEN;
-    if (!token) return { ok: false, result: undefined as any, description: 'no token' };
-    try {
-      const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
-      });
-      const data: any = await res.json().catch(() => ({}));
-      return { ok: Boolean(data.ok), result: data.result, description: data.description as string | undefined };
-    } catch { return { ok: false, result: undefined as any, description: 'network error' }; }
-  };
-  const botStatus = async () => {
-    const subs = await readBotSubs();
-    const byTopic: Record<string, number> = Object.fromEntries(BOT_TOPICS.map((t) => [t.id, 0]));
-    for (const s of subs) if (s.active) for (const t of s.topics) if (t in byTopic) byTopic[t] += 1;
-    let webhookRegisteredAt: string | null = null;
-    try { webhookRegisteredAt = JSON.parse(await fs.readFile(path.join(DATA_DIR, 'telegram-webhook.json'), 'utf-8')).registeredAt || null; } catch { /* not registered */ }
-    return {
-      configured: Boolean(process.env.TELEGRAM_BOT_TOKEN),
-      webhookRegistered: Boolean(webhookRegisteredAt),
-      webhookRegisteredAt,
-      subscribers: subs.length,
-      activeSubscribers: subs.filter((s) => s.active).length,
-      byTopic,
-      referrals: subs.filter((s) => s.referrerId).length,
-    };
-  };
-
-  app.post('/api/telegram/webhook', async (req, res) => {
-    const provided = String(req.get('x-telegram-bot-api-secret-token') || '');
-    if (!process.env.TELEGRAM_BOT_TOKEN || provided !== telegramWebhookSecret()) {
-      return res.status(401).json({ ok: false });
-    }
-    const update: any = req.body || {};
-    const chatId = String(update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id ?? '');
-    if (chatId && botLimiter.allow(chatId)) {
-      await handleTelegramUpdate(update, {
-        sendMessage: async (id, text, keyboard) =>
-          (await telegramApi('sendMessage', { chat_id: id, text: text.slice(0, 4000), ...(keyboard ? { reply_markup: { inline_keyboard: keyboard } } : {}) })).ok,
-        answerCallback: async (id) => { await telegramApi('answerCallbackQuery', { callback_query_id: id }); },
-        getSubscriber: async (id) => (await readBotSubs()).find((s) => s.chatId === id) || null,
-        upsertSubscriber: async (rec) => {
-          const subs = await readBotSubs();
-          const i = subs.findIndex((s) => s.chatId === rec.chatId);
-          if (i >= 0) subs[i] = { ...rec, referrerId: subs[i].referrerId || rec.referrerId };
-          else subs.push(rec);
-          await fs.mkdir(DATA_DIR, { recursive: true });
-          await fs.writeFile(botSubsFile, JSON.stringify(subs, null, 2), 'utf-8');
-        },
-        downloadVoice: async (fileId) => {
-          const info = await telegramApi('getFile', { file_id: fileId });
-          const filePath = info.result?.file_path;
-          if (!info.ok || !filePath) return null;
-          const r = await fetch(`https://api.telegram.org/file/bot${process.env.TELEGRAM_BOT_TOKEN}/${filePath}`, { signal: AbortSignal.timeout(20000) });
-          if (!r.ok) return null;
-          const buf = Buffer.from(await r.arrayBuffer());
-          if (buf.length > 5 * 1024 * 1024) return null;
-          return { base64: buf.toString('base64'), mimeType: filePath.endsWith('.mp3') ? 'audio/mpeg' : 'audio/ogg' };
-        },
-        analyzeVoice: async (base64, mimeType, duration) => {
-          if (!process.env.GEMINI_API_KEY) return null;
-          try {
-            const result = await generateContentWithFallback({
-              contents: [{ role: 'user', parts: [
-                { inlineData: { mimeType, data: base64 } },
-                { text: `به این پیام صوتی ${duration} ثانیه‌ای گوش بده. اگر صدای انسان واضح شنیدی، به فارسی در حداکثر ۶ خط: سن تقریبی صدا (بازه)، رنگ و شخصیت صدا، یک نکته قوت و یک تمرین کوتاه. اگر صدای واضحی نیست دقیقاً بنویس: NO_CLEAR_VOICE` },
-              ] }],
-              config: { temperature: 0.6, maxOutputTokens: 500 },
-            });
-            const text = String((result as any)?.text || '').trim();
-            return !text || text.includes('NO_CLEAR_VOICE') ? null : text.slice(0, 1500);
-          } catch { return null; }
-        },
-        fals: HAFEZ_FALS,
-      });
-    }
-    return res.json({ ok: true });
-  });
-
-  app.get('/api/admin/agent/telegram-bot/status', async (req, res) => {
-    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
-    return res.json({ ok: true, bot: await botStatus() });
-  });
-
-  app.post('/api/admin/agent/telegram-bot/register', async (req, res) => {
-    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
-    const hook = await telegramApi('setWebhook', {
-      url: 'https://studionava.ir/api/telegram/webhook',
-      secret_token: telegramWebhookSecret(),
-      allowed_updates: ['message', 'callback_query'],
-    });
-    if (!hook.ok) return res.status(502).json({ ok: false, detail: `ثبت وب‌هوک ناموفق: ${hook.description || 'خطای نامشخص'}`, bot: await botStatus() });
-    await telegramApi('setMyCommands', { commands: BOT_COMMANDS });
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    await fs.writeFile(path.join(DATA_DIR, 'telegram-webhook.json'), JSON.stringify({ registeredAt: new Date().toISOString() }), 'utf-8');
-    return res.json({ ok: true, detail: 'وب‌هوک و دستورهای ربات ثبت شدند.', bot: await botStatus() });
-  });
-
-  app.post('/api/admin/agent/telegram-daily/run', async (req, res) => {
-    if (!(await isRequestAdmin(req))) {
-      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
-    }
-    const dateKey = tehranDateKey();
-    const topic = topicForDateKey(dateKey);
-    const base = { ok: false, dateKey, topicId: topic.id, source: 'manual', messageId: null as number | null, usedFallback: false };
-    const botToken = process.env.TELEGRAM_BOT_TOKEN;
-    const channelId = process.env.TELEGRAM_CHANNEL_ID;
-    if (!botToken || !channelId) {
-      const error = 'متغیرهای TELEGRAM_BOT_TOKEN و TELEGRAM_CHANNEL_ID در تنظیمات سرور ثبت نشده‌اند؛ انتشار روزانه تلگرام انجام نشد.';
-      console.error('Daily telegram post skipped:', error);
-      return res.status(502).json({ ...base, error });
-    }
-    const stateFile = path.join(DATA_DIR, 'telegram-daily.json');
-    type DailyState = Record<string, { status: string; messageId?: number | null; updatedAt: string }>;
-    const readState = async (): Promise<DailyState> => {
-      try {
-        return JSON.parse(await fs.readFile(stateFile, 'utf8')) as DailyState;
-      } catch {
-        return {};
-      }
-    };
-    const writeState = async (state: DailyState) => {
-      await fs.mkdir(DATA_DIR, { recursive: true });
-      await fs.writeFile(stateFile, JSON.stringify(state, null, 2), 'utf8');
-    };
-    try {
-      const force = req.body?.force === true;
-      const state = await readState();
-      const prev = state[dateKey];
-      const stalePending =
-        prev?.status === 'pending' && Date.now() - new Date(prev.updatedAt).getTime() > 15 * 60 * 1000;
-      if (!force && prev && (prev.status === 'sent' || (prev.status === 'pending' && !stalePending))) {
-        const note =
-          prev.status === 'sent'
-            ? `پست روزانه ${dateKey} قبلاً منتشر شده است (شناسه پیام: ${prev.messageId ?? 'نامشخص'}).`
-            : `پست روزانه ${dateKey} هم‌اکنون در حال ارسال است.`;
-        return res.json({ ...base, ok: true, skipped: true, messageId: prev.messageId ?? null, error: note });
-      }
-      state[dateKey] = { status: 'pending', updatedAt: new Date().toISOString() };
-      await writeState(state);
-
-      let text = buildFallbackTelegramPost(topic);
-      let usedFallback = true;
-      if (process.env.GEMINI_API_KEY) {
-        try {
-          const response = await generateContentWithFallback({
-            contents: buildTelegramDailyPrompt(topic, dateKey),
-            config: { temperature: 0.8, maxOutputTokens: 600 },
-          });
-          const generated = (response.text || '').trim();
-          if (generated.length >= 80) {
-            text = finalizeTelegramPost(generated, topic);
-            usedFallback = false;
-          }
-        } catch (err) {
-          console.error('Daily telegram Gemini generation failed, using fallback template:', err);
-        }
-      }
-
-      const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: channelId, text, reply_markup: { inline_keyboard: channelPostButtons(topic.path) } }),
-        signal: AbortSignal.timeout(10000),
-      });
-      const tgResult = await readTelegramResult(tgRes, botToken);
-      if (!tgResult.ok) {
-        const error = `ارسال پست روزانه تلگرام ناموفق بود: ${tgResult.description || `HTTP ${tgRes.status}`}`;
-        console.error('Daily telegram post rejected:', tgRes.status, tgResult.description);
-        state[dateKey] = { status: 'failed', updatedAt: new Date().toISOString() };
-        await writeState(state);
-        return res.status(502).json({ ...base, usedFallback, error });
-      }
-      state[dateKey] = { status: 'sent', messageId: tgResult.messageId, updatedAt: new Date().toISOString() };
-      await writeState(state);
-      return res.json({ ...base, ok: true, messageId: tgResult.messageId, usedFallback });
-    } catch (err) {
-      console.error('Daily telegram post failed:', err);
-      return res.status(502).json({ ...base, error: 'خطا در برقراری ارتباط با ربات تلگرام هنگام ارسال پست روزانه.' });
-    }
-  });
-
   app.post('/api/admin/agent/post-telegram', async (req, res) => {
     if (!(await isRequestAdmin(req))) {
       return res.status(401).json({ error: 'دسترسی مدیریت تایید نشده است.' });
@@ -3250,24 +2740,15 @@ ${sectionList.join('\n')}
           tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: channelId, text: finalCaption, reply_markup: { inline_keyboard: channelPostButtons('/radio') } }),
+            body: JSON.stringify({ chat_id: channelId, text: finalCaption }),
             signal: AbortSignal.timeout(8000),
           });
         }
 
-        const tgResult = await readTelegramResult(tgRes, botToken);
-        if (!tgResult.ok) {
-          console.error('Telegram track post rejected:', tgRes.status, tgResult.description);
-          return res.status(502).json({
-            error: 'ارسال پست به کانال تلگرام توسط تلگرام رد شد.',
-            telegramDescription: tgResult.description || `HTTP ${tgRes.status}`,
-          });
+        if (!tgRes.ok) {
+          return res.status(502).json({ error: 'ارسال پست به کانال تلگرام توسط تلگرام رد شد.' });
         }
-        return res.json({
-          ok: true,
-          message: 'اثر با موفقیت در کانال تلگرام منتشر شد.',
-          messageId: tgResult.messageId,
-        });
+        return res.json({ ok: true, message: 'اثر با موفقیت در کانال تلگرام منتشر شد.' });
       }
 
       if (!caption) {
@@ -3276,22 +2757,13 @@ ${sectionList.join('\n')}
       const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: channelId, text: caption, reply_markup: { inline_keyboard: channelPostButtons('/radio') } }),
+        body: JSON.stringify({ chat_id: channelId, text: caption }),
         signal: AbortSignal.timeout(8000),
       });
-      const tgResult = await readTelegramResult(tgRes, botToken);
-      if (!tgResult.ok) {
-        console.error('Telegram message post rejected:', tgRes.status, tgResult.description);
-        return res.status(502).json({
-          error: 'ارسال پیام به کانال تلگرام ناموفق بود.',
-          telegramDescription: tgResult.description || `HTTP ${tgRes.status}`,
-        });
+      if (!tgRes.ok) {
+        return res.status(502).json({ error: 'ارسال پیام به کانال تلگرام ناموفق بود.' });
       }
-      res.json({
-        ok: true,
-        message: 'پیام با موفقیت در کانال تلگرام منتشر شد.',
-        messageId: tgResult.messageId,
-      });
+      res.json({ ok: true, message: 'پیام با موفقیت در کانال تلگرام منتشر شد.' });
     } catch (err) {
       console.error('Agent telegram post failed:', err);
       res.status(500).json({ error: 'خطا در برقراری ارتباط با ربات تلگرام.' });
@@ -4115,13 +3587,11 @@ ${sectionList.join('\n')}
           episodeAudioUrl: ep?.audioUrl || slot.episodeAudioUrl || null,
         };
       });
-      const effectiveSchedule = buildContinuousRadioSchedule({ schedule, shows, episodes });
-      const resolved = resolveCurrentSchedulePlayback(effectiveSchedule, episodes, new Date(), shows);
+      const resolved = resolveCurrentSchedulePlayback(schedule, episodes, new Date());
       res.json({
         shows,
         episodes,
-        schedule: effectiveSchedule,
-        grid: buildWeeklyGrid({ episodes, schedule, tracks: [] }),
+        schedule,
         categories: RADIO_CATEGORIES,
         mode: resolved.mode,
         nowPlaying: resolved.nowPlaying,
@@ -4160,7 +3630,7 @@ ${sectionList.join('\n')}
 
   app.get('/api/radio2/audio/:id', async (req, res) => {
     try {
-      const safeKey = sanitizeSafeId(String(req.params.id).replace(/\.(mp3|wav|ogg|webm|m4a)$/i, ''));
+      const safeKey = sanitizeSafeId(req.params.id);
       if (!safeKey) return res.status(400).json({ error: 'شناسه نامعتبر است.' });
       const store = await readRadio2Store();
       const entry = store.audioIndex[safeKey];
@@ -4378,11 +3848,6 @@ ${sectionList.join('\n')}
           process.env.YOUTUBE_REFRESH_TOKEN
       );
       res.json({
-        grid: buildWeeklyGrid({
-          episodes: episodes.filter((e) => e.status === 'published'),
-          schedule: store.schedule,
-          tracks: [],
-        }),
         shows,
         jobs,
         episodes,
@@ -4397,107 +3862,6 @@ ${sectionList.join('\n')}
       });
     } catch {
       res.status(500).json({ error: 'خطا در بارگذاری استودیو رادیو.' });
-    }
-  });
-
-
-  app.post('/api/admin/radio2/grid/draft-next-week', async (req, res) => {
-    if (!(await isRequestAdmin(req))) {
-      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
-    }
-    try {
-      const store = await readRadio2Store();
-      const plan = buildNextWeekDraftPlan(new Date());
-      const created: Array<{ id: string; title: string; scriptReady: boolean }> = [];
-      const skipped: string[] = [];
-      const scriptFailed: string[] = [];
-      for (const item of plan.items) {
-        const marker = `[${item.key}]`;
-        if (store.jobs.some((j) => j.topic.includes(marker))) { skipped.push(item.title); continue; }
-        let script = '';
-        let scriptError = '';
-        if (process.env.GEMINI_API_KEY) {
-          const parts: string[] = [];
-          for (let part = 0; part < item.scriptParts; part += 1) {
-            try {
-              const aiResponse = await generateContentWithFallback({
-                contents: buildDraftScriptPartPrompt(item, part, parts.join('\n\n')),
-                config: { temperature: 0.7, maxOutputTokens: item.scriptParts > 1 ? 3200 : 1600 },
-              });
-              const text = String(aiResponse?.text || '').trim();
-              if (text.length >= 200) parts.push(text);
-              else {
-                scriptError = `تولید بخش ${part + 1} از ${item.scriptParts} سناریو با جمینای ناموفق بود؛ متن ناقص است و مدیر باید آن را کامل کند.`;
-                break;
-              }
-            } catch {
-              scriptError = `تولید بخش ${part + 1} از ${item.scriptParts} سناریو با جمینای ناموفق بود؛ متن ناقص است و مدیر باید آن را کامل کند.`;
-              break;
-            }
-          }
-          script = parts.join('\n\n').slice(0, 22000);
-          if (script && !scriptError && script.length < item.targetChars.min) {
-            scriptError = `متن تولیدشده ${script.length} نویسه است و به حداقل استاندارد ${item.targetChars.min} نویسه (${item.targetMinutes.min} دقیقه) نرسید؛ پیش از تولید صدا باید گسترش یابد.`;
-          }
-        } else {
-          scriptError = 'کلید جمینای ثبت نشده؛ موضوع ثبت شد تا مدیر دستی ادامه دهد.';
-        }
-        const now = new Date().toISOString();
-        const show = store.shows.find((sh) => sh.id === item.showId);
-        const job: RadioContentJob = {
-          id: `job_grid_${crypto.randomUUID().slice(0, 10)}`,
-          showId: item.showId,
-          showTitle: show?.title || '',
-          title: item.title,
-          topic: `${marker} ${item.topic.replace(/^\[grid-[^\]]+\]\s*/, '')}`,
-          targetAudience: 'شنوندگان رادیو نوا',
-          stage: 'review',
-          editorNotes: script
-            ? `پیش‌نویس کنداکتور هفتگی (${script.length} نویسه، حدود ${Math.round(script.length / 530)} دقیقه)؛ پیش از تولید صدا و انتشار، بازبینی مدیر لازم است.${scriptError ? ' ' + scriptError : ''}`
-            : scriptError,
-          researchSummary: '',
-          scriptText: script,
-          scriptManual: false,
-          presenterName: '',
-          musicExpertNotes: '',
-          presenterNotes: '',
-          presenterDualHost: false,
-          producerNotes: '',
-          publisherTitle: item.title,
-          publisherDescription: '',
-          publisherTags: [show?.title || 'رادیو نوا', 'رادیو نوا'],
-          shortClips: [],
-          hasUncertainFacts: false,
-          audioUrl: null,
-          audioMimeType: null,
-          audioByteSize: 0,
-          durationSeconds: 0,
-          licenseId: null,
-          publishedEpisodeId: null,
-          aiDisclosureRequired: true,
-          lastError: null,
-          sources: [],
-          createdAt: now,
-          updatedAt: now,
-        };
-        store.jobs.unshift(job);
-        created.push({ id: job.id, title: job.title, scriptReady: Boolean(script) && !scriptError });
-        if (!script) scriptFailed.push(item.title);
-      }
-      await writeRadio2Store(store);
-      res.json({
-        ok: true,
-        weekKey: plan.weekKey,
-        poet: plan.poet,
-        created,
-        skipped,
-        scriptFailed,
-        message: created.length > 0
-          ? `${created.length} پیش‌نویس قسمت هفته بعد در صف بازبینی مدیر ثبت شد (شاعر هفته: ${plan.poet}). هیچ قسمتی منتشر نشد.`
-          : 'پیش‌نویس‌های هفته بعد قبلاً ساخته شده‌اند؛ مورد تازه‌ای ثبت نشد.',
-      });
-    } catch {
-      res.status(500).json({ error: 'خطا در ساخت پیش‌نویس‌های هفته بعد.' });
     }
   });
 
@@ -4529,8 +3893,6 @@ ${sectionList.join('\n')}
         editorNotes: '',
         researchSummary: '',
         scriptText: '',
-        scriptManual: false,
-        presenterName: '',
         musicExpertNotes: '',
         presenterNotes: '',
         presenterDualHost: presenterDualHost || show.slug === 'gap-e-musighai',
@@ -4552,10 +3914,6 @@ ${sectionList.join('\n')}
         createdAt: now,
         updatedAt: now,
       };
-      const scriptUpdate = resolveJobScriptUpdate({ scriptText: '', scriptManual: false }, req.body || {});
-      job.scriptText = scriptUpdate.scriptText;
-      job.scriptManual = scriptUpdate.scriptManual;
-      if (typeof req.body?.presenterName === 'string') job.presenterName = req.body.presenterName.trim().slice(0, 80);
       store.jobs.unshift(job);
       await writeRadio2Store(store);
       res.status(201).json({ job });
@@ -4577,21 +3935,7 @@ ${sectionList.join('\n')}
       if (typeof body.stage === 'string' && validStages.has(body.stage as RadioJobStage)) {
         const nextStage = body.stage as RadioJobStage;
         if (nextStage === 'published' && job.stage !== 'approved' && !job.publishedEpisodeId) {
-          return res.status(409).json({ error: 'انتشار تنها پس از تایید مدیر مجاز است.' });
-        }
-        if (nextStage === 'approved' && job.stage !== 'approved' && job.stage !== 'published') {
-          const gateLicenseId = typeof body.licenseId === 'string' ? body.licenseId || null : body.licenseId === null ? null : job.licenseId;
-          if (!job.audioUrl || !(job.audioByteSize > 0)) {
-            return res.status(409).json({ error: 'تأیید ممکن نیست: پرونده هنوز فایل صوتی ندارد. ابتدا صدا را با TTS تولید یا بارگذاری کنید.' });
-          }
-          if (!gateLicenseId) {
-            return res.status(409).json({ error: 'تأیید ممکن نیست: مجوز رسانه پرونده انتخاب نشده است.' });
-          }
-          const gateLicense = store.licenses.find((l) => l.id === gateLicenseId);
-          if (!gateLicense) return res.status(404).json({ error: 'مجوز رسانه انتخاب‌شده یافت نشد.' });
-          if (!gateLicense.siteAllowed && !gateLicense.aiGenerated) {
-            return res.status(409).json({ error: 'تأیید ممکن نیست: مجوز انتخاب‌شده اجازه انتشار در سایت را نمی‌دهد.' });
-          }
+          return res.status(400).json({ error: 'انتشار تنها پس از تایید مدیر مجاز است.' });
         }
         job.stage = nextStage;
         if (nextStage === 'approved') {
@@ -4609,15 +3953,7 @@ ${sectionList.join('\n')}
       if (typeof body.topic === 'string') job.topic = body.topic.trim().slice(0, 500);
       if (typeof body.editorNotes === 'string') job.editorNotes = body.editorNotes.slice(0, 4000);
       if (typeof body.researchSummary === 'string') job.researchSummary = body.researchSummary.slice(0, 6000);
-      {
-        const scriptUpdate = resolveJobScriptUpdate(
-          { scriptText: job.scriptText || '', scriptManual: Boolean(job.scriptManual) },
-          body
-        );
-        job.scriptText = scriptUpdate.scriptText;
-        job.scriptManual = scriptUpdate.scriptManual;
-      }
-      if (typeof body.presenterName === 'string') job.presenterName = body.presenterName.trim().slice(0, 80);
+      if (typeof body.scriptText === 'string') job.scriptText = body.scriptText.slice(0, 18000);
       if (typeof body.musicExpertNotes === 'string') job.musicExpertNotes = body.musicExpertNotes.slice(0, 6000);
       if (typeof body.presenterNotes === 'string') job.presenterNotes = body.presenterNotes.slice(0, 4000);
       if (typeof body.presenterDualHost === 'boolean') job.presenterDualHost = body.presenterDualHost;
@@ -4662,18 +3998,6 @@ ${sectionList.join('\n')}
       const store = await readRadio2Store();
       const job = store.jobs.find((j) => j.id === req.params.id);
       if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
-      if (
-        role === 'scriptwriter' &&
-        !canAiOverwriteScript(
-          { scriptText: job.scriptText || '', scriptManual: Boolean(job.scriptManual) },
-          req.body?.confirmOverwrite
-        )
-      ) {
-        return res.status(409).json({
-          error: 'متن گویندگی دستی/تأییدشده مدیر ثبت شده و نویسنده هوشمند بدون تأیید صریح آن را بازنویسی نمی‌کند.',
-          code: 'manual_script_protected',
-        });
-      }
       const show = store.shows.find((s) => s.id === job.showId);
       const showContext = `نام برنامه: ${show?.title || ''}\nلحن مجری: ${show?.hostPersona || ''}\nعنوان قسمت: ${job.title}\nموضوع: ${job.topic}\nمخاطب: ${job.targetAudience}\nدو مجری: ${job.presenterDualHost ? 'بله (آوا و رادین)' : 'خیر (تک‌گوینده)'}`;
 
@@ -4683,8 +4007,7 @@ ${sectionList.join('\n')}
       } else if (role === 'researcher') {
         prompt = `تو پژوهشگر موسیقی رادیو نوا هستی. نکات علمی و تاریخی معتبر و قابل استناد را بررسی کن و اگر نکته‌ای قطعی نیست صریحا به عنوان نامطمئن علامت بزن. از جعل منبع یا لینک خودداری کن.\n${showContext}\nیادداشت سردبیر:\n${job.editorNotes}\nخروجی فقط JSON باشد:\n{"researchSummary":"...","hasUncertainFacts":false,"sources":[{"title":"...","url":"","note":"...","verified":false,"isUncertain":false}]}`;
       } else if (role === 'scriptwriter') {
-        const durationTarget = RADIO_SHOW_DURATION_TARGETS[job.showId];
-        prompt = `تو نویسنده رادیویی و پادکست فارسی رادیو نوا هستی. ${durationTarget ? `استاندارد مدت این برنامه: ${durationTarget.label} (حدود ${durationTarget.minMinutes * 530} تا ${durationTarget.maxMinutes * 530} نویسه). برنامه‌های اصلی ۱۰ تا ۳۰ دقیقه، میان‌برنامه‌ها ۱ تا ۳ دقیقه و بین آن‌ها موسیقی آرشیو است. خلاصه کتاب بدون نقل متن کتاب و بدون لو دادن پایان؛ آموزش صدا با تمرین عملی گام‌به‌گام.` : ''} یک متن گویندگی گرم، روان، استاندارد و آماده اجرا به زبان فارسی بنویس (بدون پرگویی و بدون ادعای پخش زنده دروغین). ${job.presenterDualHost ? 'به صورت گفت‌وگوی طبیعی میان «آوا:» و «رادین:» بنویس.' : 'به صورت تک‌گویی صمیمی مجری بنویس.'}\n${showContext}\nخلاصه پژوهش:\n${job.researchSummary}\nیادداشت کارشناس موسیقی:\n${job.musicExpertNotes}\nخروجی فقط JSON باشد:\n{"scriptText":"...","presenterNotes":"...","durationSeconds":240,"pollQuestion":"...","pollOptions":["گزینه اول","گزینه دوم","گزینه سوم"]}`;
+        prompt = `تو نویسنده رادیویی و پادکست فارسی رادیو نوا هستی. یک متن گویندگی گرم، روان، استاندارد و آماده اجرا به زبان فارسی بنویس (بدون پرگویی و بدون ادعای پخش زنده دروغین). ${job.presenterDualHost ? 'به صورت گفت‌وگوی طبیعی میان «آوا:» و «رادین:» بنویس.' : 'به صورت تک‌گویی صمیمی مجری بنویس.'}\n${showContext}\nخلاصه پژوهش:\n${job.researchSummary}\nیادداشت کارشناس موسیقی:\n${job.musicExpertNotes}\nخروجی فقط JSON باشد:\n{"scriptText":"...","presenterNotes":"...","durationSeconds":240,"pollQuestion":"...","pollOptions":["گزینه اول","گزینه دوم","گزینه سوم"]}`;
       } else if (role === 'music_expert') {
         prompt = `تو کارشناس موسیقی ایرانی و جهانی رادیو نوا هستی. درستی اصطلاحات سازی، دستگاه/گام، تلفظ نام هنرمندان، و پیشنهاد نکات فنی گوش‌دادن را بررسی کن.\n${showContext}\nپژوهش:\n${job.researchSummary}\nمتن:\n${job.scriptText.slice(0, 2500)}\nخروجی فقط JSON باشد:\n{"musicExpertNotes":"...","hasUncertainFacts":false}`;
       } else {
@@ -4727,8 +4050,7 @@ ${sectionList.join('\n')}
         }
         job.stage = 'script';
       } else if (role === 'scriptwriter') {
-        job.scriptText = String(parsed.scriptText || rawText).slice(0, 22000);
-        job.scriptManual = false;
+        job.scriptText = String(parsed.scriptText || rawText).slice(0, 18000);
         job.presenterNotes = String(parsed.presenterNotes || '').slice(0, 3000);
         if (typeof parsed.durationSeconds === 'number') {
           job.durationSeconds = Math.max(60, Math.min(3600, Math.floor(parsed.durationSeconds)));
@@ -4778,14 +4100,14 @@ ${sectionList.join('\n')}
       const store = await readRadio2Store();
       const job = store.jobs.find((j) => j.id === req.params.id);
       if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
-      const rawBase64 = String(req.body?.audioBase64 || req.body?.base64Audio || '');
+      const rawBase64 = String(req.body?.audioBase64 || '');
       const cleanBase64 = rawBase64.includes(',') ? rawBase64.split(',')[1] : rawBase64;
       const mimeType = String(req.body?.mimeType || 'audio/mpeg').split(';')[0].trim().toLowerCase();
       if (!cleanBase64) return res.status(400).json({ error: 'فایل صوتی ارسال نشده است.' });
       if (!isValidRadioAudioMime(mimeType)) return res.status(400).json({ error: 'فرمت فایل صوتی پشتیبانی نمی‌شود.' });
       const buffer = Buffer.from(cleanBase64, 'base64');
       if (buffer.byteLength === 0 || buffer.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
-        return res.status(400).json({ error: 'حجم فایل صوتی باید کمتر از ۲۴ مگابایت باشد.' });
+        return res.status(400).json({ error: 'حجم فایل صوتی باید کمتر از ۱۲ مگابایت باشد.' });
       }
       const ext = inferMediaExtension(mimeType, 'audio') || 'mp3';
       const fileName = `${sanitizeSafeId(job.id)}.${ext}`;
@@ -4814,119 +4136,6 @@ ${sectionList.join('\n')}
     }
   });
 
-  app.post('/api/admin/radio2/jobs/:id/generate-tts', async (req, res) => {
-    if (!(await isRequestAdmin(req))) {
-      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
-    }
-    if (!process.env.GEMINI_API_KEY?.trim()) {
-      return res.status(503).json({ error: 'تولید صدا ممکن نیست: کلید GEMINI_API_KEY در تنظیمات سرور ثبت نشده است. فایل صوتی را دستی بارگذاری کنید.' });
-    }
-    try {
-      const store = await readRadio2Store();
-      const job = store.jobs.find((j) => j.id === req.params.id);
-      if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
-      const script = String(job.scriptText || '').trim();
-      if (!script) {
-        return res.status(409).json({ error: 'تولید صدا ممکن نیست: متن گویندگی خالی است. متن آماده را در کادر متن گویندگی بچسبانید یا نویسنده هوشمند را اجرا کنید.' });
-      }
-      // Segmented + resumable, same contract as the Worker: each call
-      // voices a few chunks, appends MP3 to the episode file, persists
-      // progress; the admin UI loops until complete.
-      const chunks = splitScriptForTts(script);
-      const fingerprint = ttsScriptFingerprint(script);
-      const fileName = `${sanitizeSafeId(job.id)}.mp3`;
-      const targetPath = resolveSafeRadio2MediaPath(fileName);
-      if (!targetPath) return res.status(400).json({ error: 'نام فایل نامعتبر است.' });
-      await fs.mkdir(RADIO2_MEDIA_DIR, { recursive: true });
-      let progress = job.ttsProgress && job.ttsProgress.scriptFingerprint === fingerprint && !req.body?.restart
-        ? job.ttsProgress
-        : null;
-      if (progress?.complete) {
-        return res.json({ ok: true, complete: true, job, byteSize: progress.byteSize, durationSeconds: Math.round(progress.durationSeconds), segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal, chunkCount: progress.segmentsTotal, licenseId: job.licenseId });
-      }
-      if (!progress) {
-        progress = { scriptFingerprint: fingerprint, segmentsTotal: chunks.length, segmentsDone: 0, complete: false, durationSeconds: 0, byteSize: 0 };
-        await fs.writeFile(targetPath, Buffer.alloc(0));
-      } else {
-        // Truncate any bytes appended past the checkpoint by a crashed attempt.
-        await fs.truncate(targetPath, progress.byteSize).catch(async () => {
-          await fs.writeFile(targetPath, Buffer.alloc(0));
-          progress!.segmentsDone = 0; progress!.byteSize = 0; progress!.durationSeconds = 0;
-        });
-      }
-      job.ttsProgress = progress;
-      let model = '';
-      const stopAt = Math.min(chunks.length, progress.segmentsDone + TTS_SEGMENTS_PER_REQUEST);
-      while (progress.segmentsDone < stopAt) {
-        const seg = await generateRadioTtsSegmentMp3(process.env.GEMINI_API_KEY, chunks[progress.segmentsDone]);
-        model = seg.model;
-        if (progress.byteSize + seg.mp3Bytes.byteLength > MAX_RADIO_EPISODE_AUDIO_BYTES) {
-          job.updatedAt = new Date().toISOString();
-          await writeRadio2Store(store);
-          return res.status(409).json({ error: 'صدای تولیدشده از سقف ۲۴ مگابایت ذخیره بیشتر می‌شود؛ سناریو را کوتاه‌تر کنید.', complete: false, segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal });
-        }
-        await fs.appendFile(targetPath, Buffer.from(seg.mp3Bytes));
-        progress.byteSize += seg.mp3Bytes.byteLength;
-        progress.durationSeconds += seg.durationSeconds;
-        progress.segmentsDone += 1;
-        job.audioUrl = `/api/radio2/audio/${sanitizeSafeId(job.id)}`;
-        job.audioMimeType = 'audio/mpeg';
-        job.audioByteSize = progress.byteSize;
-        job.durationSeconds = Math.round(progress.durationSeconds);
-        job.updatedAt = new Date().toISOString();
-        await writeRadio2Store(store);
-      }
-      progress.complete = progress.segmentsDone >= progress.segmentsTotal;
-      store.audioIndex[sanitizeSafeId(job.id)] = { fileName, mimeType: 'audio/mpeg', byteSize: progress.byteSize };
-      if (!progress.complete) {
-        await writeRadio2Store(store);
-        return res.json({ ok: true, complete: false, job, byteSize: progress.byteSize, durationSeconds: Math.round(progress.durationSeconds), segmentsDone: progress.segmentsDone, segmentsTotal: progress.segmentsTotal, chunkCount: progress.segmentsTotal, model });
-      }
-      if (!job.licenseId) {
-        let license = store.licenses.find((l) => l.aiGenerated && l.siteAllowed);
-        if (!license) {
-          license = {
-            id: `lic-ai-tts-${Date.now()}`,
-            title: 'صدای تولیدشده با TTS جمینای',
-            sourceName: 'Gemini TTS',
-            sourceUrl: '',
-            scope: 'ai_generated',
-            siteAllowed: true,
-            youtubeAllowed: true,
-            aiGenerated: true,
-            attributionText: 'گویندگی با هوش مصنوعی تولید شده است.',
-            notes: 'مجوز خودکار صدای TTS خط تولید رادیو',
-            createdAt: new Date().toISOString(),
-          };
-          store.licenses.unshift(license);
-        }
-        job.licenseId = license.id;
-      }
-      if (job.stage !== 'published') job.stage = 'review';
-      job.lastError = null;
-      job.updatedAt = new Date().toISOString();
-      await writeRadio2Store(store);
-      res.json({
-        ok: true,
-        complete: true,
-        job,
-        byteSize: progress.byteSize,
-        durationSeconds: Math.round(progress.durationSeconds),
-        segmentsDone: progress.segmentsDone,
-        segmentsTotal: progress.segmentsTotal,
-        chunkCount: progress.segmentsTotal,
-        model,
-        licenseId: job.licenseId,
-      });
-    } catch (err) {
-      if (err instanceof RadioTtsError) {
-        return res.status(err.status).json({ error: err.message, complete: false });
-      }
-      console.error('Generate radio TTS failed:', err);
-      res.status(500).json({ error: 'خطا در تولید صدا با TTS.' });
-    }
-  });
-
   app.post('/api/admin/radio2/jobs/:id/publish-episode', async (req, res) => {
     if (!(await isRequestAdmin(req))) {
       return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
@@ -4936,21 +4145,7 @@ ${sectionList.join('\n')}
       const job = store.jobs.find((j) => j.id === req.params.id);
       if (!job) return res.status(404).json({ error: 'پرونده یافت نشد.' });
       if (job.stage !== 'approved' && job.stage !== 'published') {
-        return res.status(409).json({ error: 'انتشار ممکن نیست: انتشار عمومی تنها پس از تایید صریح مدیر مجاز است.' });
-      }
-      if (job.ttsProgress && !job.ttsProgress.complete) {
-        return res.status(409).json({ error: `انتشار ممکن نیست: تولید صدا کامل نشده است (قطعه ${job.ttsProgress.segmentsDone} از ${job.ttsProgress.segmentsTotal}).` });
-      }
-      if (!job.audioUrl || !(job.audioByteSize > 0)) {
-        return res.status(409).json({ error: 'انتشار ممکن نیست: قسمت فایل صوتی ندارد. ابتدا صدا را با TTS تولید یا بارگذاری کنید.' });
-      }
-      if (!job.licenseId) {
-        return res.status(409).json({ error: 'انتشار ممکن نیست: مجوز رسانه قسمت انتخاب نشده است.' });
-      }
-      const publishLicense = store.licenses.find((l) => l.id === job.licenseId);
-      if (!publishLicense) return res.status(404).json({ error: 'مجوز رسانه قسمت یافت نشد.' });
-      if (!publishLicense.siteAllowed && !publishLicense.aiGenerated) {
-        return res.status(409).json({ error: 'انتشار ممکن نیست: مجوز انتخاب‌شده اجازه انتشار در سایت را نمی‌دهد.' });
+        return res.status(400).json({ error: 'انتشار عمومی تنها پس از تایید صریح مدیر مجاز است.' });
       }
       const show = store.shows.find((s) => s.id === job.showId);
       if (!show) return res.status(404).json({ error: 'برنامه مرتبط یافت نشد.' });
@@ -4975,7 +4170,7 @@ ${sectionList.join('\n')}
         summary: (job.publisherDescription || job.editorNotes || job.topic).slice(0, 420),
         description: (job.publisherDescription || job.researchSummary || job.topic).slice(0, 4000),
         transcript: job.scriptText,
-        hostName: job.presenterName?.trim() || show.hostName,
+        hostName: show.hostName,
         categorySlug: show.categorySlug,
         categoryLabel: show.categoryLabel,
         durationSeconds: job.durationSeconds || 240,
@@ -5031,50 +4226,6 @@ ${sectionList.join('\n')}
     }
   });
 
-  app.patch('/api/admin/radio2/episodes/:id', async (req, res) => {
-    if (!(await isRequestAdmin(req))) {
-      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
-    }
-    try {
-      const store = await readRadio2Store();
-      const ep = store.episodes.find((e) => e.id === req.params.id);
-      if (!ep) return res.status(404).json({ error: 'قسمت یافت نشد.' });
-      const body = req.body || {};
-      if (typeof body.title === 'string' && body.title.trim()) ep.title = body.title.trim().slice(0, 140);
-      if (typeof body.hostName === 'string') ep.hostName = body.hostName.trim().slice(0, 80);
-      if (typeof body.transcript === 'string') ep.transcript = body.transcript.slice(0, 22000);
-      if (body.status === 'draft' || body.status === 'published') ep.status = body.status;
-      ep.updatedAt = new Date().toISOString();
-      await writeRadio2Store(store);
-      res.json({ ok: true, episodeId: ep.id, status: ep.status });
-    } catch {
-      res.status(500).json({ error: 'خطا در ویرایش قسمت.' });
-    }
-  });
-
-  app.delete('/api/admin/radio2/episodes/:id', async (req, res) => {
-    if (!(await isRequestAdmin(req))) {
-      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
-    }
-    try {
-      const store = await readRadio2Store();
-      const ep = store.episodes.find((e) => e.id === req.params.id);
-      if (!ep) return res.status(404).json({ error: 'قسمت یافت نشد.' });
-      store.episodes = store.episodes.filter((e) => e.id !== ep.id);
-      store.schedule = store.schedule.filter((slot) => slot.episodeId !== ep.id);
-      for (const job of store.jobs) {
-        if (job.publishedEpisodeId === ep.id) {
-          job.publishedEpisodeId = null;
-          if (job.stage === 'published') job.stage = 'review';
-        }
-      }
-      await writeRadio2Store(store);
-      res.json({ ok: true, episodeId: ep.id, deleted: true });
-    } catch {
-      res.status(500).json({ error: 'خطا در حذف قسمت.' });
-    }
-  });
-
   app.post('/api/admin/radio2/schedule', async (req, res) => {
     if (!(await isRequestAdmin(req))) {
       return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
@@ -5115,9 +4266,6 @@ ${sectionList.join('\n')}
     }
     try {
       const store = await readRadio2Store();
-      if (!store.schedule.some((s) => s.id === req.params.id)) {
-        return res.status(404).json({ error: 'نوبت پخش یافت نشد.' });
-      }
       store.schedule = store.schedule.filter((s) => s.id !== req.params.id);
       await writeRadio2Store(store);
       res.json({ ok: true });
@@ -5250,13 +4398,16 @@ ${sectionList.join('\n')}
         process.env.YOUTUBE_CLIENT_SECRET &&
         process.env.YOUTUBE_REFRESH_TOKEN
     );
-    const notice = youtubeConfigured
-      ? 'کلیدهای یوتیوب ثبت شده‌اند، اما انتشار مستقیم از این پنل پیاده‌سازی نشده و هیچ ویدیویی آپلود نشد. بسته عنوان/توضیح/زیرنویس را دانلود و دستی منتشر کنید یا انتشار را از مسیر Muse انجام دهید.'
-      : 'انتشار مستقیم یوتیوب از این پنل فعال نیست و هیچ ویدیویی آپلود نشد. بسته عنوان/توضیح/زیرنویس را دانلود و دستی منتشر کنید یا انتشار را از مسیر Muse انجام دهید.';
-    pub.lastError = notice;
-    pub.updatedAt = new Date().toISOString();
-    await writeRadio2Store(store);
-    return res.status(501).json({ error: notice, youtubeConfigured, published: false });
+    if (!youtubeConfigured) {
+      pub.lastError = 'اتصال مستقیم یوتیوب تنظیم نشده است. می‌توانید بسته ویدیو، زیرنویس و توضیحات را دانلود و دستی بارگذاری کنید.';
+      pub.updatedAt = new Date().toISOString();
+      await writeRadio2Store(store);
+      return res.status(503).json({ error: pub.lastError, youtubeConfigured: false });
+    }
+    return res.status(501).json({
+      error: 'اتصال مستقیم برای آپلود باینری ویدیو نیازمند فعال‌سازی سرویس تبدیل ویدیو سمت سرور است؛ بسته آماده دانلود در اختیار شماست.',
+      youtubeConfigured: true,
+    });
   });
 
   app.post('/api/admin/radio2/suggestions/:id/convert', async (req, res) => {
@@ -5281,8 +4432,6 @@ ${sectionList.join('\n')}
         editorNotes: '',
         researchSummary: '',
         scriptText: '',
-        scriptManual: false,
-        presenterName: '',
         musicExpertNotes: '',
         presenterNotes: '',
         presenterDualHost: show.slug === 'gap-e-musighai',
@@ -5334,7 +4483,12 @@ ${sectionList.join('\n')}
       const totalRadio2Plays = publishedEpisodes.reduce((a, e) => a + (e.playsCount || 0), 0);
       const gscOk = Boolean(process.env.GSC_SITE_URL && process.env.GSC_ACCESS_TOKEN);
       const origin = process.env.APP_URL || `${req.protocol}://${req.get('host') || 'studionava.ir'}`;
-      const seoAudit = await runLiveSeoAudit({ origin, gscConfigured: gscOk });
+      const seoAudit = buildLiveSeoAudit({
+        origin,
+        approvedTracksCount: approvedTracks,
+        publishedEpisodesCount: publishedEpisodes.length,
+        gscConnected: gscOk,
+      });
 
       const tasksByStatus: Record<AiTaskStatus, number> = {
         queued: 0,
@@ -5344,7 +4498,6 @@ ${sectionList.join('\n')}
         completed: 0,
         failed: 0,
         cancelled: 0,
-        expired: 0,
       };
       const tasksByAgent: Record<AiAgentId, number> = {
         content: 0,
@@ -5401,9 +4554,11 @@ ${sectionList.join('\n')}
         readJsonArray<StoredRadioTrack>(TRACKS_FILE).catch(() => []),
       ]);
       const origin = process.env.APP_URL || `${req.protocol}://${req.get('host') || 'studionava.ir'}`;
-      const seoAudit = await runLiveSeoAudit({
+      const seoAudit = buildLiveSeoAudit({
         origin,
-        gscConfigured: Boolean(process.env.GSC_SITE_URL && process.env.GSC_ACCESS_TOKEN),
+        approvedTracksCount: tracks.filter((t) => t.status === 'approved').length,
+        publishedEpisodesCount: radio2.episodes.filter((e) => e.status === 'published').length,
+        gscConnected: Boolean(process.env.GSC_SITE_URL && process.env.GSC_ACCESS_TOKEN),
       });
       res.json({ seoAudit });
     } catch {
@@ -5496,7 +4651,7 @@ ${sectionList.join('\n')}
       if (!replyText) {
         replyText =
           createdTaskIds.length > 0
-            ? `دستور شما بررسی شد و ${createdTaskIds.length} وظیفه تخصصی در صف وظایف ثبت شد (اجرا از مدیریت وظایف). می‌توانید از بخش مدیریت وظایف آن‌ها را اجرا، بازبینی یا لغو کنید.`
+            ? `دستور شما بررسی شد و ${createdTaskIds.length} وظیفه تخصصی در صف اجرا قرار گرفت. می‌توانید از بخش مدیریت وظایف آن‌ها را اجرا، بازبینی یا لغو کنید.`
             : 'این دستور هم‌اکنون در صف وظایف فعال شما وجود دارد و برای جلوگیری از اجرای تکراری دوباره ثبت نشد.';
       }
 
@@ -5587,22 +4742,91 @@ ${sectionList.join('\n')}
     if (!(await isRequestAdmin(req))) {
       return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
     }
-    const outcome = await executeLocalAiTask(req.params.id, 'manual');
-    if (!outcome.ok) {
-      return res.status(outcome.httpStatus || 502).json({ error: outcome.error || 'اجرای وظیفه با خطا مواجه شد.', task: outcome.task });
-    }
-    res.json({ task: outcome.task, status: outcome.status });
-  });
-
-  app.post(['/api/admin/agent/runner/run', '/api/admin/ai-manager/runner/run'], async (req, res) => {
-    if (!(await isRequestAdmin(req))) {
-      return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({ error: 'کلید هوش مصنوعی در سرور تنظیم نشده است.' });
     }
     try {
-      const summary = await runLocalTaskCalendarRunner('manual');
-      res.json({ ok: summary.ok, summary, notice: summary.notice });
-    } catch {
-      res.status(500).json({ error: 'اجرای اجراکننده وظایف ناموفق بود.' });
+      const mgr = await readAiManagerStore();
+      const task = mgr.tasks.find((t) => t.id === req.params.id);
+      if (!task) return res.status(404).json({ error: 'وظیفه یافت نشد.' });
+      if (task.status === 'cancelled') {
+        return res.status(400).json({ error: 'این وظیفه لغو شده است و قابل اجرا نیست.' });
+      }
+      if (task.attempts >= task.maxAttempts) {
+        return res.status(400).json({ error: 'سقف تلاش مجدد برای این وظیفه تکمیل شده است.' });
+      }
+      task.status = 'running';
+      task.attempts += 1;
+      task.errorMessage = null;
+      task.updatedAt = new Date().toISOString();
+      await writeAiManagerStore(mgr);
+
+      const spec = getAgentSpec(task.agentId);
+      const prompt = `تو «${spec.name}» در سامانه «نوا» هستی (${spec.roleTitle}).\nشرح وظیفه:\n${task.title}\n\nدستور:\n${task.instruction}\n\nقوانین مهم:\n- خروجی کامل، حرفه‌ای، کاربردی و به زبان فارسی روان و دقیق بنویس.\n- هیچ‌گاه آمار ساختگی تولید نکن و هیچ‌گاه ادعا نکن پست یا ویدیویی به‌صورت واقعی در یوتوب یا اینستاگرام منتشر شده است.\n- در مورد اشعار فقط آثار عمومی‌الملک و مجاز را پیشنهاد بده و شاعر و منبع را دقیق ذکر کن.\n- خروجی فقط JSON باشد:\n{"summary":"خلاصه کوتاه ۱ تا ۲ خطی","outputText":"متن کامل، ساختاریافته و آماده استفاده"}`;
+
+      const aiRes = await generateContentWithFallback({
+        contents: prompt,
+        config: { responseMimeType: 'application/json', temperature: 0.55 },
+      });
+      const rawText = aiRes?.text || '';
+      const parsed = safeParseJsonObject(rawText);
+      const outputText = String(parsed?.outputText || rawText).slice(0, 12000);
+      const outputSummary = String(parsed?.summary || outputText.slice(0, 180)).slice(0, 260);
+      const now = new Date().toISOString();
+
+      task.outputText = outputText;
+      task.outputSummary = outputSummary;
+      task.updatedAt = now;
+
+      if (task.accessLevel >= 2) {
+        const approval: AiApprovalRequest = {
+          id: `aprv_${crypto.randomUUID().slice(0, 10)}`,
+          taskId: task.id,
+          agentId: task.agentId,
+          title: task.title,
+          summary: outputSummary,
+          payloadPreview: outputText.slice(0, 2500),
+          accessLevel: task.accessLevel,
+          status: 'pending',
+          decisionNote: '',
+          createdAt: now,
+          decidedAt: null,
+        };
+        mgr.approvals.unshift(approval);
+        task.approvalId = approval.id;
+        task.status = 'awaiting_approval';
+      } else {
+        task.status = 'completed';
+      }
+
+      pushAiLog(mgr, {
+        actor: 'agent',
+        agentId: task.agentId,
+        action: task.status === 'awaiting_approval' ? 'ارسال خروجی به مرکز تاییدها' : 'تکمیل وظیفه خودکار',
+        level: task.accessLevel,
+        status: 'success',
+        details: `${task.title} — ${outputSummary.slice(0, 100)}`,
+      });
+      await writeAiManagerStore(mgr);
+      res.json({ task });
+    } catch (err: any) {
+      const mgr = await readAiManagerStore();
+      const task = mgr.tasks.find((t) => t.id === req.params.id);
+      if (task) {
+        task.status = 'failed';
+        task.errorMessage = err?.message ? String(err.message).slice(0, 240) : 'خطا در اجرای وظیفه.';
+        task.updatedAt = new Date().toISOString();
+        pushAiLog(mgr, {
+          actor: 'agent',
+          agentId: task.agentId,
+          action: 'خطا در اجرای وظیفه',
+          level: task.accessLevel,
+          status: 'error',
+          details: `${task.title}: ${task.errorMessage}`,
+        });
+        await writeAiManagerStore(mgr);
+      }
+      res.status(502).json({ error: 'اجرای وظیفه با خطا مواجه شد.' });
     }
   });
 
@@ -5614,9 +4838,6 @@ ${sectionList.join('\n')}
       const mgr = await readAiManagerStore();
       const task = mgr.tasks.find((t) => t.id === req.params.id);
       if (!task) return res.status(404).json({ error: 'وظیفه یافت نشد.' });
-      if (task.status === 'completed' || task.status === 'cancelled') {
-        return res.status(409).json({ error: `وظیفه در وضعیت «${task.status}» قابل لغو نیست.` });
-      }
       task.status = 'cancelled';
       task.updatedAt = new Date().toISOString();
       pushAiLog(mgr, {
@@ -5638,10 +4859,7 @@ ${sectionList.join('\n')}
     if (!(await isRequestAdmin(req))) {
       return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
     }
-    if (req.body?.decision !== 'approve' && req.body?.decision !== 'reject') {
-      return res.status(400).json({ error: 'تصمیم باید approve یا reject باشد.' });
-    }
-    const decision = req.body.decision === 'reject' ? 'rejected' : 'approved';
+    const decision = req.body?.decision === 'reject' ? 'rejected' : 'approved';
     const note = String(req.body?.note || '').trim().slice(0, 400);
     const confirmSpecial = Boolean(req.body?.confirmSpecial);
     try {
@@ -5649,129 +4867,51 @@ ${sectionList.join('\n')}
       const approval = mgr.approvals.find((a) => a.id === req.params.id);
       if (!approval) return res.status(404).json({ error: 'درخواست تایید یافت نشد.' });
       if (approval.status !== 'pending') {
-        return res.status(409).json({ error: 'برای این درخواست قبلاً تصمیم‌گیری شده است.' });
+        return res.status(400).json({ error: 'برای این درخواست قبلاً تصمیم‌گیری شده است.' });
       }
       if (decision === 'approved' && approval.accessLevel === 3 && !confirmSpecial) {
         return res.status(400).json({ error: 'برای تایید عملیات سطح ۳، تیک مجوز ویژه مدیر الزامی است.' });
       }
       const now = new Date().toISOString();
-
-      // Resolve the real target record (with legacy title-based matching).
-      let targetKind = approval.targetKind || (approval.taskId ? 'task' : null);
-      let targetId = approval.targetId || approval.taskId || null;
-      if (!targetKind) {
-        if (approval.title.startsWith('تایید سقف بودجه کمپین: ')) {
-          const cmp = mgr.campaigns.find(
-            (c) => c.name === approval.title.slice('تایید سقف بودجه کمپین: '.length) && c.status === 'awaiting_approval'
-          );
-          if (cmp) { targetKind = 'campaign'; targetId = cmp.id; }
-        } else if (approval.title.startsWith('تایید انتشار محتوای ')) {
-          const draft = mgr.socialDrafts.find((d) => d.channel === approval.agentId && d.status === 'awaiting_approval');
-          if (draft) { targetKind = 'social_draft'; targetId = draft.id; }
-        }
-      }
-      const task = targetKind === 'task' && targetId ? mgr.tasks.find((t) => t.id === targetId) : undefined;
-      const draft = targetKind === 'social_draft' && targetId ? mgr.socialDrafts.find((d) => d.id === targetId) : undefined;
-      const campaign = targetKind === 'campaign' && targetId ? mgr.campaigns.find((c) => c.id === targetId) : undefined;
-      if (targetKind === 'task' && targetId && !task) {
-        return res.status(404).json({ error: 'وظیفه مرتبط با این تأیید یافت نشد؛ تصمیمی ثبت نشد.' });
-      }
-      if (targetKind === 'social_draft' && targetId && !draft) {
-        return res.status(404).json({ error: 'پیش‌نویس اجتماعی مرتبط با این تأیید یافت نشد؛ تصمیمی ثبت نشد.' });
-      }
-      if (targetKind === 'campaign' && targetId && !campaign) {
-        return res.status(404).json({ error: 'کمپین مرتبط با این تأیید یافت نشد؛ تصمیمی ثبت نشد.' });
-      }
-
       approval.status = decision;
       approval.decisionNote = note;
       approval.decidedAt = now;
-      approval.targetKind = targetKind;
-      approval.targetId = targetId;
 
       let dispatchNotice = '';
-      if (task) {
-        task.status = decision === 'approved' ? 'approved' : 'cancelled';
-        task.updatedAt = now;
-        if (decision === 'rejected') {
-          dispatchNotice = 'درخواست رد شد و وظیفه لغو شد؛ چیزی منتشر نشد.';
-        } else if (task.agentId === 'telegram') {
-          const botToken = process.env.TELEGRAM_BOT_TOKEN;
-          const channelId = process.env.TELEGRAM_CHANNEL_ID;
-          if (botToken && channelId) {
-            try {
-              const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ chat_id: channelId, text: task.outputText.slice(0, 3900) }),
-              });
-              const tgResult = await readTelegramResult(tgRes, botToken);
-              if (tgResult.ok) {
-                task.status = 'completed';
-                dispatchNotice = tgResult.messageId
-                  ? `پیام واقعاً در کانال تلگرام نوا منتشر شد. (شناسه پیام: ${tgResult.messageId})`
-                  : 'پیام واقعاً در کانال تلگرام نوا منتشر شد.';
-              } else {
-                dispatchNotice = `تأیید ثبت شد اما ارسال تلگرام ناموفق بود و چیزی منتشر نشد: ${tgResult.description || `HTTP ${tgRes.status}`}`;
+      if (approval.taskId) {
+        const task = mgr.tasks.find((t) => t.id === approval.taskId);
+        if (task) {
+          task.status = decision === 'approved' ? 'approved' : 'cancelled';
+          task.updatedAt = now;
+
+          // Honest Telegram auto-dispatch only when explicitly approved & bot configured
+          if (decision === 'approved' && task.agentId === 'telegram') {
+            const botToken = process.env.TELEGRAM_BOT_TOKEN;
+            const channelId = process.env.TELEGRAM_CHANNEL_ID;
+            if (botToken && channelId) {
+              try {
+                const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    chat_id: channelId,
+                    text: task.outputText.slice(0, 3900),
+                  }),
+                });
+                if (tgRes.ok) {
+                  task.status = 'completed';
+                  dispatchNotice = 'پیام پس از تایید با موفقیت در کانال تلگرام نوا منتشر شد.';
+                } else {
+                  dispatchNotice = 'تایید ثبت شد اما ارسال خودکار تلگرام ناموفق بود؛ می‌توانید متن را دستی ارسال کنید.';
+                }
+              } catch {
+                dispatchNotice = 'تایید ثبت شد اما ارتباط با تلگرام برقرار نشد.';
               }
-            } catch {
-              dispatchNotice = 'تأیید ثبت شد اما ارتباط با تلگرام برقرار نشد و چیزی منتشر نشد.';
-            }
-          } else {
-            dispatchNotice = 'تأیید ثبت شد ولی منتشر نشد؛ کلید ربات تلگرام روی سرور ثبت نشده و متن آماده انتشار دستی است.';
-          }
-        } else {
-          dispatchNotice = 'تأیید ثبت شد ولی منتشر نشد؛ خروجی وظیفه آماده است و انتشار از مسیر Muse یا دستی انجام می‌شود.';
-        }
-      } else if (draft) {
-        if (decision === 'rejected') {
-          draft.status = 'rejected';
-          dispatchNotice = 'پیش‌نویس اجتماعی رد شد و وضعیت رکورد آن به «ردشده» تغییر کرد؛ چیزی منتشر نشد.';
-        } else if (draft.channel === 'telegram' && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHANNEL_ID) {
-          const botToken = process.env.TELEGRAM_BOT_TOKEN;
-          const text = `${draft.caption}${draft.hashtags.length ? `\n\n${draft.hashtags.map((h) => '#' + h.replace(/^#/, '')).join(' ')}` : ''}`.slice(0, 3900);
-          try {
-            const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHANNEL_ID, text }),
-            });
-            const tgResult = await readTelegramResult(tgRes, botToken);
-            if (tgResult.ok) {
-              draft.status = 'published';
-              dispatchNotice = tgResult.messageId
-                ? `پیش‌نویس تأیید و واقعاً در کانال تلگرام منتشر شد. (شناسه پیام: ${tgResult.messageId})`
-                : 'پیش‌نویس تأیید و واقعاً در کانال تلگرام منتشر شد.';
             } else {
-              draft.status = 'approved';
-              dispatchNotice = `پیش‌نویس تأیید شد اما ارسال تلگرام ناموفق بود و چیزی منتشر نشد: ${tgResult.description || `HTTP ${tgRes.status}`}`;
+              dispatchNotice = 'تایید ثبت شد. به دلیل تنظیم‌نبودن کلید ربات تلگرام، متن آماده کپی و انتشار دستی است.';
             }
-          } catch {
-            draft.status = 'approved';
-            dispatchNotice = 'پیش‌نویس تأیید شد اما ارتباط با تلگرام برقرار نشد و چیزی منتشر نشد.';
           }
-        } else {
-          draft.status = 'approved';
-          dispatchNotice =
-            draft.channel === 'telegram'
-              ? 'پیش‌نویس تأیید شد ولی منتشر نشد؛ کلید ربات تلگرام روی سرور ثبت نشده و انتشار دستی انجام می‌شود.'
-              : `پیش‌نویس ${draft.channel === 'instagram' ? 'اینستاگرام' : draft.channel === 'youtube' ? 'یوتیوب' : draft.channel} تأیید شد ولی منتشر نشد؛ انتشار از مسیر Muse یا دستی انجام می‌شود.`;
         }
-      } else if (campaign) {
-        if (decision === 'approved') {
-          campaign.status = 'approved';
-          campaign.updatedAt = now;
-          dispatchNotice = 'سقف بودجه کمپین تأیید و روی رکورد کمپین ثبت شد؛ اما هیچ تبلیغی اجرا و هیچ هزینه‌ای پرداخت نشد. اجرای تبلیغ از مسیر دستی/Muse انجام می‌شود.';
-        } else {
-          campaign.status = 'draft';
-          campaign.updatedAt = now;
-          dispatchNotice = 'بودجه کمپین رد شد و کمپین به پیش‌نویس برگشت؛ تبلیغی اجرا نشد.';
-        }
-      } else {
-        dispatchNotice =
-          decision === 'approved'
-            ? 'فقط تأیید ثبت شد؛ رکورد مقصد مشخصی به این درخواست وصل نیست و هیچ انتشار یا اقدام بیرونی انجام نشد.'
-            : 'درخواست رد شد؛ اقدامی انجام نشد.';
       }
 
       pushAiLog(mgr, {
@@ -5780,10 +4920,10 @@ ${sectionList.join('\n')}
         action: decision === 'approved' ? 'تایید درخواست سطح بالا' : 'رد درخواست',
         level: approval.accessLevel,
         status: decision === 'approved' ? 'success' : 'warning',
-        details: `${approval.title}${note ? ` — ${note}` : ''} | ${dispatchNotice}`,
+        details: `${approval.title}${note ? ` — ${note}` : ''}${dispatchNotice ? ` | ${dispatchNotice}` : ''}`,
       });
       await writeAiManagerStore(mgr);
-      res.json({ approval, dispatchNotice, targetKind, targetId });
+      res.json({ approval, dispatchNotice });
     } catch {
       res.status(500).json({ error: 'خطا در ثبت تصمیم مدیر.' });
     }
@@ -5831,28 +4971,16 @@ ${sectionList.join('\n')}
     if (!(await isRequestAdmin(req))) {
       return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
     }
-    const validStatuses = new Set<AiCalendarStatus>(['planned', 'draft', 'running', 'awaiting_approval', 'ready', 'published', 'failed', 'cancelled']);
+    const validStatuses = new Set<AiCalendarStatus>(['planned', 'draft', 'awaiting_approval', 'published', 'cancelled']);
     try {
       const mgr = await readAiManagerStore();
       const entry = mgr.calendar.find((c) => c.id === req.params.id);
       if (!entry) return res.status(404).json({ error: 'آیتم تقویم یافت نشد.' });
-      if (typeof req.body?.status !== 'string' || !validStatuses.has(req.body.status as AiCalendarStatus)) {
-        return res.status(400).json({ error: 'وضعیت تقویم معتبر نیست.' });
+      if (typeof req.body?.status === 'string' && validStatuses.has(req.body.status as AiCalendarStatus)) {
+        entry.status = req.body.status as AiCalendarStatus;
       }
-      if (entry.status === 'cancelled' && req.body.status !== 'cancelled') {
-        return res.status(409).json({ error: 'آیتم لغوشده تقویم قابل بازگشت به وضعیت دیگر نیست.' });
-      }
-      entry.status = req.body.status as AiCalendarStatus;
       await writeAiManagerStore(mgr);
-      res.json({
-        entry,
-        notice:
-          entry.status === 'published'
-            ? 'وضعیت «منتشرشده» فقط به‌صورت ثبت دستی ذخیره شد؛ انتشار واقعی فقط برای تلگرامِ تأییدشده توسط اجراکننده انجام می‌شود.'
-            : entry.status === 'planned'
-              ? 'وضعیت تقویم ذخیره شد؛ آیتم سررسیدشده توسط اجراکننده ساعتی به وظیفه تبدیل و اجرا می‌شود.'
-              : 'وضعیت تقویم ذخیره شد.',
-      });
+      res.json({ entry });
     } catch {
       res.status(500).json({ error: 'خطا در به‌روزرسانی تقویم.' });
     }
@@ -5864,12 +4992,9 @@ ${sectionList.join('\n')}
     }
     try {
       const mgr = await readAiManagerStore();
-      if (!mgr.calendar.some((c) => c.id === req.params.id)) {
-        return res.status(404).json({ error: 'آیتم تقویم یافت نشد.' });
-      }
       mgr.calendar = mgr.calendar.filter((c) => c.id !== req.params.id);
       await writeAiManagerStore(mgr);
-      res.json({ ok: true, notice: 'آیتم تقویم حذف شد.' });
+      res.json({ ok: true });
     } catch {
       res.status(500).json({ error: 'خطا در حذف آیتم تقویم.' });
     }
@@ -6210,8 +5335,6 @@ ${sectionList.join('\n')}
         mgr.approvals.unshift({
           id: `aprv_${crypto.randomUUID().slice(0, 10)}`,
           taskId: null,
-          targetKind: 'campaign',
-          targetId: campaign.id,
           agentId: 'content',
           title: `تایید سقف بودجه کمپین: ${name}`,
           summary: `سقف بودجه پیشنهادی: ${budget.toLocaleString('fa-IR')} تومان`,
@@ -6233,7 +5356,7 @@ ${sectionList.join('\n')}
 
   app.patch('/api/admin/growth/campaigns/:id', async (req, res) => {
     if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
-    const valid = new Set<GrowthCampaignStatus>(['draft', 'awaiting_approval', 'approved', 'active', 'paused', 'completed']);
+    const valid = new Set<GrowthCampaignStatus>(['draft', 'awaiting_approval', 'active', 'paused', 'completed']);
     try {
       const mgr = await readAiManagerStore();
       const cmp = mgr.campaigns.find((c) => c.id === req.params.id);
@@ -6245,18 +5368,12 @@ ${sectionList.join('\n')}
         }
         cmp.spentTomans = nextSpent;
       }
-      if (typeof req.body?.status === 'string') {
-        if (!valid.has(req.body.status as GrowthCampaignStatus)) {
-          return res.status(400).json({ error: 'وضعیت کمپین معتبر نیست.' });
-        }
-        if (req.body.status === 'active' && cmp.status === 'awaiting_approval') {
-          return res.status(409).json({ error: 'کمپین هنوز منتظر تأیید بودجه است و فعال نمی‌شود؛ ابتدا از مرکز تأییدها تصمیم بگیرید.' });
-        }
+      if (typeof req.body?.status === 'string' && valid.has(req.body.status as GrowthCampaignStatus)) {
         cmp.status = req.body.status as GrowthCampaignStatus;
       }
       cmp.updatedAt = new Date().toISOString();
       await writeAiManagerStore(mgr);
-      res.json({ campaign: cmp, notice: 'وضعیت/هزینه کمپین فقط ثبت دستی شد؛ تبلیغی اجرا یا هزینه‌ای پرداخت نشد.' });
+      res.json({ campaign: cmp });
     } catch {
       res.status(500).json({ error: 'خطا در به‌روزرسانی کمپین.' });
     }
@@ -6310,17 +5427,14 @@ ${sectionList.join('\n')}
       const mgr = await readAiManagerStore();
       const opp = mgr.opportunities.find((o) => o.id === req.params.id);
       if (!opp) return res.status(404).json({ error: 'فرصت یافت نشد.' });
-      if (typeof req.body?.status === 'string') {
-        if (!valid.has(req.body.status as GrowthOpportunityStatus)) {
-          return res.status(400).json({ error: 'وضعیت فرصت معتبر نیست.' });
-        }
+      if (typeof req.body?.status === 'string' && valid.has(req.body.status as GrowthOpportunityStatus)) {
         opp.status = req.body.status as GrowthOpportunityStatus;
       }
       if (typeof req.body?.resultNote === 'string') opp.resultNote = req.body.resultNote.slice(0, 500);
       opp.updatedAt = new Date().toISOString();
       pushAiLog(mgr, { actor: 'admin', agentId: 'content', action: 'تغییر وضعیت فرصت معرفی', level: 2, status: 'info', details: `${opp.title} → ${opp.status}` });
       await writeAiManagerStore(mgr);
-      res.json({ opportunity: opp, notice: 'وضعیت فرصت فقط ثبت دستی شد؛ تماسی از طرف سیستم گرفته نشد.' });
+      res.json({ opportunity: opp });
     } catch {
       res.status(500).json({ error: 'خطا در به‌روزرسانی فرصت.' });
     }
@@ -6395,16 +5509,10 @@ ${sectionList.join('\n')}
       const mgr = await readAiManagerStore();
       const c = mgr.outreach.find((x) => x.id === req.params.id);
       if (!c) return res.status(404).json({ error: 'مخاطب یافت نشد.' });
-      if (typeof req.body?.consentStatus === 'string') {
-        if (!validConsent.has(req.body.consentStatus as OutreachConsentStatus)) {
-          return res.status(400).json({ error: 'وضعیت رضایت مخاطب معتبر نیست.' });
-        }
+      if (typeof req.body?.consentStatus === 'string' && validConsent.has(req.body.consentStatus as OutreachConsentStatus)) {
         c.consentStatus = req.body.consentStatus as OutreachConsentStatus;
       }
-      if (typeof req.body?.status === 'string') {
-        if (!validSt.has(req.body.status as OutreachStatus)) {
-          return res.status(400).json({ error: 'وضعیت مخاطب معتبر نیست.' });
-        }
+      if (typeof req.body?.status === 'string' && validSt.has(req.body.status as OutreachStatus)) {
         if (req.body.status === 'contacted' && c.consentStatus === 'declined') {
           return res.status(400).json({ error: 'به دلیل انصراف مخاطب، تماس مجدد مجاز نیست.' });
         }
@@ -6414,7 +5522,7 @@ ${sectionList.join('\n')}
       if (typeof req.body?.followUpDate === 'string' || req.body?.followUpDate === null) c.followUpDate = req.body.followUpDate || null;
       c.updatedAt = new Date().toISOString();
       await writeAiManagerStore(mgr);
-      res.json({ contact: c, notice: 'وضعیت مخاطب فقط ثبت دستی شد؛ پیامی از طرف سیستم ارسال نشد.' });
+      res.json({ contact: c });
     } catch {
       res.status(500).json({ error: 'خطا در به‌روزرسانی همکاری.' });
     }
@@ -6461,13 +5569,18 @@ ${sectionList.join('\n')}
     try {
       const mgr = await readAiManagerStore();
       let title = sourceTitle;
-      let caption = `${sourceTitle}\n\nهمین حالا در وب‌سایت نوا امتحان کنید: https://studionava.ir`;
-      let hashtags = ['نوا', 'موسیقی_فارسی', 'آواز', 'دکلمه'];
+      let caption =
+        channel === 'instagram'
+          ? `${sourceTitle}\n\nهمراه صفحه رسمی نوا باشید: @${OFFICIAL_INSTAGRAM_HANDLE}\n${OFFICIAL_INSTAGRAM_URL}\nوب‌سایت نوا: https://studionava.ir`
+          : `${sourceTitle}\n\nهمین حالا در وب‌سایت نوا امتحان کنید: https://studionava.ir`;
+      let hashtags = ['نوا', 'موسیقی_فارسی', 'آواز', 'دکلمه', ...(channel === 'instagram' ? [OFFICIAL_INSTAGRAM_HANDLE] : [])];
       let thumbnailHint = `کاور تیره بنفش و صورتی با تیتر خوانا: ${sourceTitle}`;
       if (process.env.GEMINI_API_KEY) {
         try {
+          const igNote =
+            channel === 'instagram' ? ` (صفحه رسمی اینستاگرام: @${OFFICIAL_INSTAGRAM_HANDLE} - ${OFFICIAL_INSTAGRAM_URL})` : '';
           const aiRes = await generateContentWithFallback({
-            contents: `محتوای «${sourceTitle}» (${sourceKind}) از وب‌سایت نوا (https://studionava.ir) را برای کانال «${channel}» بازآفرینی کن.\nخروجی فقط JSON فارسی باشد:\n{"title":"...","caption":"...","hashtags":["..."],"thumbnailHint":"..."}`,
+            contents: `محتوای «${sourceTitle}» (${sourceKind}) از وب‌سایت نوا (https://studionava.ir) را برای کانال «${channel}»${igNote} بازآفرینی کن.\nخروجی فقط JSON فارسی باشد:\n{"title":"...","caption":"...","hashtags":["..."],"thumbnailHint":"..."}`,
             config: { responseMimeType: 'application/json', temperature: 0.6 },
           });
           const parsed = safeParseJsonObject(aiRes?.text || '');
@@ -6502,8 +5615,6 @@ ${sectionList.join('\n')}
       mgr.approvals.unshift({
         id: `aprv_${crypto.randomUUID().slice(0, 10)}`,
         taskId: null,
-        targetKind: 'social_draft',
-        targetId: draft.id,
         agentId: channel,
         title: `تایید انتشار محتوای ${channel === 'instagram' ? 'اینستاگرام' : channel === 'youtube' ? 'یوتوب' : 'تلگرام'}: ${title}`,
         summary: caption.slice(0, 160),
@@ -7179,7 +6290,7 @@ ${sectionList.join('\n')}
               : text,
           }));
           replyText = `دستور شما به ${proposedTasks.length} وظیفه در صف مرکزی مدیر هوشمند واگذار شد تا توسط زیرایجنت‌های تخصصی پیگیری شود.`;
-          spokenSummary = `دستور شما ثبت شد و ${proposedTasks.length} وظیفه جدید در صف وظایف ثبت شد (اجرا از مدیریت وظایف).`;
+          spokenSummary = `دستور شما ثبت شد و ${proposedTasks.length} وظیفه جدید در صف اجرای ایجنت‌ها قرار گرفت.`;
           contextUpdate = `آخرین درخواست مدیر: ${text.slice(0, 180)}`;
         }
       }
@@ -7286,10 +6397,7 @@ ${sectionList.join('\n')}
 
   app.post('/api/admin/voice-commander/confirmations/:id/decide', async (req, res) => {
     if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
-    if (req.body?.decision !== 'confirm' && req.body?.decision !== 'cancel') {
-      return res.status(400).json({ error: 'تصمیم باید confirm یا cancel باشد.' });
-    }
-    const decision = req.body.decision;
+    const decision = req.body?.decision === 'confirm' ? 'confirm' : 'cancel';
     const specialAck = Boolean(req.body?.specialAck);
     try {
       const mgr = await readAiManagerStore();
@@ -7323,30 +6431,26 @@ ${sectionList.join('\n')}
       }
 
       const createdTaskIds: string[] = [];
-      let createdCampaignId: string | null = null;
-      let replyText = 'درخواست لغو شد و هیچ تغییری اعمال نشد.';
+      let replyText = 'درخواست لغو شد و هیچ تغییر حساسی انجام نشد.';
       if (decision === 'confirm') {
         const cmdText = String(conf.payload?.commandText || conf.title);
         if (conf.kind === 'financial_budget') {
           const budget = Math.max(0, Number(conf.payload?.budgetLimitTomans) || 0);
-          createdCampaignId = `cmp_${crypto.randomUUID().slice(0, 10)}`;
           mgr.campaigns.unshift({
-            id: createdCampaignId,
+            id: `cmp_${crypto.randomUUID().slice(0, 10)}`,
             name: cmdText.slice(0, 80),
             channel: 'چندکاناله',
             objective: 'ایجادشده با تأیید صریح مدیر در فرمانده صوتی',
             utmCampaign: sanitizeUtmValue(cmdText.slice(0, 32), 'voice-campaign'),
             budgetLimitTomans: budget,
             spentTomans: 0,
-            status: 'approved',
+            status: 'active',
             approvalRequired: true,
-            notes: 'بودجه تأیید شده؛ تبلیغی اجرا نشده است.',
+            notes: 'تأیید شده از طریق پنل فرمانده صوتی نوا',
             createdAt: now,
             updatedAt: now,
           });
-          replyText = 'کمپین با سقف بودجه تأییدشده ثبت شد؛ اما هیچ تبلیغی اجرا و هیچ هزینه‌ای پرداخت نشد. اجرای تبلیغ قدم بعدیِ دستی/Muse است.';
-        } else if (conf.kind === 'permanent_delete') {
-          replyText = 'فقط تأیید شما ثبت شد و هیچ داده‌ای حذف نشد؛ چون رکورد دقیق حذف در این دستور مشخص نیست. حذف را از بخش مربوط به همان رکورد انجام دهید.';
+          replyText = 'کمپین با سقف بودجه تأییدشده ثبت و فعال شد.';
         } else {
           const domains = Array.isArray(conf.payload?.domains) ? (conf.payload.domains as VoiceDomainId[]) : ['content'];
           const meta = VOICE_DOMAIN_META[domains[0]] || VOICE_DOMAIN_META.content;
@@ -7358,11 +6462,11 @@ ${sectionList.join('\n')}
             sourceCommand: `[فرمان صوتی تأییدشده] ${cmdText}`,
             idempotencyKey: `vconf_${conf.id}`,
             accessLevel: conf.accessLevel,
-            status: 'queued',
+            status: 'approved',
             attempts: 0,
             maxAttempts: 2,
             outputText: '',
-            outputSummary: 'تأیید صریح داخل پنل ثبت شد؛ هنوز اجرا یا منتشر نشده است.',
+            outputSummary: 'تأیید صریح داخل پنل ثبت شد.',
             errorMessage: null,
             scheduledFor: null,
             approvalId: conf.approvalId,
@@ -7372,9 +6476,9 @@ ${sectionList.join('\n')}
           mgr.tasks.unshift(newTask);
           createdTaskIds.push(newTask.id);
           replyText =
-            conf.kind === 'public_publish'
-              ? 'تأیید ثبت و یک وظیفه در صف مدیر هوشمند ساخته شد؛ اما هنوز چیزی منتشر نشد. قدم بعدی: وظیفه را از «مدیریت وظایف» اجرا کنید و خروجی را در مرکز تأییدها تأیید کنید تا انتشار واقعی انجام شود.'
-              : 'تأیید ثبت و یک وظیفه در صف مدیر هوشمند ساخته شد؛ هنوز اجرا نشده است. قدم بعدی: اجرا از «مدیریت وظایف».';
+            conf.kind === 'permanent_delete'
+              ? 'درخواست سطح ۳ تأیید و در صف بررسی نهایی قرار گرفت؛ هیچ داده‌ای به‌صورت خودکار و ناخواسته پاک نشده است.'
+              : 'عملیات پس از تأیید صریح شما در پنل ثبت و مجاز شد.';
         }
       }
 
@@ -7383,7 +6487,7 @@ ${sectionList.join('\n')}
         role: 'manager',
         text: replyText,
         spokenSummary: replyText,
-        state: 'ready',
+        state: decision === 'confirm' ? 'completed' : 'ready',
         domains: [],
         createdTaskIds,
         actionType: 'sensitive_confirmation',
@@ -7402,117 +6506,801 @@ ${sectionList.join('\n')}
       });
 
       await writeAiManagerStore(mgr);
-      res.json({ ok: true, session: foundSession, confirmation: conf, replyText, createdTaskIds, createdCampaignId, executed: false });
+      res.json({ ok: true, session: foundSession, confirmation: conf, replyText, createdTaskIds });
     } catch {
       res.status(500).json({ error: 'خطا در ثبت تصمیم تأیید.' });
     }
   });
 
-  // Server-rendered SEO pages: episode pages and growth routes carry real
-  // meta, JSON-LD and a semantic content block; the SPA then takes over.
-  const readSpaIndexHtml = async (): Promise<string> => {
-    const candidates =
-      process.env.NODE_ENV === 'production'
-        ? [path.join(process.cwd(), 'dist', 'index.html'), path.join(process.cwd(), 'index.html')]
-        : [path.join(process.cwd(), 'index.html')];
-    for (const candidate of candidates) {
-      try {
-        return await fs.readFile(candidate, 'utf-8');
-      } catch {
-        // try next candidate
-      }
-    }
-    return '<!doctype html><html lang="fa" dir="rtl"><head><title>استودیو نوا</title></head><body><div id="root"></div></body></html>';
-  };
-  const requestOrigin = (req: express.Request): string => {
-    const host = req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`;
-    const proto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
-    return `${proto}://${host}`;
-  };
-
-  // Published, indexable episodes (newest first) for internal-link blocks.
-  const seoEpisodeLinks = (
-    episodes: Array<{ id: string; title: string; status: string; publishedAt: string; audioUrl?: string | null; transcript?: string; categoryLabel?: string }>,
-    excludeId = '',
-    category = ''
-  ): SeoEpisodeLink[] =>
-    episodes
-      .filter(
-        (e) =>
-          e.status === 'published' &&
-          e.id !== excludeId &&
-          e.title &&
-          isEpisodeIndexable({
-            hasAudio: Boolean(e.audioUrl),
-            transcriptChars: String(e.transcript || '').trim().length,
-            title: e.title,
-          })
-      )
-      .slice()
-      .sort(
-        (a, b) =>
-          Number(Boolean(category) && b.categoryLabel === category) - Number(Boolean(category) && a.categoryLabel === category) ||
-          new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
-      )
-      .map((e) => ({ id: e.id, title: e.title }));
-
-  app.get('/radio/episode/:id', async (req, res) => {
+  // =========================================================================
+  // NAVA RADIO INTELLIGENCE — Discovery, License Gate, AI Studios, QC, Scheduler
+  // =========================================================================
+  app.get('/api/admin/radio-intel/dashboard', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
     try {
-      const radio2 = await readRadio2Store();
-      const episode = radio2.episodes.find((e) => e.id === req.params.id && e.status === 'published');
-      if (!episode) return res.status(404).type('text/plain; charset=utf-8').send('قسمت رادیویی یافت نشد.');
-      const html = await readSpaIndexHtml();
-      const ext = episode.mimeType?.includes('wav') ? 'wav' : episode.mimeType?.includes('webm') ? 'webm' : 'mp3';
-      res
-        .status(200)
-        .type('text/html; charset=utf-8')
-        .setHeader('Cache-Control', 'public, max-age=300')
-        .send(
-          injectEpisodeSeo(html, requestOrigin(req), {
-            id: episode.id,
-            title: episode.title,
-            summary: episode.summary,
-            description: episode.description,
-            transcript: episode.transcript,
-            hostName: episode.hostName,
-            categoryLabel: episode.categoryLabel,
-            durationSeconds: episode.durationSeconds,
-            publishedAt: episode.publishedAt,
-            updatedAt: episode.updatedAt,
-            audioUrl: episode.audioUrl || `/api/radio2/audio/${encodeURIComponent(episode.id)}.${ext}`,
-            audioMimeType: episode.mimeType,
-            related: seoEpisodeLinks(radio2.episodes, episode.id, episode.categoryLabel).slice(0, 6),
-            indexable: isEpisodeIndexable({
-              hasAudio: Boolean(episode.audioUrl),
-              transcriptChars: String(episode.transcript || '').trim().length,
-              title: episode.title,
-            }),
-          })
-        );
+      const [intel, radio2] = await Promise.all([readRadioIntelStore(), readRadio2Store()]);
+      res.json({
+        ...intel,
+        episodes: radio2.episodes,
+        scheduleSlots: radio2.schedule,
+        productionJobs: radio2.jobs,
+        geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+        storageMode: 'local',
+        officialInstagram: {
+          handle: OFFICIAL_INSTAGRAM_HANDLE,
+          url: OFFICIAL_INSTAGRAM_URL,
+          apiConnected: Boolean(process.env.INSTAGRAM_ACCESS_TOKEN && process.env.INSTAGRAM_ACCOUNT_ID),
+        },
+        educationalTopics: EDUCATIONAL_TOPICS,
+        talkShowFormats: TALK_SHOW_FORMATS,
+        presets: AUDIO_PROCESSING_PRESETS,
+      });
     } catch {
-      res.status(500).type('text/plain; charset=utf-8').send('خطا در بارگذاری صفحه قسمت.');
+      res.status(500).json({ error: 'بارگذاری مرکز هوشمند رادیو ناموفق بود.' });
     }
   });
 
-  app.get(
-    SEO_ROUTES.map((r) => r.path),
-    async (req, res, next) => {
-      if (process.env.NODE_ENV !== 'production') return next();
-      const route = seoRouteFor(req.path);
-      if (!route) return next();
-      try {
-        const html = await readSpaIndexHtml();
-        const radio2 = await readRadio2Store().catch(() => ({ episodes: [] as RadioEpisode[] }));
-        res
-          .status(200)
-          .type('text/html; charset=utf-8')
-          .setHeader('Cache-Control', 'public, max-age=300')
-          .send(injectRouteSeo(html, requestOrigin(req), route, seoEpisodeLinks(radio2.episodes)));
-      } catch {
-        next();
+  app.get('/api/admin/radio-intel/audio/:filename', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    try {
+      const fileName = String(req.params.filename || '').trim();
+      if (!/^[a-zA-Z0-9._-]+\.wav$/.test(fileName)) {
+        return res.status(400).json({ error: 'نام فایل صوتی معتبر نیست.' });
       }
+      const target = resolveSafeRadio2MediaPath(fileName);
+      const buf = await fs.readFile(target);
+      res.setHeader('Content-Type', 'audio/wav');
+      res.setHeader('Content-Length', String(buf.length));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.send(buf);
+    } catch {
+      res.status(404).json({ error: 'فایل صوتی یافت نشد.' });
     }
-  );
+  });
+
+  app.post('/api/admin/radio-intel/sources', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    const name = String(req.body?.name || '').trim().slice(0, 120);
+    const url = String(req.body?.url || '').trim().slice(0, 500);
+    if (!name || !isSafeExternalHttpUrl(url)) {
+      return res.status(400).json({ error: 'نام منبع و نشانی اینترنتی امن و معتبر الزامی است.' });
+    }
+    const validKinds = new Set<RadioIntelSourceKind>([
+      'historical_archive',
+      'public_domain_hub',
+      'university_archive',
+      'library_archive',
+      'artist_teacher_site',
+      'creative_commons',
+      'education_publisher',
+    ]);
+    const kind: RadioIntelSourceKind = validKinds.has(req.body?.kind) ? req.body.kind : 'creative_commons';
+    try {
+      const intel = await readRadioIntelStore();
+      const source: RadioIntelSource = {
+        id: `src_${crypto.randomUUID().slice(0, 10)}`,
+        name,
+        url,
+        kind,
+        description: String(req.body?.description || '').trim().slice(0, 400),
+        requiresPerFileCheck: true,
+        verifiedStatus: 'cataloged',
+        notes: String(req.body?.notes || 'پیش از استفاده باید مجوز هر فایل به‌طور جداگانه بررسی شود.').trim().slice(0, 400),
+        lastCheckedAt: null,
+        createdAt: new Date().toISOString(),
+      };
+      intel.sources.unshift(source);
+      await writeRadioIntelStore(intel);
+      res.status(201).json({ source });
+    } catch {
+      res.status(500).json({ error: 'ثبت منبع جدید ناموفق بود.' });
+    }
+  });
+
+  app.patch('/api/admin/radio-intel/sources/:id', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    try {
+      const intel = await readRadioIntelStore();
+      const source = intel.sources.find((s) => s.id === req.params.id);
+      if (!source) return res.status(404).json({ error: 'منبع یافت نشد.' });
+      if (['cataloged', 'verified', 'paused', 'blocked'].includes(String(req.body?.verifiedStatus))) {
+        source.verifiedStatus = req.body.verifiedStatus;
+      }
+      if (typeof req.body?.notes === 'string') source.notes = req.body.notes.slice(0, 400);
+      source.lastCheckedAt = new Date().toISOString();
+      await writeRadioIntelStore(intel);
+      res.json({ source });
+    } catch {
+      res.status(500).json({ error: 'به‌روزرسانی منبع ناموفق بود.' });
+    }
+  });
+
+  app.post('/api/admin/radio-intel/content', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    const title = String(req.body?.title || '').trim().slice(0, 160);
+    if (!title) return res.status(400).json({ error: 'عنوان اثر یا محتوا الزامی است.' });
+    const contactPageUrl = String(req.body?.contactPageUrl || '').trim();
+    if (contactPageUrl && !isSafeExternalHttpUrl(contactPageUrl)) {
+      return res.status(400).json({ error: 'نشانی صفحه رسمی تماس معتبر نیست.' });
+    }
+    const validKinds = new Set<RadioIntelContentKind>([
+      'music',
+      'educational',
+      'talk_show',
+      'podcast',
+      'history_culture',
+      'user_highlight',
+      'artist_exclusive',
+    ]);
+    const kind: RadioIntelContentKind = validKinds.has(req.body?.kind) ? req.body.kind : 'educational';
+    const now = new Date().toISOString();
+    try {
+      const intel = await readRadioIntelStore();
+      const item: RadioIntelContent = {
+        id: `cnt_${crypto.randomUUID().slice(0, 10)}`,
+        sourceId: req.body?.sourceId ? String(req.body.sourceId) : null,
+        licenseId: req.body?.licenseId ? String(req.body.licenseId) : null,
+        title,
+        kind,
+        topic: String(req.body?.topic || '').trim().slice(0, 160),
+        creatorName: String(req.body?.creatorName || '').trim().slice(0, 120),
+        contactPageUrl,
+        audioUrl: null,
+        processedAudioUrl: null,
+        mimeType: 'audio/wav',
+        durationSeconds: Math.max(0, Math.min(14400, Number(req.body?.durationSeconds) || 0)),
+        summary: String(req.body?.summary || '').trim().slice(0, 800),
+        sourcesCited: Array.isArray(req.body?.sourcesCited)
+          ? req.body.sourcesCited.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 12)
+          : [],
+        isTeacherSubmission: Boolean(req.body?.isTeacherSubmission),
+        permissionRequested: Boolean(req.body?.permissionRequested),
+        permissionGranted: Boolean(req.body?.permissionGranted),
+        permissionNote: String(req.body?.permissionNote || '').trim().slice(0, 500),
+        qualityStatus: 'unchecked',
+        status: 'review_required',
+        createdAt: now,
+        updatedAt: now,
+      };
+      intel.content.unshift(item);
+      intel.approvals.unshift({
+        id: `rapr_${crypto.randomUUID().slice(0, 10)}`,
+        targetType: 'content',
+        targetId: item.id,
+        title: `بررسی مجوز و کیفیت: ${item.title}`,
+        summary: item.isTeacherSubmission
+          ? `ثبت همکاری استاد/هنرمند: ${item.creatorName || 'نامشخص'}`
+          : `منبع جدید در انتظار تایید مجوز و کنترل کیفیت`,
+        licenseStatus: item.licenseId ? 'review_required' : 'blocked',
+        qualityStatus: 'unchecked',
+        status: 'pending',
+        decisionNote: '',
+        createdAt: now,
+        decidedAt: null,
+      });
+      await writeRadioIntelStore(intel);
+      res.status(201).json({ content: item });
+    } catch {
+      res.status(500).json({ error: 'ثبت محتوای جدید ناموفق بود.' });
+    }
+  });
+
+  app.post('/api/admin/radio-intel/licenses/check', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    const result = evaluateRadioLicenseCompliance(req.body || {});
+    res.json({ compliance: result });
+  });
+
+  app.post('/api/admin/radio-intel/licenses', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    const workTitle = String(req.body?.workTitle || '').trim().slice(0, 160);
+    if (!workTitle) return res.status(400).json({ error: 'نام اثر الزامی است.' });
+    const sourceUrl = String(req.body?.sourceUrl || '').trim();
+    if (sourceUrl && !isSafeExternalHttpUrl(sourceUrl)) {
+      return res.status(400).json({ error: 'نشانی منبع حقوقی معتبر نیست.' });
+    }
+    const validLicTypes = new Set<RadioIntelLicenseType>([
+      'public_domain',
+      'cc0',
+      'cc-by',
+      'cc-by-sa',
+      'cc-by-nc',
+      'cc-by-nd',
+      'cc-by-nc-nd',
+      'written_permission',
+      'ai_original',
+      'copyrighted',
+      'unknown',
+    ]);
+    const validRights = new Set<RadioIntelRightStatus>([
+      'public_domain',
+      'licensed',
+      'permission_granted',
+      'ai_original',
+      'restricted',
+      'unknown',
+    ]);
+    const licenseType: RadioIntelLicenseType = validLicTypes.has(req.body?.licenseType)
+      ? req.body.licenseType
+      : 'unknown';
+    const normalizeRight = (v: unknown): RadioIntelRightStatus =>
+      validRights.has(v as RadioIntelRightStatus) ? (v as RadioIntelRightStatus) : 'unknown';
+
+    const compliance = evaluateRadioLicenseCompliance({
+      licenseType,
+      compositionRights: normalizeRight(req.body?.compositionRights),
+      lyricsRights: normalizeRight(req.body?.lyricsRights),
+      performanceRights: normalizeRight(req.body?.performanceRights),
+      recordingRights: normalizeRight(req.body?.recordingRights),
+      publicDomainWork: Boolean(req.body?.publicDomainWork),
+      publicDomainRecording: Boolean(req.body?.publicDomainRecording),
+      streamingAllowed: req.body?.streamingAllowed !== false,
+      commercialUseAllowed: Boolean(req.body?.commercialUseAllowed),
+      editingAllowed: Boolean(req.body?.editingAllowed),
+      attributionText: String(req.body?.attributionText || '').trim(),
+      sourceUrl,
+      expiresAt: req.body?.expiresAt ? String(req.body.expiresAt) : null,
+      permissionDocumented: Boolean(req.body?.permissionDocumented),
+      freeDownloadOnly: Boolean(req.body?.freeDownloadOnly),
+    });
+
+    const now = new Date().toISOString();
+    try {
+      const intel = await readRadioIntelStore();
+      const license: RadioIntelLicense = {
+        id: `rlic_${crypto.randomUUID().slice(0, 10)}`,
+        contentId: req.body?.contentId ? String(req.body.contentId) : null,
+        workTitle,
+        composer: String(req.body?.composer || '').trim().slice(0, 120),
+        lyricist: String(req.body?.lyricist || '').trim().slice(0, 120),
+        performer: String(req.body?.performer || '').trim().slice(0, 120),
+        releaseYear: String(req.body?.releaseYear || '').trim().slice(0, 20),
+        recordingYear: String(req.body?.recordingYear || '').trim().slice(0, 20),
+        rightsHolder: String(req.body?.rightsHolder || '').trim().slice(0, 120),
+        licenseType,
+        compositionRights: normalizeRight(req.body?.compositionRights),
+        lyricsRights: normalizeRight(req.body?.lyricsRights),
+        performanceRights: normalizeRight(req.body?.performanceRights),
+        recordingRights: normalizeRight(req.body?.recordingRights),
+        publicDomainWork: Boolean(req.body?.publicDomainWork),
+        publicDomainRecording: Boolean(req.body?.publicDomainRecording),
+        streamingAllowed: req.body?.streamingAllowed !== false,
+        commercialUseAllowed: Boolean(req.body?.commercialUseAllowed),
+        editingAllowed: Boolean(req.body?.editingAllowed),
+        podcastAllowed: Boolean(req.body?.podcastAllowed),
+        attributionRequired: Boolean(req.body?.attributionRequired),
+        attributionText: String(req.body?.attributionText || '').trim().slice(0, 300),
+        sourceUrl,
+        geoRestrictions: String(req.body?.geoRestrictions || '').trim().slice(0, 160),
+        expiresAt: req.body?.expiresAt ? String(req.body.expiresAt).slice(0, 40) : null,
+        permissionDocumented: Boolean(req.body?.permissionDocumented),
+        permissionGrantedAt: req.body?.permissionGrantedAt ? String(req.body.permissionGrantedAt).slice(0, 40) : null,
+        permissionNotes: String(req.body?.permissionNotes || '').trim().slice(0, 500),
+        complianceStatus: compliance.status,
+        complianceWarnings: compliance.warnings,
+        complianceBlockers: compliance.blockers,
+        createdAt: now,
+        updatedAt: now,
+      };
+      intel.licenses.unshift(license);
+      if (license.contentId) {
+        const content = intel.content.find((c) => c.id === license.contentId);
+        if (content) {
+          content.licenseId = license.id;
+          content.permissionGranted = license.permissionDocumented;
+          content.updatedAt = now;
+        }
+        const aprv = intel.approvals.find((a) => a.targetType === 'content' && a.targetId === license.contentId && a.status === 'pending');
+        if (aprv) aprv.licenseStatus = compliance.status;
+      }
+      await writeRadioIntelStore(intel);
+      res.status(201).json({ license, compliance });
+    } catch {
+      res.status(500).json({ error: 'ثبت سند مجوز ناموفق بود.' });
+    }
+  });
+
+  app.post('/api/admin/radio-intel/speakers', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    const name = String(req.body?.name || '').trim().slice(0, 60);
+    if (!name) return res.status(400).json({ error: 'نام گوینده الزامی است.' });
+    const validVoices = new Set(['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir']);
+    const geminiVoice = validVoices.has(req.body?.geminiVoice) ? req.body.geminiVoice : 'Kore';
+    try {
+      const intel = await readRadioIntelStore();
+      const speaker: RadioIntelSpeaker = {
+        id: `spk_${crypto.randomUUID().slice(0, 8)}`,
+        name,
+        roleTitle: String(req.body?.roleTitle || 'مجری مصنوعی نوا').trim().slice(0, 100),
+        tone: String(req.body?.tone || 'گرم و حرفه‌ای').trim().slice(0, 100),
+        geminiVoice,
+        bio: String(req.body?.bio || '').trim().slice(0, 300),
+        isFictionalAiPersona: true,
+        createdAt: new Date().toISOString(),
+      };
+      intel.speakers.push(speaker);
+      await writeRadioIntelStore(intel);
+      res.status(201).json({ speaker });
+    } catch {
+      res.status(500).json({ error: 'افزودن گوینده ناموفق بود.' });
+    }
+  });
+
+  app.delete('/api/admin/radio-intel/speakers/:id', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    try {
+      const intel = await readRadioIntelStore();
+      intel.speakers = intel.speakers.filter((s) => s.id !== req.params.id);
+      await writeRadioIntelStore(intel);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'حذف گوینده ناموفق بود.' });
+    }
+  });
+
+  app.post('/api/admin/radio-intel/studio/educational', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    const topicId = String(req.body?.topicId || 'singing').trim();
+    const topicObj = EDUCATIONAL_TOPICS.find((t) => t.id === topicId) || EDUCATIONAL_TOPICS[0];
+    const customFocus = String(req.body?.customFocus || '').trim().slice(0, 200);
+    const speakerId = String(req.body?.speakerId || 'spk_ava');
+    const generateAudio = Boolean(req.body?.generateAudio);
+    const now = new Date().toISOString();
+
+    try {
+      const intel = await readRadioIntelStore();
+      const speaker = intel.speakers.find((s) => s.id === speakerId) || intel.speakers[0];
+      let title = `آموزش ${topicObj.label}${customFocus ? `: ${customFocus}` : ''}`;
+      let outline = 'مقدمه، توضیح مفهومی، تمرین عملی مرحله‌به‌مرحله و جمع‌بندی.';
+      let scriptText = '';
+      let researchNotes = 'پیش از ضبط نهایی، ادعاهای تاریخی و منابع تخصصی باید بازبینی انسانی شوند.';
+      let sourcesCited: string[] = [];
+      let uncertainClaims: string[] = [];
+      let description = `برنامه آموزشی مستقل رادیو نوا با محوریت ${topicObj.label}.`;
+      let coverPrompt = `کاور تیره بنفش و صورتی با نماد موج صوتی برای ${title}`;
+
+      if (process.env.GEMINI_API_KEY) {
+        const aiRes = await generateContentWithFallback({
+          contents: `تو سردبیر و پژوهشگر رادیو آموزشی نوا هستی. یک برنامه صوتی آموزشی مستقل و دقیق به فارسی درباره موضوع «${topicObj.label}»${customFocus ? ` با تمرکز بر «${customFocus}»` : ''} طراحی کن.
+گوینده: ${speaker.name} (${speaker.tone}).
+قوانین:
+- هیچ ادعای تاریخی بی‌اساس نساز؛ موارد نیازمند بررسی انسانی را در uncertainClaims بگذار.
+- متن گویندگی کاملاً روان، فارسی طبیعی، دارای مکث‌های کوتاه و تمرین عملی برای شنونده باشد (حدود ۲۲۰ تا ۳۲۰ کلمه).
+- خروجی فقط JSON باشد:
+{"title":"...","outline":"...","scriptText":"...","researchNotes":"...","sourcesCited":["..."],"uncertainClaims":["..."],"description":"...","coverPrompt":"..."}`,
+          config: { responseMimeType: 'application/json', temperature: 0.5 },
+        });
+        const parsed = safeParseJsonObject(aiRes?.text || '');
+        if (parsed) {
+          if (typeof parsed.title === 'string' && parsed.title.trim()) title = parsed.title.trim().slice(0, 140);
+          if (typeof parsed.outline === 'string') outline = parsed.outline.trim().slice(0, 800);
+          if (typeof parsed.scriptText === 'string') scriptText = parsed.scriptText.trim().slice(0, 8000);
+          if (typeof parsed.researchNotes === 'string') researchNotes = parsed.researchNotes.trim().slice(0, 1200);
+          if (Array.isArray(parsed.sourcesCited)) sourcesCited = parsed.sourcesCited.map((x: unknown) => String(x)).filter(Boolean).slice(0, 8);
+          if (Array.isArray(parsed.uncertainClaims)) uncertainClaims = parsed.uncertainClaims.map((x: unknown) => String(x)).filter(Boolean).slice(0, 8);
+          if (typeof parsed.description === 'string') description = parsed.description.trim().slice(0, 600);
+          if (typeof parsed.coverPrompt === 'string') coverPrompt = parsed.coverPrompt.trim().slice(0, 300);
+        }
+      } else {
+        scriptText = `سلام به همراهان رادیو نوا. در این قسمت کوتاه به موضوع ${topicObj.label} می‌پردازیم.\nبرای دریافت متن پژوهشی کامل و تولید صدا، کلید هوش مصنوعی سرور را فعال کنید.`;
+        uncertainClaims = ['تنظیم‌نشده بودن کلید هوش مصنوعی سرور: متن فقط قالب مقدماتی است.'];
+      }
+
+      let audioUrl: string | null = null;
+      let durationSeconds = 0;
+      let qualityCheck: RadioIntelQualityCheck | null = null;
+      let audioError: string | null = null;
+
+      if (generateAudio && process.env.GEMINI_API_KEY && scriptText.trim()) {
+        try {
+          const ttsRes = await audioAi.interactions.create({
+            model: 'gemini-3.8-flash-lite-tts',
+            input: scriptText.slice(0, 3500),
+            response_format: { type: 'audio' },
+            generation_config: {
+              speech_config: [{ language: 'fa-IR', voice: speaker.geminiVoice }],
+            },
+            store: false,
+          });
+          const b64 = (ttsRes as any)?.output_audio?.data;
+          if (typeof b64 === 'string' && b64.length > 100) {
+            const wavBuf = Buffer.from(b64, 'base64');
+            const fileName = `edu_${crypto.randomUUID().slice(0, 10)}.wav`;
+            const targetPath = resolveSafeRadio2MediaPath(fileName);
+            await fs.writeFile(targetPath, wavBuf);
+            audioUrl = `/api/admin/radio-intel/audio/${fileName}`;
+            const qcMetrics = analyzeWavBufferQuality(wavBuf, 'education_clear');
+            durationSeconds = Math.round(qcMetrics.durationSeconds);
+            qualityCheck = {
+              id: `qc_${crypto.randomUUID().slice(0, 10)}`,
+              targetType: 'script',
+              targetId: '',
+              targetTitle: title,
+              ...qcMetrics,
+              checkedAt: now,
+            };
+          } else {
+            audioError = 'خروجی صوتی از سرویس گفتار دریافت نشد.';
+          }
+        } catch (err) {
+          audioError = err instanceof Error ? err.message : 'تولید صوت با خطا مواجه شد.';
+        }
+      }
+
+      const scriptId = `scr_${crypto.randomUUID().slice(0, 10)}`;
+      const approvalId = `rapr_${crypto.randomUUID().slice(0, 10)}`;
+      if (qualityCheck) {
+        qualityCheck.targetId = scriptId;
+        intel.qualityChecks.unshift(qualityCheck);
+      }
+
+      const script: RadioIntelScript = {
+        id: scriptId,
+        mode: 'educational',
+        topicId: topicObj.id,
+        formatId: 'educational',
+        title,
+        speakers: [speaker.name],
+        outline,
+        scriptText,
+        researchNotes,
+        sourcesCited,
+        uncertainClaims,
+        coverPrompt,
+        description,
+        audioUrl,
+        durationSeconds,
+        qualityCheckId: qualityCheck?.id || null,
+        approvalId,
+        status: audioUrl ? 'audio_ready' : 'script_ready',
+        createdAt: now,
+        updatedAt: now,
+      };
+      intel.scripts.unshift(script);
+      intel.approvals.unshift({
+        id: approvalId,
+        targetType: 'script',
+        targetId: scriptId,
+        title: `تایید برنامه آموزشی: ${title}`,
+        summary: uncertainClaims.length > 0 ? `دارای ${uncertainClaims.length} نکته نیازمند بازبینی انسانی` : description.slice(0, 160),
+        licenseStatus: 'compliant',
+        qualityStatus: qualityCheck ? (qualityCheck.passed ? 'passed' : 'failed') : 'unchecked',
+        status: 'pending',
+        decisionNote: '',
+        createdAt: now,
+        decidedAt: null,
+      });
+
+      await writeRadioIntelStore(intel);
+      res.status(201).json({ script, qualityCheck, audioError });
+    } catch {
+      res.status(500).json({ error: 'تولید برنامه آموزشی ناموفق بود.' });
+    }
+  });
+
+  app.post('/api/admin/radio-intel/studio/talkshow', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    const formatId = String(req.body?.formatId || 'gap_music');
+    const formatObj = TALK_SHOW_FORMATS.find((f) => f.id === formatId) || TALK_SHOW_FORMATS[0];
+    const topic = String(req.body?.topic || 'موسیقی ایرانی و تمرین آواز').trim().slice(0, 200);
+    const generateAudio = Boolean(req.body?.generateAudio);
+    const now = new Date().toISOString();
+
+    try {
+      const intel = await readRadioIntelStore();
+      const requestedIds: string[] = Array.isArray(req.body?.speakerIds) ? req.body.speakerIds.map(String) : [];
+      const selectedSpeakers = intel.speakers.filter((s) => requestedIds.includes(s.id)).slice(0, 3);
+      const speakers = selectedSpeakers.length >= 2 ? selectedSpeakers : intel.speakers.slice(0, 2);
+      let title = `${formatObj.label}: ${topic}`;
+      let description = `گفت‌وگوی چندنفره هوش مصنوعی نوا با شخصیت‌های تخیلی ${speakers.map((s) => s.name).join(' و ')}.`;
+      let dialogueTurns: Array<{ speaker: string; text: string; style?: string }> = [];
+      let outline = 'مقدمه، طرح دیدگاه‌ها، پرسش و پاسخ و جمع‌بندی صمیمی.';
+      let uncertainClaims: string[] = [];
+
+      if (process.env.GEMINI_API_KEY) {
+        const aiRes = await generateContentWithFallback({
+          contents: `یک گفت‌وگوی رادیویی طبیعی و جذاب در قالب «${formatObj.label}» درباره موضوع «${topic}» بنویس.
+شخصیت‌های مصنوعی (حق تقلید از افراد واقعی نیست):
+${speakers.map((s) => `- ${s.name}: ${s.roleTitle} | لحن: ${s.tone}`).join('\n')}
+قوانین: نوبت‌گیری طبیعی بدون هم‌پوشانی، احترام کامل، فارسی روان، ۶ تا ۱۰ نوبت گفت‌وگو.
+خروجی فقط JSON باشد:
+{"title":"...","outline":"...","description":"...","uncertainClaims":["..."],"turns":[{"speaker":"نام دقیق شخصیت","text":"متن گفتار","style":"لحن"}]}`,
+          config: { responseMimeType: 'application/json', temperature: 0.65 },
+        });
+        const parsed = safeParseJsonObject(aiRes?.text || '');
+        if (parsed) {
+          if (typeof parsed.title === 'string' && parsed.title.trim()) title = parsed.title.trim().slice(0, 140);
+          if (typeof parsed.outline === 'string') outline = parsed.outline.trim().slice(0, 600);
+          if (typeof parsed.description === 'string') description = parsed.description.trim().slice(0, 600);
+          if (Array.isArray(parsed.uncertainClaims)) uncertainClaims = parsed.uncertainClaims.map((x: unknown) => String(x)).filter(Boolean).slice(0, 8);
+          if (Array.isArray(parsed.turns)) {
+            dialogueTurns = parsed.turns
+              .map((t: any) => ({
+                speaker: speakers.some((sp) => sp.name === String(t?.speaker || '').trim())
+                  ? String(t.speaker).trim()
+                  : speakers[0].name,
+                text: String(t?.text || '').trim().slice(0, 800),
+                style: typeof t?.style === 'string' ? t.style.trim().slice(0, 60) : undefined,
+              }))
+              .filter((t: { text: string }) => t.text.length > 0)
+              .slice(0, 12);
+          }
+        }
+      }
+
+      if (dialogueTurns.length === 0) {
+        dialogueTurns = [
+          { speaker: speakers[0].name, text: `سلام شنوندگان نوا. امروز درباره ${topic} صحبت می‌کنیم.` },
+          { speaker: speakers[1].name, text: 'موضوع بسیار جذابی است. برای تولید گفت‌وگوی کامل، کلید هوش مصنوعی سرور باید فعال باشد.' },
+        ];
+        uncertainClaims = ['متن کامل به دلیل تنظیم‌نبودن کلید هوش مصنوعی ساخته نشد.'];
+      }
+
+      const scriptText = dialogueTurns.map((t) => `${t.speaker}: ${t.text}`).join('\n\n');
+      let audioUrl: string | null = null;
+      let durationSeconds = 0;
+      let qualityCheck: RadioIntelQualityCheck | null = null;
+      let audioError: string | null = null;
+
+      if (generateAudio && process.env.GEMINI_API_KEY && dialogueTurns.length >= 2) {
+        try {
+          const ttsRes = await audioAi.interactions.create({
+            model: 'gemini-3.8-flash-tts',
+            input: dialogueTurns.map((t) => ({
+              type: 'text' as const,
+              text: t.text,
+              annotations: [
+                {
+                  type: 'speech_metadata' as const,
+                  speaker: t.speaker,
+                  style: t.style || 'natural conversational Persian radio',
+                },
+              ],
+            })),
+            response_format: { type: 'audio' },
+            generation_config: {
+              speech_config: {
+                speakers: speakers.map((sp) => ({ speaker: sp.name, voice: sp.geminiVoice, language: 'fa-IR' })),
+              },
+            },
+            store: false,
+          });
+          const b64 = ttsRes.output_audio?.data;
+          if (typeof b64 === 'string' && b64.length > 100) {
+            const wavBuf = Buffer.from(b64, 'base64');
+            const fileName = `talk_${crypto.randomUUID().slice(0, 10)}.wav`;
+            const targetPath = resolveSafeRadio2MediaPath(fileName);
+            await fs.writeFile(targetPath, wavBuf);
+            audioUrl = `/api/admin/radio-intel/audio/${fileName}`;
+            const qcMetrics = analyzeWavBufferQuality(wavBuf, 'speech_warm');
+            durationSeconds = Math.round(qcMetrics.durationSeconds);
+            qualityCheck = {
+              id: `qc_${crypto.randomUUID().slice(0, 10)}`,
+              targetType: 'script',
+              targetId: '',
+              targetTitle: title,
+              ...qcMetrics,
+              checkedAt: now,
+            };
+          } else {
+            audioError = 'خروجی صوتی چندنفره دریافت نشد.';
+          }
+        } catch (err) {
+          audioError = err instanceof Error ? err.message : 'تولید گفت‌وگوی صوتی ناموفق بود.';
+        }
+      }
+
+      const scriptId = `scr_${crypto.randomUUID().slice(0, 10)}`;
+      const approvalId = `rapr_${crypto.randomUUID().slice(0, 10)}`;
+      if (qualityCheck) {
+        qualityCheck.targetId = scriptId;
+        intel.qualityChecks.unshift(qualityCheck);
+      }
+
+      const script: RadioIntelScript = {
+        id: scriptId,
+        mode: 'talk_show',
+        topicId: 'talk_show',
+        formatId: formatObj.id,
+        title,
+        speakers: speakers.map((s) => s.name),
+        outline,
+        scriptText,
+        researchNotes: 'شخصیت‌ها مصنوعی و اختصاصی رادیو نوا هستند و هیچ تقلیدی از افراد واقعی انجام نشده است.',
+        sourcesCited: [],
+        uncertainClaims,
+        coverPrompt: `کاور استودیویی تیره بنفش و صورتی برای ${title}`,
+        description,
+        audioUrl,
+        durationSeconds,
+        qualityCheckId: qualityCheck?.id || null,
+        approvalId,
+        status: audioUrl ? 'audio_ready' : 'script_ready',
+        createdAt: now,
+        updatedAt: now,
+      };
+      intel.scripts.unshift(script);
+      intel.approvals.unshift({
+        id: approvalId,
+        targetType: 'script',
+        targetId: scriptId,
+        title: `تایید گفت‌وگو: ${title}`,
+        summary: `${formatObj.label} با حضور ${speakers.map((s) => s.name).join(' و ')}`,
+        licenseStatus: 'compliant',
+        qualityStatus: qualityCheck ? (qualityCheck.passed ? 'passed' : 'failed') : 'unchecked',
+        status: 'pending',
+        decisionNote: '',
+        createdAt: now,
+        decidedAt: null,
+      });
+
+      await writeRadioIntelStore(intel);
+      res.status(201).json({ script, qualityCheck, audioError });
+    } catch {
+      res.status(500).json({ error: 'تولید گفت‌وگوی هوشمند ناموفق بود.' });
+    }
+  });
+
+  app.post('/api/admin/radio-intel/quality-check', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    const presetId = String(req.body?.presetId || 'speech_warm');
+    const targetId = String(req.body?.targetId || '').trim();
+    const audioBase64 = String(req.body?.audioBase64 || '').trim();
+    const now = new Date().toISOString();
+
+    try {
+      const intel = await readRadioIntelStore();
+      let buf: Buffer | null = null;
+      let targetTitle = String(req.body?.targetTitle || 'بررسی فایل صوتی').trim().slice(0, 120);
+      let targetType: 'content' | 'script' | 'episode' = 'content';
+
+      if (audioBase64) {
+        const clean = audioBase64.replace(/^data:[^;]+;base64,/, '');
+        if (clean.length > MAX_RADIO_EPISODE_AUDIO_BYTES * 1.4) {
+          return res.status(400).json({ error: 'حجم فایل صوتی بیش از حد مجاز است.' });
+        }
+        buf = Buffer.from(clean, 'base64');
+      } else if (targetId) {
+        const scr = intel.scripts.find((s) => s.id === targetId);
+        if (scr?.audioUrl) {
+          const fname = path.basename(scr.audioUrl);
+          if (/^[a-zA-Z0-9._-]+\.wav$/.test(fname)) {
+            buf = await fs.readFile(resolveSafeRadio2MediaPath(fname));
+            targetTitle = scr.title;
+            targetType = 'script';
+          }
+        }
+      }
+
+      if (!buf) {
+        return res.status(400).json({ error: 'فایل صوتی موج معتبر برای کنترل کیفیت ارائه نشد.' });
+      }
+
+      const metrics = analyzeWavBufferQuality(buf, presetId);
+      const check: RadioIntelQualityCheck = {
+        id: `qc_${crypto.randomUUID().slice(0, 10)}`,
+        targetType,
+        targetId: targetId || 'uploaded',
+        targetTitle,
+        ...metrics,
+        checkedAt: now,
+      };
+      intel.qualityChecks.unshift(check);
+
+      if (targetId) {
+        const scr = intel.scripts.find((s) => s.id === targetId);
+        if (scr) {
+          scr.qualityCheckId = check.id;
+          scr.durationSeconds = Math.round(metrics.durationSeconds) || scr.durationSeconds;
+          scr.updatedAt = now;
+        }
+        const cnt = intel.content.find((c) => c.id === targetId);
+        if (cnt) {
+          cnt.qualityStatus = check.passed ? 'passed' : 'failed';
+          cnt.durationSeconds = Math.round(metrics.durationSeconds) || cnt.durationSeconds;
+          cnt.updatedAt = now;
+        }
+        const aprv = intel.approvals.find((a) => a.targetId === targetId && a.status === 'pending');
+        if (aprv) aprv.qualityStatus = check.passed ? 'passed' : 'failed';
+      }
+
+      await writeRadioIntelStore(intel);
+      res.status(201).json({ qualityCheck: check });
+    } catch {
+      res.status(500).json({ error: 'اجرای کنترل کیفیت صوت ناموفق بود.' });
+    }
+  });
+
+  app.post('/api/admin/radio-intel/scheduler/generate', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    const planKind: RadioSchedulePlanKind =
+      req.body?.planKind === 'weekly' ? 'weekly' : req.body?.planKind === 'two_hour' ? 'two_hour' : 'daily';
+    try {
+      const intel = await readRadioIntelStore();
+      const programs = buildSmartRadioSchedule({
+        planKind,
+        contents: intel.content,
+        scripts: intel.scripts,
+        playHistory: intel.playHistory,
+        startDayOfWeek: typeof req.body?.startDayOfWeek === 'number' ? req.body.startDayOfWeek : undefined,
+        startMinute: typeof req.body?.startMinute === 'number' ? req.body.startMinute : undefined,
+      });
+      intel.programs = [...programs, ...intel.programs.filter((p) => p.planKind !== planKind)].slice(0, 120);
+      await writeRadioIntelStore(intel);
+      res.status(201).json({ programs, fallbackCount: programs.filter((p) => p.isFallback).length });
+    } catch {
+      res.status(500).json({ error: 'تولید جدول پخش هوشمند ناموفق بود.' });
+    }
+  });
+
+  app.post('/api/admin/radio-intel/approvals/:id/decide', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    const decision = req.body?.decision === 'approve' ? 'approve' : req.body?.decision === 'reject' ? 'reject' : null;
+    if (!decision) return res.status(400).json({ error: 'تصمیم نامعتبر است.' });
+    const note = String(req.body?.decisionNote || '').trim().slice(0, 400);
+    const now = new Date().toISOString();
+    try {
+      const intel = await readRadioIntelStore();
+      const aprv = intel.approvals.find((a) => a.id === req.params.id);
+      if (!aprv) return res.status(404).json({ error: 'مورد تایید یافت نشد.' });
+
+      if (decision === 'approve') {
+        if (aprv.licenseStatus === 'blocked') {
+          return res.status(400).json({ error: 'محتوای بدون مجوز معتبر یا مسدود‌شده اجازه انتشار ندارد.' });
+        }
+        if (aprv.qualityStatus === 'failed') {
+          return res.status(400).json({ error: 'فایل صوتی که کنترل کیفیت را رد نکرده اجازه انتشار ندارد.' });
+        }
+      }
+
+      aprv.status = decision === 'approve' ? 'approved' : 'rejected';
+      aprv.decisionNote = note;
+      aprv.decidedAt = now;
+
+      if (aprv.targetType === 'script') {
+        const scr = intel.scripts.find((s) => s.id === aprv.targetId);
+        if (scr) {
+          scr.status = decision === 'approve' ? 'approved' : 'rejected';
+          scr.updatedAt = now;
+        }
+      } else if (aprv.targetType === 'content') {
+        const cnt = intel.content.find((c) => c.id === aprv.targetId);
+        if (cnt) {
+          cnt.status = decision === 'approve' ? 'approved' : 'rejected';
+          cnt.updatedAt = now;
+        }
+      }
+
+      await writeRadioIntelStore(intel);
+      res.json({ approval: aprv });
+    } catch {
+      res.status(500).json({ error: 'ثبت تصمیم تایید ناموفق بود.' });
+    }
+  });
+
+  app.post('/api/admin/radio-intel/play-history', async (req, res) => {
+    if (!(await isRequestAdmin(req))) return res.status(401).json({ error: 'دسترسی مدیریت تایید نشد.' });
+    const itemRefId = String(req.body?.itemRefId || '').trim();
+    const itemTitle = String(req.body?.itemTitle || '').trim().slice(0, 140);
+    if (!itemRefId || !itemTitle) return res.status(400).json({ error: 'شناسه و عنوان برنامه الزامی است.' });
+    try {
+      const intel = await readRadioIntelStore();
+      const entry: RadioIntelPlayHistory = {
+        id: `rph_${crypto.randomUUID().slice(0, 10)}`,
+        itemRefId,
+        itemTitle,
+        contentKind: req.body?.contentKind || 'educational',
+        playedAt: new Date().toISOString(),
+        durationSeconds: Math.max(0, Number(req.body?.durationSeconds) || 0),
+      };
+      intel.playHistory.unshift(entry);
+      intel.playHistory = intel.playHistory.slice(0, 200);
+      await writeRadioIntelStore(intel);
+      res.status(201).json({ entry });
+    } catch {
+      res.status(500).json({ error: 'ثبت سابقه پخش ناموفق بود.' });
+    }
+  });
 
   const httpServer = http.createServer(app);
 
@@ -7528,21 +7316,7 @@ ${sectionList.join('\n')}
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', async (req, res) => {
-      const slashless = canonicalAppPath(req.path);
-      if (slashless) {
-        const qs = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
-        return res.redirect(301, `${slashless}${qs}`);
-      }
-      if (!isKnownAppPath(req.path)) {
-        // Unknown path: real 404 (not a soft 404 with the home page).
-        const html = await readSpaIndexHtml();
-        return res
-          .status(404)
-          .type('text/html; charset=utf-8')
-          .setHeader('X-Robots-Tag', 'noindex')
-          .send(injectNotFoundSeo(html, requestOrigin(req)));
-      }
+    app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

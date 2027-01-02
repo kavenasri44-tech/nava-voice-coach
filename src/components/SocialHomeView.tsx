@@ -37,7 +37,6 @@ import {
   useAudioPlayer,
 } from '../context/AudioPlayerContext';
 import type { FunHubMode } from './FunAndPoetryHub';
-import { NavaMarkBadge } from './NavaMarks';
 
 /* ============================== POST CARD ============================== */
 
@@ -83,7 +82,7 @@ export function PostCard({
   };
 
   return (
-    <article className="bg-[#16161A] border border-[#2A2A30] hover:border-[#F5B544]/45 rounded-2xl p-4 sm:p-5 space-y-4 transition text-right">
+    <article className="bg-[#211B29] border border-[#382D42] hover:border-[#9B6BE0]/45 rounded-2xl p-4 sm:p-5 space-y-4 transition text-right">
       {/* Author Row */}
       <div className="flex items-center justify-between gap-3">
         <button
@@ -97,17 +96,17 @@ export function PostCard({
             size="sm"
           />
           <div className="min-w-0">
-            <div className="text-sm font-bold text-[#F5F5F2] group-hover:text-[#FFD08A] transition truncate">
+            <div className="text-sm font-bold text-[#F7F3FA] group-hover:text-[#F0A7C8] transition truncate">
               {post.author.displayName}
             </div>
-            <div className="text-[11px] text-[#B9B9C0] flex items-center gap-1.5 flex-wrap">
+            <div className="text-[11px] text-[#AAA0B4] flex items-center gap-1.5 flex-wrap">
               <span>{COMMUNITY_CATEGORY_LABELS[post.category]}</span>
-              <span aria-hidden="true" className="text-[#2A2A30]">·</span>
+              <span aria-hidden="true" className="text-[#382D42]">·</span>
               <span>{formatCommunityRelativeTime(post.createdAt)}</span>
               {post.mediaType === 'video' && (
                 <>
-                  <span aria-hidden="true" className="text-[#2A2A30]">·</span>
-                  <span className="inline-flex items-center gap-1 text-[#FFD08A]">
+                  <span aria-hidden="true" className="text-[#382D42]">·</span>
+                  <span className="inline-flex items-center gap-1 text-[#F0A7C8]">
                     <Video className="w-3 h-3" />
                     ویدئو
                   </span>
@@ -123,8 +122,8 @@ export function PostCard({
             onClick={() => onFollow(post.userId)}
             className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1.5 border transition cursor-pointer shrink-0 ${
               post.followedByMe
-                ? 'bg-[#1F1F24] border-[#2A2A30] text-[#FFD08A]'
-                : 'bg-[#0A0A0C] border-[#2A2A30] hover:border-[#F5B544] text-[#F5F5F2]'
+                ? 'bg-[#292131] border-[#382D42] text-[#F0A7C8]'
+                : 'bg-[#15121B] border-[#382D42] hover:border-[#9B6BE0] text-[#F7F3FA]'
             }`}
           >
             {post.followedByMe ? (
@@ -144,9 +143,9 @@ export function PostCard({
 
       {/* Title & Caption */}
       <div className="space-y-1.5">
-        <h3 className="text-[15px] font-extrabold text-[#F5F5F2] leading-snug">{post.title}</h3>
+        <h3 className="text-[15px] font-extrabold text-[#F7F3FA] leading-snug">{post.title}</h3>
         {post.caption && (
-          <p className="text-xs text-[#D9D9DE] leading-relaxed line-clamp-2 whitespace-pre-line">
+          <p className="text-xs text-[#CEC6D6] leading-relaxed line-clamp-2 whitespace-pre-line">
             {post.caption}
           </p>
         )}
@@ -154,7 +153,7 @@ export function PostCard({
 
       {/* Media / Interactive Waveform */}
       {post.mediaType === 'video' ? (
-        <div className="rounded-xl overflow-hidden bg-[#0A0A0C] border border-[#2A2A30]">
+        <div className="rounded-xl overflow-hidden bg-[#15121B] border border-[#382D42]">
           <video
             src={post.mediaUrl}
             controls
@@ -164,15 +163,15 @@ export function PostCard({
           />
         </div>
       ) : (
-        <div className="bg-[#0A0A0C] border border-[#2A2A30] rounded-xl p-3 flex items-center gap-3.5">
+        <div className="bg-[#15121B] border border-[#382D42] rounded-xl p-3 flex items-center gap-3.5">
           <button
             type="button"
             onClick={() => playTrack(playable, queue)}
             aria-label={isThisPlaying ? 'توقف اجرا' : 'پخش اجرا'}
             className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
               isThisPlaying
-                ? 'bg-[#F5B544] text-[#0A0A0C]'
-                : 'bg-[#F5B544] hover:bg-[#FFC766] text-[#0A0A0C]'
+                ? 'bg-[#D66BA6] text-[#15121B]'
+                : 'bg-[#9B6BE0] hover:bg-[#B184EE] text-[#15121B]'
             }`}
           >
             {isThisPlaying ? (
@@ -207,10 +206,10 @@ export function PostCard({
                   key={i}
                   className={`flex-1 rounded-full transition-colors ${
                     passed
-                      ? 'bg-[#F5B544]'
+                      ? 'bg-[#9B6BE0]'
                       : isThisPlaying
-                        ? 'bg-[#2A2A30] nava-eq-bar'
-                        : 'bg-[#2A2A30]'
+                        ? 'bg-[#382D42] nava-eq-bar'
+                        : 'bg-[#382D42]'
                   }`}
                   style={{
                     height: `${Math.round(amp * 100)}%`,
@@ -222,7 +221,7 @@ export function PostCard({
           </div>
 
           {post.durationSeconds > 0 && (
-            <span className="text-[11px] font-mono tabular-nums text-[#B9B9C0] shrink-0">
+            <span className="text-[11px] font-mono tabular-nums text-[#AAA0B4] shrink-0">
               {formatCommunityDuration(post.durationSeconds)}
             </span>
           )}
@@ -230,23 +229,23 @@ export function PostCard({
       )}
 
       {/* Actions */}
-      <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#2A2A30]/80">
+      <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#382D42]/80">
         <div className="flex items-center gap-4">
           <button
             type="button"
             onClick={() => onLike(post)}
             className={`inline-flex items-center gap-1.5 text-xs font-bold py-1 transition cursor-pointer ${
-              post.likedByMe ? 'text-[#FFD08A]' : 'text-[#B9B9C0] hover:text-[#F5F5F2]'
+              post.likedByMe ? 'text-[#F0A7C8]' : 'text-[#AAA0B4] hover:text-[#F7F3FA]'
             }`}
           >
-            <Heart className={`w-4 h-4 ${post.likedByMe ? 'fill-[#F5B544] text-[#F5B544]' : ''}`} />
+            <Heart className={`w-4 h-4 ${post.likedByMe ? 'fill-[#D66BA6] text-[#D66BA6]' : ''}`} />
             <span className="tabular-nums">{post.likesCount}</span>
           </button>
 
           <button
             type="button"
             onClick={() => onOpenComments(post.id)}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B9B9C0] hover:text-[#F5F5F2] py-1 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#AAA0B4] hover:text-[#F7F3FA] py-1 transition cursor-pointer"
           >
             <MessageSquare className="w-4 h-4" />
             <span className="tabular-nums">{post.commentsCount}</span>
@@ -255,7 +254,7 @@ export function PostCard({
           <button
             type="button"
             onClick={() => onShare(post)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B9B9C0] hover:text-[#F5F5F2] py-1 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#AAA0B4] hover:text-[#F7F3FA] py-1 transition cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">اشتراک</span>
@@ -265,7 +264,7 @@ export function PostCard({
         <button
           type="button"
           onClick={() => onOpenComments(post.id)}
-          className="text-[11px] font-semibold text-[#F5B544] hover:text-[#FFD08A] transition cursor-pointer"
+          className="text-[11px] font-semibold text-[#9B6BE0] hover:text-[#F0A7C8] transition cursor-pointer"
         >
           مشاهده در جامعه ←
         </button>
@@ -287,17 +286,19 @@ export function AgentCard({
     <button
       type="button"
       onClick={() => onSelect(coach.id)}
-      className="bg-[#16161A] hover:bg-[#1F1F24] border border-[#2A2A30] hover:border-[#F5B544]/50 rounded-2xl p-4 text-right flex flex-col justify-between gap-3 transition cursor-pointer"
+      className="bg-[#211B29] hover:bg-[#292131] border border-[#382D42] hover:border-[#9B6BE0]/50 rounded-2xl p-4 text-right flex flex-col justify-between gap-3 transition cursor-pointer"
     >
       <div className="flex items-start gap-3">
-        <NavaMarkBadge name="coaches" size="sm" />
+        <span className="w-10 h-10 rounded-xl bg-[#15121B] border border-[#382D42] flex items-center justify-center text-lg shrink-0">
+          {coach.avatarEmoji}
+        </span>
         <div className="min-w-0 space-y-0.5">
-          <div className="text-xs font-extrabold text-[#F5F5F2] leading-snug">{coach.name}</div>
-          <div className="text-[11px] text-[#F5B544] font-semibold truncate">{coach.farsiRole}</div>
+          <div className="text-xs font-extrabold text-[#F7F3FA] leading-snug">{coach.name}</div>
+          <div className="text-[11px] text-[#D66BA6] font-semibold truncate">{coach.farsiRole}</div>
         </div>
       </div>
-      <p className="text-[11px] text-[#B9B9C0] leading-relaxed line-clamp-2">{coach.bio}</p>
-      <div className="text-[11px] font-bold text-[#F5B544] flex items-center gap-1">
+      <p className="text-[11px] text-[#AAA0B4] leading-relaxed line-clamp-2">{coach.bio}</p>
+      <div className="text-[11px] font-bold text-[#9B6BE0] flex items-center gap-1">
         <span>گفت‌وگو با مربی</span>
         <ArrowLeft className="w-3 h-3" />
       </div>
@@ -352,16 +353,16 @@ export function SocialFeed({
         {[1, 2].map((i) => (
           <div
             key={i}
-            className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-5 space-y-4 animate-pulse"
+            className="bg-[#211B29] border border-[#382D42] rounded-2xl p-5 space-y-4 animate-pulse"
           >
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-[#1F1F24]" />
+              <div className="w-10 h-10 rounded-full bg-[#292131]" />
               <div className="space-y-2 flex-1">
-                <div className="h-3 w-32 bg-[#1F1F24] rounded" />
-                <div className="h-2.5 w-24 bg-[#1F1F24] rounded" />
+                <div className="h-3 w-32 bg-[#292131] rounded" />
+                <div className="h-2.5 w-24 bg-[#292131] rounded" />
               </div>
             </div>
-            <div className="h-14 w-full bg-[#0A0A0C] rounded-xl" />
+            <div className="h-14 w-full bg-[#15121B] rounded-xl" />
           </div>
         ))}
       </div>
@@ -370,18 +371,18 @@ export function SocialFeed({
 
   if (posts.length === 0) {
     return (
-      <div className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-8 text-center space-y-3">
-        <Mic className="w-8 h-8 text-[#F5B544] mx-auto" />
-        <div className="text-sm font-extrabold text-[#F5F5F2]">
+      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-8 text-center space-y-3">
+        <Mic className="w-8 h-8 text-[#9B6BE0] mx-auto" />
+        <div className="text-sm font-extrabold text-[#F7F3FA]">
           صحنه نوا منتظر اولین صدای تازه است
         </div>
-        <p className="text-xs text-[#B9B9C0] max-w-md mx-auto leading-relaxed">
+        <p className="text-xs text-[#AAA0B4] max-w-md mx-auto leading-relaxed">
           هنوز اجرایی در فید اجتماعی منتشر نشده است. یک دکلمه، آواز یا تکنوازی کوتاه ضبط کن و اولین اجراکننده جامعه نوا باش.
         </p>
         <button
           type="button"
           onClick={onPublish}
-          className="px-5 py-2.5 rounded-full bg-[#F5B544] hover:bg-[#FFC766] text-[#0A0A0C] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+          className="px-5 py-2.5 rounded-full bg-[#9B6BE0] hover:bg-[#B184EE] text-[#15121B] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>انتشار اولین اجرا</span>
@@ -472,7 +473,7 @@ export function SocialHomeView({
   return (
     <div className="space-y-6 text-right">
       {/* Featured Editorial Hero Banner */}
-      <section className="relative rounded-2xl overflow-hidden border border-[#2A2A30] bg-[#16161A] min-h-[220px] sm:min-h-[250px] flex items-end">
+      <section className="relative rounded-2xl overflow-hidden border border-[#382D42] bg-[#211B29] min-h-[220px] sm:min-h-[250px] flex items-end">
         <img
           src={heroStudioImg}
           alt="استودیوی شعر، آواز و موسیقی نوا"
@@ -480,23 +481,23 @@ export function SocialHomeView({
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#0A0A0C] via-[#0A0A0C]/70 to-[#0A0A0C]/25"
+          className="absolute inset-0 bg-gradient-to-t from-[#15121B] via-[#15121B]/70 to-[#15121B]/25"
         />
         <div className="relative z-10 p-6 sm:p-8 max-w-2xl space-y-3">
-          <div className="text-[11px] font-bold text-[#FFD08A]">
+          <div className="text-[11px] font-bold text-[#F0A7C8]">
             نوا · تنها نواست که می‌ماند
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#F5F5F2] leading-tight">
+          <h1 className="text-2xl sm:text-3xl font-black text-[#F7F3FA] leading-tight">
             صدایت را ضبط کن، با هوش مصنوعی بسنج و با جامعه هنرمندان به اشتراک بگذار
           </h1>
-          <p className="text-xs sm:text-sm text-[#D9D9DE] leading-relaxed max-w-xl">
+          <p className="text-xs sm:text-sm text-[#CEC6D6] leading-relaxed max-w-xl">
             پلتفرم اجتماعی موسیقی، شعر، آواز و ساز فارسی؛ از کارائوکه و مربی هوشمند تا رادیو آثار برتر بالای ۹۰.
           </p>
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={onStartStudio}
-              className="px-5 py-2.5 rounded-full bg-[#F5B544] hover:bg-[#FFC766] text-[#0A0A0C] text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-[#9B6BE0] hover:bg-[#B184EE] text-[#15121B] text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer"
             >
               <Mic className="w-4 h-4" />
               <span>ورود به استودیوی ضبط</span>
@@ -504,9 +505,9 @@ export function SocialHomeView({
             <button
               type="button"
               onClick={onPublish}
-              className="px-5 py-2.5 rounded-full bg-[#16161A]/90 hover:bg-[#1F1F24] border border-[#2A2A30] text-[#F5F5F2] text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-[#211B29]/90 hover:bg-[#292131] border border-[#382D42] text-[#F7F3FA] text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer"
             >
-              <Plus className="w-4 h-4 text-[#FFD08A]" />
+              <Plus className="w-4 h-4 text-[#F0A7C8]" />
               <span>انتشار اجرا در فید</span>
             </button>
           </div>
@@ -518,36 +519,36 @@ export function SocialHomeView({
         <button
           type="button"
           onClick={() => onOpenFun('hafez')}
-          className="bg-[#16161A] hover:bg-[#1F1F24] border border-[#2A2A30] hover:border-[#F5B544]/50 rounded-2xl p-4 text-right flex items-center gap-3 transition cursor-pointer"
+          className="bg-[#211B29] hover:bg-[#292131] border border-[#382D42] hover:border-[#9B6BE0]/50 rounded-2xl p-4 text-right flex items-center gap-3 transition cursor-pointer"
         >
-          <BookOpen className="w-5 h-5 text-[#FFD08A] shrink-0" />
+          <BookOpen className="w-5 h-5 text-[#F0A7C8] shrink-0" />
           <div className="min-w-0">
-            <div className="text-xs font-extrabold text-[#F5F5F2]">فال حافظ صوتی</div>
-            <div className="text-[11px] text-[#B9B9C0] truncate">نیت کن و کارت غزل بگیر</div>
+            <div className="text-xs font-extrabold text-[#F7F3FA]">فال حافظ صوتی</div>
+            <div className="text-[11px] text-[#AAA0B4] truncate">نیت کن و کارت غزل بگیر</div>
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onOpenFun('art')}
-          className="bg-[#16161A] hover:bg-[#1F1F24] border border-[#2A2A30] hover:border-[#F5B544]/50 rounded-2xl p-4 text-right flex items-center gap-3 transition cursor-pointer"
+          className="bg-[#211B29] hover:bg-[#292131] border border-[#382D42] hover:border-[#D66BA6]/50 rounded-2xl p-4 text-right flex items-center gap-3 transition cursor-pointer"
         >
-          <Palette className="w-5 h-5 text-[#F5B544] shrink-0" />
+          <Palette className="w-5 h-5 text-[#9B6BE0] shrink-0" />
           <div className="min-w-0">
-            <div className="text-xs font-extrabold text-[#F5F5F2]">تابلوی صدای من</div>
-            <div className="text-[11px] text-[#B9B9C0] truncate">پوستر هنری از موج صدای تو</div>
+            <div className="text-xs font-extrabold text-[#F7F3FA]">تابلوی صدای من</div>
+            <div className="text-[11px] text-[#AAA0B4] truncate">پوستر هنری از موج صدای تو</div>
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onOpenFun('vibe')}
-          className="bg-[#16161A] hover:bg-[#1F1F24] border border-[#2A2A30] hover:border-[#F5B544]/50 rounded-2xl p-4 text-right flex items-center gap-3 transition cursor-pointer"
+          className="bg-[#211B29] hover:bg-[#292131] border border-[#382D42] hover:border-[#9B6BE0]/50 rounded-2xl p-4 text-right flex items-center gap-3 transition cursor-pointer"
         >
-          <Sparkles className="w-5 h-5 text-[#F5B544] shrink-0" />
+          <Sparkles className="w-5 h-5 text-[#D66BA6] shrink-0" />
           <div className="min-w-0">
-            <div className="text-xs font-extrabold text-[#F5F5F2]">حال‌وهوای صدای من</div>
-            <div className="text-[11px] text-[#B9B9C0] truncate">کارت شخصیت صوتی ۱۰ ثانیه‌ای</div>
+            <div className="text-xs font-extrabold text-[#F7F3FA]">حال‌وهوای صدای من</div>
+            <div className="text-[11px] text-[#AAA0B4] truncate">کارت شخصیت صوتی ۱۰ ثانیه‌ای</div>
           </div>
         </button>
       </section>
@@ -569,14 +570,14 @@ export function SocialHomeView({
       {radioQueue.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-extrabold text-[#F5F5F2] flex items-center gap-2">
-              <Radio className="w-4 h-4 text-[#F5B544]" />
+            <h2 className="text-sm font-extrabold text-[#F7F3FA] flex items-center gap-2">
+              <Radio className="w-4 h-4 text-[#D66BA6]" />
               <span>منتخب رادیو نوا (+۹۰)</span>
             </h2>
             <button
               type="button"
               onClick={onOpenRadio}
-              className="text-xs font-semibold text-[#FFD08A] hover:text-[#F5F5F2] cursor-pointer"
+              className="text-xs font-semibold text-[#F0A7C8] hover:text-[#F7F3FA] cursor-pointer"
             >
               مشاهده رادیو ←
             </button>
@@ -590,13 +591,13 @@ export function SocialHomeView({
                   key={t.id}
                   type="button"
                   onClick={() => playTrack(playable, radioQueue)}
-                  className="bg-[#16161A] hover:bg-[#1F1F24] border border-[#2A2A30] rounded-2xl p-3.5 text-right flex items-center gap-3 transition cursor-pointer"
+                  className="bg-[#211B29] hover:bg-[#292131] border border-[#382D42] rounded-2xl p-3.5 text-right flex items-center gap-3 transition cursor-pointer"
                 >
                   <span
                     className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                       isThisPlaying
-                        ? 'bg-[#F5B544] text-[#0A0A0C]'
-                        : 'bg-[#0A0A0C] border border-[#2A2A30] text-[#F5B544]'
+                        ? 'bg-[#D66BA6] text-[#15121B]'
+                        : 'bg-[#15121B] border border-[#382D42] text-[#9B6BE0]'
                     }`}
                   >
                     {isThisPlaying ? (
@@ -606,11 +607,11 @@ export function SocialHomeView({
                     )}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-bold text-[#F5F5F2] truncate">{t.title}</div>
-                    <div className="text-[11px] text-[#B9B9C0] truncate flex items-center gap-1.5">
+                    <div className="text-xs font-bold text-[#F7F3FA] truncate">{t.title}</div>
+                    <div className="text-[11px] text-[#AAA0B4] truncate flex items-center gap-1.5">
                       <span>{t.performerName}</span>
-                      <span aria-hidden="true" className="text-[#2A2A30]">·</span>
-                      <span className="inline-flex items-center gap-0.5 text-[#FFD08A] tabular-nums">
+                      <span aria-hidden="true" className="text-[#382D42]">·</span>
+                      <span className="inline-flex items-center gap-0.5 text-[#F0A7C8] tabular-nums">
                         <Award className="w-3 h-3" />
                         {t.scoreOverall}
                       </span>
@@ -626,11 +627,11 @@ export function SocialHomeView({
       {/* Social Feed */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-extrabold text-[#F5F5F2]">تازه‌ترین اجراهای جامعه</h2>
+          <h2 className="text-sm font-extrabold text-[#F7F3FA]">تازه‌ترین اجراهای جامعه</h2>
           <button
             type="button"
             onClick={onOpenCommunity}
-            className="text-xs font-semibold text-[#FFD08A] hover:text-[#F5F5F2] cursor-pointer"
+            className="text-xs font-semibold text-[#F0A7C8] hover:text-[#F7F3FA] cursor-pointer"
           >
             ورود به جامعه ←
           </button>
@@ -651,11 +652,11 @@ export function SocialHomeView({
       {/* AI Coaches Row */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-extrabold text-[#F5F5F2]">دستیارها و مربیان هوشمند نوا</h2>
+          <h2 className="text-sm font-extrabold text-[#F7F3FA]">دستیارها و مربیان هوشمند نوا</h2>
           <button
             type="button"
             onClick={onOpenDiscover}
-            className="text-xs font-semibold text-[#F5B544] hover:text-[#FFD08A] cursor-pointer"
+            className="text-xs font-semibold text-[#9B6BE0] hover:text-[#F0A7C8] cursor-pointer"
           >
             کشف آثار ←
           </button>
@@ -738,18 +739,18 @@ export function DiscoverView({
 
   return (
     <div className="space-y-6 text-right">
-      <div className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-5 sm:p-6 space-y-4">
+      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
-            <h1 className="text-xl font-black text-[#F5F5F2] flex items-center gap-2">
-              <Compass className="w-5 h-5 text-[#F5B544]" />
+            <h1 className="text-xl font-black text-[#F7F3FA] flex items-center gap-2">
+              <Compass className="w-5 h-5 text-[#9B6BE0]" />
               <span>کشف موسیقی و اجراهای نوا</span>
             </h1>
-            <p className="text-xs text-[#B9B9C0]">
+            <p className="text-xs text-[#AAA0B4]">
               آثار برتر رادیو نوا (+۹۰) و تازه‌ترین اجراهای کاربران را یکجا بشنوید.
             </p>
           </div>
-          <div className="flex items-center gap-1 bg-[#0A0A0C] border border-[#2A2A30] p-1 rounded-full self-start">
+          <div className="flex items-center gap-1 bg-[#15121B] border border-[#382D42] p-1 rounded-full self-start">
             {(
               [
                 { id: 'all', label: 'همه' },
@@ -762,7 +763,7 @@ export function DiscoverView({
                 type="button"
                 onClick={() => setSource(opt.id)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
-                  source === opt.id ? 'bg-[#F5B544] text-[#0A0A0C]' : 'text-[#B9B9C0] hover:text-[#F5F5F2]'
+                  source === opt.id ? 'bg-[#9B6BE0] text-[#15121B]' : 'text-[#AAA0B4] hover:text-[#F7F3FA]'
                 }`}
               >
                 {opt.label}
@@ -779,8 +780,8 @@ export function DiscoverView({
               onClick={() => setCategory(opt.id)}
               className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
                 category === opt.id
-                  ? 'bg-[#F5B544]/18 border-[#F5B544]/60 text-[#FFD08A]'
-                  : 'bg-[#0A0A0C] border-[#2A2A30] text-[#B9B9C0] hover:text-[#F5F5F2]'
+                  ? 'bg-[#D66BA6]/18 border-[#D66BA6]/60 text-[#F0A7C8]'
+                  : 'bg-[#15121B] border-[#382D42] text-[#AAA0B4] hover:text-[#F7F3FA]'
               }`}
             >
               {opt.label}
@@ -792,7 +793,7 @@ export function DiscoverView({
       {/* Radio Results */}
       {filteredRadio.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-sm font-extrabold text-[#F5F5F2]">آثار منتخب رادیو نوا</h2>
+          <h2 className="text-sm font-extrabold text-[#F7F3FA]">آثار منتخب رادیو نوا</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {filteredRadio.map((track, idx) => {
               const playable = radioQueue[idx];
@@ -802,13 +803,13 @@ export function DiscoverView({
                   key={track.id}
                   type="button"
                   onClick={() => playTrack(playable, radioQueue)}
-                  className="bg-[#16161A] hover:bg-[#1F1F24] border border-[#2A2A30] rounded-2xl p-4 flex items-center gap-3.5 text-right transition cursor-pointer"
+                  className="bg-[#211B29] hover:bg-[#292131] border border-[#382D42] rounded-2xl p-4 flex items-center gap-3.5 text-right transition cursor-pointer"
                 >
                   <span
                     className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${
                       isThisPlaying
-                        ? 'bg-[#F5B544] text-[#0A0A0C]'
-                        : 'bg-[#F5B544] text-[#0A0A0C]'
+                        ? 'bg-[#D66BA6] text-[#15121B]'
+                        : 'bg-[#9B6BE0] text-[#15121B]'
                     }`}
                   >
                     {isThisPlaying ? (
@@ -818,12 +819,12 @@ export function DiscoverView({
                     )}
                   </span>
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="text-sm font-bold text-[#F5F5F2] truncate">{track.title}</div>
-                    <div className="text-[11px] text-[#B9B9C0] truncate">
+                    <div className="text-sm font-bold text-[#F7F3FA] truncate">{track.title}</div>
+                    <div className="text-[11px] text-[#AAA0B4] truncate">
                       {track.performerName} · {track.farsiCategory}
                     </div>
                   </div>
-                  <span className="text-xs font-extrabold text-[#FFD08A] tabular-nums shrink-0">
+                  <span className="text-xs font-extrabold text-[#F0A7C8] tabular-nums shrink-0">
                     {track.scoreOverall}%
                   </span>
                 </button>
@@ -836,7 +837,7 @@ export function DiscoverView({
       {/* Community Results */}
       {source !== 'radio' && (
         <section className="space-y-3">
-          <h2 className="text-sm font-extrabold text-[#F5F5F2]">اجراهای کاربران</h2>
+          <h2 className="text-sm font-extrabold text-[#F7F3FA]">اجراهای کاربران</h2>
           <SocialFeed
             posts={filteredPosts}
             loading={false}

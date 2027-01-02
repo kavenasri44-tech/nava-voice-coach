@@ -190,14 +190,14 @@ export default function VoiceVibeQuiz({
     const [bgDeep, accentPrimary, accentGold] = result.palette;
     return (
       <div
-        className="rounded-3xl border border-[#F5B544]/35 p-6 sm:p-9 space-y-6 text-center"
-        style={{ background: `linear-gradient(160deg, ${bgDeep}, #101013)` }}
+        className="rounded-3xl border border-[#E9BE82]/35 p-6 sm:p-9 space-y-6 text-center"
+        style={{ background: `linear-gradient(160deg, ${bgDeep}, #160F1C)` }}
       >
         <div className="space-y-2">
           <div className="text-xs font-semibold" style={{ color: accentGold }}>
             کارت حال‌وهوای صدای {displayName.trim() || 'تو'}
           </div>
-          <h3 className="font-poem text-4xl sm:text-5xl font-bold text-[#F5F5F2]">
+          <h3 className="font-poem text-4xl sm:text-5xl font-bold text-[#FAF3EA]">
             {result.title}
           </h3>
           <p className="text-sm font-semibold" style={{ color: accentPrimary }}>
@@ -205,34 +205,34 @@ export default function VoiceVibeQuiz({
           </p>
         </div>
 
-        <p className="text-xs sm:text-sm text-[#E8E8EA] leading-[1.9] max-w-xl mx-auto">
+        <p className="text-xs sm:text-sm text-[#ECE1E8] leading-[1.9] max-w-xl mx-auto">
           {result.description}
         </p>
 
-        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[#D9D9DE] border-y border-[#E8E8EA]/12 py-4">
-          <span>شاعر هم‌نفس: <strong className="text-[#F5F5F2]">{result.matchedPoet}</strong></span>
-          <span aria-hidden="true" className="text-[#E8E8EA]/25">·</span>
-          <span>ساز هم‌طنین: <strong className="text-[#F5F5F2]">{result.matchedInstrument}</strong></span>
-          <span aria-hidden="true" className="text-[#E8E8EA]/25">·</span>
-          <span>پیشنهاد نوا: <strong className="text-[#F5B544]">{result.suggestedMood}</strong></span>
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[#D8CAD6] border-y border-[#F3E6DA]/12 py-4">
+          <span>شاعر هم‌نفس: <strong className="text-[#FAF3EA]">{result.matchedPoet}</strong></span>
+          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+          <span>ساز هم‌طنین: <strong className="text-[#FAF3EA]">{result.matchedInstrument}</strong></span>
+          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+          <span>پیشنهاد نوا: <strong className="text-[#E9BE82]">{result.suggestedMood}</strong></span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-[#F5B544]">
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-[#E9BE82]">
           {result.traits.map((t, i) => (
             <React.Fragment key={t}>
-              {i > 0 && <span aria-hidden="true" className="text-[#E8E8EA]/30">·</span>}
+              {i > 0 && <span aria-hidden="true" className="text-[#F3E6DA]/30">·</span>}
               <span className="font-semibold">{t}</span>
             </React.Fragment>
           ))}
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-          <div className="flex items-center gap-1 p-1 bg-[#101013]/80 rounded-full border border-[#E8E8EA]/12 text-xs">
+          <div className="flex items-center gap-1 p-1 bg-[#160F1C]/80 rounded-full border border-[#F3E6DA]/12 text-xs">
             <button
               type="button"
               onClick={() => setFormat('story')}
               className={`px-3 py-1 rounded-full font-semibold cursor-pointer ${
-                format === 'story' ? 'bg-[#F5B544] text-[#F5F5F2]' : 'text-[#C2C2C9]'
+                format === 'story' ? 'bg-[#B84A69] text-[#FAF3EA]' : 'text-[#B9A7B8]'
               }`}
             >
               استوری
@@ -241,7 +241,7 @@ export default function VoiceVibeQuiz({
               type="button"
               onClick={() => setFormat('square')}
               className={`px-3 py-1 rounded-full font-semibold cursor-pointer ${
-                format === 'square' ? 'bg-[#F5B544] text-[#F5F5F2]' : 'text-[#C2C2C9]'
+                format === 'square' ? 'bg-[#B84A69] text-[#FAF3EA]' : 'text-[#B9A7B8]'
               }`}
             >
               مربع
@@ -251,7 +251,7 @@ export default function VoiceVibeQuiz({
           <button
             type="button"
             onClick={handleDownloadPoster}
-            className="px-5 py-2.5 rounded-full bg-gradient-to-l from-[#F5B544] to-[#C9852A] text-[#F5F5F2] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-5 py-2.5 rounded-full bg-gradient-to-l from-[#B84A69] to-[#9E3B59] text-[#FAF3EA] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>دانلود کارت استوری</span>
@@ -260,16 +260,16 @@ export default function VoiceVibeQuiz({
           <button
             type="button"
             onClick={handleShare}
-            className="px-4 py-2.5 rounded-full bg-[#101013]/80 border border-[#E8E8EA]/15 text-[#F5F5F2] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2.5 rounded-full bg-[#160F1C]/80 border border-[#F3E6DA]/15 text-[#FAF3EA] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Share2 className="w-3.5 h-3.5 text-[#F5B544]" />}
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Share2 className="w-3.5 h-3.5 text-[#E9BE82]" />}
             <span>{copied ? 'کپی شد' : 'اشتراک‌گذاری'}</span>
           </button>
 
           <button
             type="button"
             onClick={resetQuiz}
-            className="px-4 py-2.5 rounded-full bg-white/5 hover:bg-white/10 text-[#D9D9DE] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2.5 rounded-full bg-white/5 hover:bg-white/10 text-[#D8CAD6] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>دوباره</span>
@@ -282,21 +282,20 @@ export default function VoiceVibeQuiz({
   const q = QUESTIONS[step];
 
   return (
-    <div className="bg-[#17171B]/90 border border-[#E8E8EA]/12 rounded-3xl p-6 sm:p-8 space-y-6">
+    <div className="bg-[#221729]/90 border border-[#F3E6DA]/12 rounded-3xl p-6 sm:p-8 space-y-6">
       <div className="text-center space-y-2 max-w-xl mx-auto">
-        <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#F5B544]">
+        <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#E9BE82]">
           <Sparkles className="w-4 h-4" />
           <span>تست سرگرم‌کننده بدون نمره و استرس</span>
         </div>
-        <h3 className="font-poem text-3xl font-bold text-[#F5F5F2]">
+        <h3 className="font-poem text-3xl font-bold text-[#FAF3EA]">
           صدای تو چه حال‌وهوایی دارد؟
         </h3>
-        <p className="text-xs text-[#D9D9DE] leading-relaxed">
+        <p className="text-xs text-[#D8CAD6] leading-relaxed">
           یا فقط ۶ ثانیه با میکروفون حرف بزن، یا به ۳ پرسش شاعرانه زیر جواب بده تا کارت شخصیت صوتی‌ات ساخته شود.
         </p>
       </div>
 
-      <div className="flex justify-center"><a href="https://t.me/Studionava_radio_bot?start=voice" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#2AABEE]/50 text-[#7CD0F7] text-xs font-bold hover:bg-[#2AABEE]/10 transition">🎙 در تلگرام ادامه بده</a></div>
       <div className="max-w-sm mx-auto">
         <input
           type="text"
@@ -304,7 +303,7 @@ export default function VoiceVibeQuiz({
           onChange={(e) => setDisplayName(e.target.value)}
           maxLength={32}
           placeholder="نامت را بنویس (اختیاری)..."
-          className="w-full bg-[#101013] border border-[#E8E8EA]/15 focus:border-[#F5B544]/60 rounded-full px-4 py-2.5 text-xs text-center text-[#F5F5F2] placeholder-[#A8A8B0] outline-none"
+          className="w-full bg-[#160F1C] border border-[#F3E6DA]/15 focus:border-[#E9BE82]/60 rounded-full px-4 py-2.5 text-xs text-center text-[#FAF3EA] placeholder-[#9E8D9B] outline-none"
         />
       </div>
 
@@ -315,7 +314,7 @@ export default function VoiceVibeQuiz({
             type="button"
             onClick={startQuickRecord}
             disabled={isAnalyzing}
-            className="px-5 py-2.5 rounded-full bg-[#101013] hover:bg-[#26262C] border border-[#F5B544]/40 text-[#F5B544] text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer"
+            className="px-5 py-2.5 rounded-full bg-[#160F1C] hover:bg-[#33243B] border border-[#E9BE82]/40 text-[#E9BE82] text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer"
           >
             <Mic className="w-4 h-4" />
             <span>{isAnalyzing ? 'در حال کشف حس صدا...' : 'تشخیص مستقیم با ۶ ثانیه ضبط صدا'}</span>
@@ -332,15 +331,15 @@ export default function VoiceVibeQuiz({
         )}
       </div>
 
-      <div className="border-t border-[#E8E8EA]/12 pt-5 space-y-4 max-w-2xl mx-auto">
-        <div className="flex items-center justify-between text-xs text-[#C2C2C9]">
+      <div className="border-t border-[#F3E6DA]/12 pt-5 space-y-4 max-w-2xl mx-auto">
+        <div className="flex items-center justify-between text-xs text-[#B9A7B8]">
           <span>یا پاسخ به پرسش شاعرانه</span>
-          <span className="tabular-nums text-[#F5B544] font-semibold">
+          <span className="tabular-nums text-[#E9BE82] font-semibold">
             {step + 1} از {QUESTIONS.length}
           </span>
         </div>
 
-        <h4 className="font-poem text-xl sm:text-2xl text-[#F5F5F2] text-center">
+        <h4 className="font-poem text-xl sm:text-2xl text-[#FAF3EA] text-center">
           {q.q}
         </h4>
 
@@ -350,7 +349,7 @@ export default function VoiceVibeQuiz({
               key={opt.label}
               type="button"
               onClick={() => handleAnswer(opt)}
-              className="py-3.5 px-5 rounded-2xl bg-[#101013]/85 hover:bg-[#F5B544]/22 border border-[#E8E8EA]/12 hover:border-[#FFD08A]/55 text-xs sm:text-sm font-semibold text-[#F5F5F2] transition text-center cursor-pointer"
+              className="py-3.5 px-5 rounded-2xl bg-[#160F1C]/85 hover:bg-[#B84A69]/22 border border-[#F3E6DA]/12 hover:border-[#E2859B]/55 text-xs sm:text-sm font-semibold text-[#FAF3EA] transition text-center cursor-pointer"
             >
               {opt.label}
             </button>
