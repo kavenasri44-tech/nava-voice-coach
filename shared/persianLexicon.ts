@@ -521,6 +521,18 @@ export function validateLexiconSourceCitation(citation: Partial<LexiconSourceCit
   }
   if (!citation.verifiedDate?.trim()) {
     errors.push('تاریخ بررسی منبع باید ثبت شود.');
+  } else if (!/^\d{4}-\d{2}-\d{2}$/.test(citation.verifiedDate.trim())) {
+    errors.push('تاریخ بررسی منبع باید با قالب YYYY-MM-DD ثبت شود.');
+  }
+  if (citation.sourceUrl?.trim()) {
+    try {
+      const parsed = new URL(citation.sourceUrl.trim());
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        errors.push('نشانی منبع فقط باید با پروتکل امن http یا https ثبت شود.');
+      }
+    } catch {
+      errors.push('نشانی منبع قالب معتبر اینترنتی ندارد.');
+    }
   }
   if (!citation.pageOrLocator?.trim() && !citation.sourceUrl?.trim()) {
     warnings.push('شمارهٔ صفحه یا نشانی دقیق مدخل در منبع هنوز ثبت نشده است.');

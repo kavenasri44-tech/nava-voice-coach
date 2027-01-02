@@ -7744,9 +7744,16 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
       method: request.method,
       origin: url.origin,
       engine: getWorkerIsolatedLexiconEngine(),
+      rangeHeader: request.headers.get("range"),
     });
     if (lexiconResult) {
-      return new Response(lexiconResult.body === null ? null : JSON.stringify(lexiconResult.body), {
+      const bodyPayload =
+        lexiconResult.body === null
+          ? null
+          : lexiconResult.body instanceof Uint8Array
+          ? lexiconResult.body
+          : JSON.stringify(lexiconResult.body);
+      return new Response(bodyPayload, {
         status: lexiconResult.status,
         headers: lexiconResult.headers,
       });

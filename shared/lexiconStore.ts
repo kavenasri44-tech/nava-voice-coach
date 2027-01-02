@@ -43,16 +43,32 @@ import {
   validateLexiconSourceCitation,
 } from './persianLexicon.ts';
 import {
+  ALLOWED_PRONUNCIATION_AUDIO_MIME_TYPES,
+  buildPronunciationAudioStorageKey,
+  canApprovePronunciationAudio,
+  canMarkPronunciationVerified,
+  createMemoryAudioStorageAdapter,
+  detectAudioMagicFormat,
+  estimateTtsBatchCost,
+  evaluatePronunciationAudioQc,
   getPronunciationVerificationLabel,
+  isSafePronunciationAudioUrl,
+  PRONUNCIATION_AUDIO_BANK_POLICIES,
+  PRONUNCIATION_AUDIO_SOURCE_LABELS,
   PronunciationAudioAsset,
+  PronunciationAudioQcReport,
+  PronunciationAudioSourceType,
+  PronunciationAudioStorageAdapter,
   PronunciationGlossaryTerm,
   PronunciationOriginType,
   PronunciationStyle,
+  PronunciationTtsBatchItem,
+  PronunciationTtsBatchJob,
   PronunciationVariant,
   PronunciationVerificationLabel,
   selectPreferredPronunciationAudio,
+  validatePronunciationAudioAssetInput,
   validatePronunciationVariant,
-  canMarkPronunciationVerified,
 } from './pronunciationEngine.ts';
 
 /**
@@ -80,6 +96,30 @@ export interface LexiconStoredPronunciation extends PronunciationVariant {
 
 export interface LexiconStoredAudioAsset extends PronunciationAudioAsset {
   dataTier: LexiconDataTier;
+  qcReport: PronunciationAudioQcReport | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  isSyntheticTestFixture?: boolean;
+}
+
+export interface PublicApiAudioDisclosure {
+  id: string;
+  url: string;
+  sourceType: PronunciationAudioSourceType;
+  sourceLabel: string;
+  speakerName: string;
+  isFictionalAiVoice: boolean;
+  isSyntheticTestFixture: boolean;
+  dialectCode: PersianDialectCode;
+  mimeType: string;
+  durationSeconds: number;
+  sampleRate: number;
+  licenseLabel: string;
+  sourceAttribution: string;
+  consentDocumented: boolean;
+  qualityStatus: 'passed';
+  approvalStatus: 'approved';
+  version: number;
 }
 
 export interface NavaAttributionEnvelope {
@@ -109,6 +149,7 @@ export interface PublicApiPronunciationPayload {
   verificationLabel: PronunciationVerificationLabel;
   verifiedBy: string | null;
   preferredAudioUrl: string | null;
+  preferredAudioMeta: PublicApiAudioDisclosure | null;
   sourceCitations: LexiconSourceCitation[];
   discrepancies: LexiconSourceDiscrepancy[];
 }
@@ -219,6 +260,7 @@ export interface LexiconStoreSnapshot {
   versions: Array<[string, LexiconVersionRecord[]]>;
   pronunciations: LexiconStoredPronunciation[];
   audioAssets: LexiconStoredAudioAsset[];
+  ttsBatchJobs?: PronunciationTtsBatchJob[];
   contributions: LexiconContribution[];
   promotedContributions: Array<[string, string]>;
 }
@@ -248,6 +290,25 @@ export interface LexiconModerationQueueSummary {
   promotedContributionsCount: number;
   openDiscrepanciesCount: number;
   unverifiedAiPronunciationsCount: number;
+}
+
+export interface PronunciationAudioBankSummary {
+  dataTier: LexiconDataTier | 'all';
+  totalAssets: number;
+  humanRecordingCount: number;
+  aiTtsCount: number;
+  approvedCount: number;
+  pendingCount: number;
+  rejectedCount: number;
+  suspendedCount: number;
+  qcPassedCount: number;
+  qcFailedCount: number;
+  totalPronunciationVariants: number;
+  variantsWithApprovedAudio: number;
+  coveragePercent: number;
+  ttsBatchJobsCount: number;
+  paidExternalTtsEnabled: false;
+  policies: typeof PRONUNCIATION_AUDIO_BANK_POLICIES;
 }
 
 export const NAVA_LEXICON_CANONICAL_BASE_URL = 'https://studionava.ir';
@@ -322,15 +383,18 @@ export function createIsolatedLexiconEngine(options?: {
   baseUrl?: string;
   seedSampleFixtures?: boolean;
   persistence?: LexiconPersistenceAdapter;
+  audioStorage?: PronunciationAudioStorageAdapter;
 }) {
   const baseUrl = options?.baseUrl || NAVA_LEXICON_CANONICAL_BASE_URL;
   const persistence = options?.persistence;
+  const audioStorage = options?.audioStorage || createMemoryAudioStorageAdapter();
   let seq = 1;
 
   const entries = new Map<string, LexiconStoredEntry>();
   const versions = new Map<string, LexiconVersionRecord[]>();
   const pronunciations = new Map<string, LexiconStoredPronunciation>();
   const audioAssets = new Map<string, LexiconStoredAudioAsset>();
+  const ttsBatchJobs = new Map<string, PronunciationTtsBatchJob>();
   const contributions = new Map<string, LexiconContribution>();
   const promotedContributions = new Map<string, string>(); // contributionId -> entryId
   const sourceRegistry: LexiconReferenceSourceRecord[] = [...AUTHORITATIVE_PERSIAN_REFERENCE_SOURCES];
@@ -344,6 +408,7 @@ export function createIsolatedLexiconEngine(options?: {
       versions: Array.from(versions.entries()),
       pronunciations: Array.from(pronunciations.values()),
       audioAssets: Array.from(audioAssets.values()),
+      ttsBatchJobs: Array.from(ttsBatchJobs.values()),
       contributions: Array.from(contributions.values()),
       promotedContributions: Array.from(promotedContributions.entries()),
     };
@@ -377,6 +442,7 @@ export function createIsolatedLexiconEngine(options?: {
     versions.clear();
     pronunciations.clear();
     audioAssets.clear();
+    ttsBatchJobs.clear();
     contributions.clear();
     promotedContributions.clear();
 
@@ -384,6 +450,7 @@ export function createIsolatedLexiconEngine(options?: {
     for (const [entryId, history] of snap.versions || []) versions.set(entryId, [...history]);
     for (const v of snap.pronunciations || []) pronunciations.set(v.id, v);
     for (const a of snap.audioAssets || []) audioAssets.set(a.id, a);
+    for (const j of snap.ttsBatchJobs || []) ttsBatchJobs.set(j.id, j);
     for (const c of snap.contributions || []) contributions.set(c.id, c);
     for (const [cId, eId] of snap.promotedContributions || []) promotedContributions.set(cId, eId);
     seq = typeof snap.seq === 'number' && snap.seq > 0 ? snap.seq : entries.size + pronunciations.size + 1;
@@ -863,22 +930,472 @@ export function createIsolatedLexiconEngine(options?: {
     return { ok: true, data: updated, errors: [], warnings: [] };
   }
 
-  function registerAudioAsset(asset: Omit<PronunciationAudioAsset, 'id' | 'createdAt' | 'updatedAt'> & {
-    dataTier?: LexiconDataTier;
-  }): EngineOperationResult<LexiconStoredAudioAsset> {
+  function buildAudioStreamPath(assetId: string): string {
+    return `${NAVA_LEXICON_PUBLIC_API_BASE_PATH}/audio/${encodeURIComponent(assetId)}/stream`;
+  }
+
+  function registerAudioAsset(
+    asset: Omit<PronunciationAudioAsset, 'id' | 'createdAt' | 'updatedAt' | 'approvalStatus' | 'qualityStatus'> & {
+      dataTier?: LexiconDataTier;
+      rawBytes?: Uint8Array;
+      approvalStatus?: PronunciationAudioAsset['approvalStatus'];
+      qualityStatus?: PronunciationAudioAsset['qualityStatus'];
+      isSyntheticTestFixture?: boolean;
+    }
+  ): EngineOperationResult<LexiconStoredAudioAsset> {
     const variant = pronunciations.get(asset.variantId);
     if (!variant) return { ok: false, errors: ['صورت تلفظ برای اتصال فایل صوتی یافت نشد.'], warnings: [] };
+
+    const effectiveByteSize = asset.rawBytes ? asset.rawBytes.byteLength : asset.byteSize;
+    const validation = validatePronunciationAudioAssetInput({
+      sourceType: asset.sourceType,
+      speakerName: asset.speakerName,
+      dialectCode: asset.dialectCode,
+      storageKey: asset.storageKey,
+      publicAudioUrl: asset.publicAudioUrl,
+      mimeType: asset.mimeType,
+      byteSize: effectiveByteSize,
+      durationSeconds: asset.durationSeconds,
+      sampleRate: asset.sampleRate,
+      sourceAttribution: asset.sourceAttribution,
+      licenseLabel: asset.licenseLabel,
+      consentDocumented: asset.consentDocumented,
+      isFictionalAiVoice: asset.isFictionalAiVoice,
+    });
+    if (!validation.valid) {
+      return { ok: false, errors: validation.errors, warnings: validation.warnings };
+    }
+
+    if (asset.rawBytes) {
+      const detected = detectAudioMagicFormat(asset.rawBytes);
+      if (!detected) {
+        return {
+          ok: false,
+          errors: ['سرآیند واقعی فایل صوتی معتبر نیست یا با فرمت‌های مجاز همخوانی ندارد.'],
+          warnings: validation.warnings,
+        };
+      }
+      const storedRes = audioStorage.put(asset.storageKey, asset.rawBytes, asset.mimeType);
+      if (!storedRes.ok) {
+        return {
+          ok: false,
+          errors: [storedRes.error || 'ذخیره‌سازی بایت‌های صوتی ناموفق بود.'],
+          warnings: validation.warnings,
+        };
+      }
+    }
+
     const now = new Date().toISOString();
+    const id = makeId('aud', seq++);
     const stored: LexiconStoredAudioAsset = {
-      ...asset,
-      id: makeId('aud', seq++),
-      dataTier: asset.dataTier || variant.dataTier,
+      id,
+      variantId: asset.variantId,
+      lexiconEntryId: asset.lexiconEntryId,
+      sourceType: asset.sourceType,
+      speakerName: asset.speakerName.trim(),
+      speakerId: asset.speakerId,
+      isFictionalAiVoice: asset.isFictionalAiVoice,
+      dialectCode: asset.dialectCode,
+      storageKey: asset.storageKey,
+      publicAudioUrl: asset.publicAudioUrl || null,
+      mimeType: asset.mimeType,
+      byteSize: effectiveByteSize,
+      durationSeconds: asset.durationSeconds,
+      sampleRate: asset.sampleRate,
+      sourceAttribution: asset.sourceAttribution.trim(),
+      licenseLabel: asset.licenseLabel.trim(),
+      consentDocumented: Boolean(asset.consentDocumented),
+      // همیشه در وضعیت اولیهٔ بررسی‌نشده و در انتظار تأیید ثبت می‌شود تا هیچ‌کس گیت کنترل کیفیت را دور نزند
+      qualityStatus: 'unchecked',
+      approvalStatus: 'pending',
+      rejectionReason: '',
+      version: Math.max(1, Math.floor(asset.version || 1)),
       createdAt: now,
       updatedAt: now,
+      dataTier: asset.dataTier || variant.dataTier,
+      qcReport: null,
+      approvedBy: null,
+      approvedAt: null,
+      isSyntheticTestFixture: Boolean(asset.isSyntheticTestFixture),
     };
     audioAssets.set(stored.id, stored);
     persistIfConfigured();
-    return { ok: true, data: stored, errors: [], warnings: [] };
+    return { ok: true, data: stored, errors: [], warnings: validation.warnings };
+  }
+
+  /**
+   * ثبت استاندارد ضبط انسانی با رضایت‌نامهٔ صریح گوینده و اجرای خودکار کنترل کیفیت
+   */
+  function recordHumanAudioRecording(input: {
+    variantId: string;
+    speakerName: string;
+    speakerId?: string | null;
+    dialectCode?: PersianDialectCode;
+    mimeType: string;
+    ext: 'wav' | 'mp3' | 'ogg' | 'm4a';
+    rawBytes: Uint8Array;
+    durationSeconds: number;
+    sampleRate: number;
+    licenseLabel: string;
+    sourceAttribution: string;
+    consentDocumented: boolean;
+    peakAmplitudeRatio?: number | null;
+    silenceRatio?: number | null;
+    dataTier?: LexiconDataTier;
+  }): EngineOperationResult<LexiconStoredAudioAsset> {
+    const variant = pronunciations.get(input.variantId);
+    if (!variant) return { ok: false, errors: ['صورت تلفظ یافت نشد.'], warnings: [] };
+    if (!input.consentDocumented) {
+      return {
+        ok: false,
+        errors: ['ثبت رضایت‌نامهٔ صریح گوینده پیش از پذیرش ضبط انسانی الزامی است.'],
+        warnings: [],
+      };
+    }
+    const existingForVariant = Array.from(audioAssets.values()).filter(
+      (a) => a.variantId === input.variantId && a.sourceType === 'human_recording'
+    );
+    const nextVersion = existingForVariant.reduce((m, a) => Math.max(m, a.version), 0) + 1;
+    const dialect = input.dialectCode || variant.dialectCode;
+    const storageKey = buildPronunciationAudioStorageKey({
+      sourceType: 'human_recording',
+      dialectCode: dialect,
+      entryId: variant.lexiconEntryId,
+      version: nextVersion,
+      ext: input.ext,
+    });
+
+    const reg = registerAudioAsset({
+      variantId: variant.id,
+      lexiconEntryId: variant.lexiconEntryId,
+      sourceType: 'human_recording',
+      speakerName: input.speakerName,
+      speakerId: input.speakerId || null,
+      isFictionalAiVoice: false,
+      dialectCode: dialect,
+      storageKey,
+      publicAudioUrl: null,
+      mimeType: input.mimeType,
+      byteSize: input.rawBytes.byteLength,
+      durationSeconds: input.durationSeconds,
+      sampleRate: input.sampleRate,
+      sourceAttribution: input.sourceAttribution,
+      licenseLabel: input.licenseLabel,
+      consentDocumented: true,
+      rejectionReason: '',
+      version: nextVersion,
+      dataTier: input.dataTier || variant.dataTier,
+      rawBytes: input.rawBytes,
+    });
+    if (!reg.ok || !reg.data) return reg;
+
+    const qc = runAudioQualityCheck(reg.data.id, {
+      peakAmplitudeRatio: input.peakAmplitudeRatio,
+      silenceRatio: input.silenceRatio,
+    });
+    if (!qc.ok || !qc.data) return reg;
+    return { ok: true, data: qc.data, errors: [], warnings: reg.warnings };
+  }
+
+  function runAudioQualityCheck(
+    assetId: string,
+    metrics?: { peakAmplitudeRatio?: number | null; silenceRatio?: number | null }
+  ): EngineOperationResult<LexiconStoredAudioAsset> {
+    const asset = audioAssets.get(assetId);
+    if (!asset) return { ok: false, errors: ['فایل صوتی یافت نشد.'], warnings: [] };
+
+    const obj = audioStorage.get(asset.storageKey);
+    const report = evaluatePronunciationAudioQc({
+      asset,
+      bytes: obj?.bytes || null,
+      peakAmplitudeRatio: metrics?.peakAmplitudeRatio ?? null,
+      silenceRatio: metrics?.silenceRatio ?? null,
+    });
+
+    const updated: LexiconStoredAudioAsset = {
+      ...asset,
+      qualityStatus: report.passed ? 'passed' : 'failed',
+      qcReport: report,
+      updatedAt: new Date().toISOString(),
+    };
+    audioAssets.set(assetId, updated);
+    persistIfConfigured();
+    return {
+      ok: true,
+      data: updated,
+      errors: [],
+      warnings: report.passed ? [] : ['فایل صوتی حداقل یکی از آزمون‌های کنترل کیفیت را نگذراند.'],
+    };
+  }
+
+  function approveAudioAsset(
+    assetId: string,
+    reviewerName: string
+  ): EngineOperationResult<LexiconStoredAudioAsset> {
+    const asset = audioAssets.get(assetId);
+    if (!asset) return { ok: false, errors: ['فایل صوتی یافت نشد.'], warnings: [] };
+    if (!reviewerName.trim()) {
+      return { ok: false, errors: ['ثبت نام متخصص یا ناظر تأییدکننده الزامی است.'], warnings: [] };
+    }
+
+    const candidate: LexiconStoredAudioAsset = {
+      ...asset,
+      publicAudioUrl: asset.publicAudioUrl || buildAudioStreamPath(asset.id),
+    };
+    const gate = canApprovePronunciationAudio(candidate);
+    if (!gate.allowed) {
+      return { ok: false, errors: gate.blockers, warnings: [] };
+    }
+
+    const now = new Date().toISOString();
+    const updated: LexiconStoredAudioAsset = {
+      ...candidate,
+      approvalStatus: 'approved',
+      rejectionReason: '',
+      approvedBy: reviewerName.trim(),
+      approvedAt: now,
+      updatedAt: now,
+    };
+    audioAssets.set(assetId, updated);
+    persistIfConfigured();
+    return { ok: true, data: updated, errors: [], warnings: [] };
+  }
+
+  function rejectAudioAsset(
+    assetId: string,
+    reviewerName: string,
+    reason: string
+  ): EngineOperationResult<LexiconStoredAudioAsset> {
+    const asset = audioAssets.get(assetId);
+    if (!asset) return { ok: false, errors: ['فایل صوتی یافت نشد.'], warnings: [] };
+    if (!reviewerName.trim() || !reason.trim()) {
+      return { ok: false, errors: ['نام ناظر و دلیل رد فایل صوتی الزامی است.'], warnings: [] };
+    }
+
+    const updated: LexiconStoredAudioAsset = {
+      ...asset,
+      approvalStatus: 'rejected',
+      rejectionReason: reason.trim(),
+      approvedBy: null,
+      approvedAt: null,
+      updatedAt: new Date().toISOString(),
+    };
+    audioAssets.set(assetId, updated);
+    persistIfConfigured();
+    return { ok: true, data: updated, errors: [], warnings: [] };
+  }
+
+  function suspendAudioAsset(
+    assetId: string,
+    actorName: string,
+    reason: string
+  ): EngineOperationResult<LexiconStoredAudioAsset> {
+    const asset = audioAssets.get(assetId);
+    if (!asset) return { ok: false, errors: ['فایل صوتی یافت نشد.'], warnings: [] };
+    if (!actorName.trim() || !reason.trim()) {
+      return { ok: false, errors: ['نام مجری و دلیل تعلیق فایل صوتی الزامی است.'], warnings: [] };
+    }
+
+    const updated: LexiconStoredAudioAsset = {
+      ...asset,
+      approvalStatus: 'suspended',
+      rejectionReason: reason.trim(),
+      updatedAt: new Date().toISOString(),
+    };
+    audioAssets.set(assetId, updated);
+    persistIfConfigured();
+    return { ok: true, data: updated, errors: [], warnings: [] };
+  }
+
+  function getAudioAssetById(assetId: string): LexiconStoredAudioAsset | null {
+    return audioAssets.get(assetId) || null;
+  }
+
+  function listAudioAssets(filters?: {
+    variantId?: string;
+    lexiconEntryId?: string;
+    sourceType?: PronunciationAudioSourceType;
+    approvalStatus?: PronunciationAudioAsset['approvalStatus'];
+    dataTier?: LexiconDataTier | 'all';
+  }): LexiconStoredAudioAsset[] {
+    return Array.from(audioAssets.values()).filter((a) => {
+      if (filters?.variantId && a.variantId !== filters.variantId) return false;
+      if (filters?.lexiconEntryId && a.lexiconEntryId !== filters.lexiconEntryId) return false;
+      if (filters?.sourceType && a.sourceType !== filters.sourceType) return false;
+      if (filters?.approvalStatus && a.approvalStatus !== filters.approvalStatus) return false;
+      if (filters?.dataTier && filters.dataTier !== 'all' && a.dataTier !== filters.dataTier) return false;
+      return true;
+    });
+  }
+
+  function readAudioAssetBytes(
+    assetId: string,
+    opts?: { allowSampleFixtures?: boolean; range?: { start: number; endInclusive: number } | null }
+  ): {
+    asset: LexiconStoredAudioAsset;
+    bytes: Uint8Array;
+    totalSize: number;
+    range: { start: number; endInclusive: number } | null;
+  } | { error: string; status: 403 | 404 | 416 } {
+    const asset = audioAssets.get(assetId);
+    if (!asset) return { error: 'فایل صوتی یافت نشد.', status: 404 };
+    if (asset.dataTier === 'sample_fixture' && !opts?.allowSampleFixtures) {
+      return { error: 'این فایل صوتی آزمایشی است و در حالت عمومی منتشر نمی‌شود.', status: 404 };
+    }
+    if (asset.approvalStatus !== 'approved' || asset.qualityStatus !== 'passed') {
+      return { error: 'این فایل صوتی هنوز مجوز انتشار عمومی یا تأیید کنترل کیفیت ندارد.', status: 403 };
+    }
+    if (asset.sourceType === 'human_recording' && !asset.consentDocumented) {
+      return { error: 'رضایت‌نامهٔ گوینده برای پخش عمومی این فایل صوتی ثبت نشده است.', status: 403 };
+    }
+
+    const full = audioStorage.get(asset.storageKey);
+    if (!full) {
+      return { error: 'دادهٔ باینری فایل صوتی در مخزن ذخیره‌سازی یافت نشد.', status: 404 };
+    }
+
+    if (opts?.range) {
+      const sliced = audioStorage.getRange(asset.storageKey, opts.range.start, opts.range.endInclusive);
+      if (!sliced) return { error: 'بازهٔ درخواستی خارج از اندازهٔ فایل صوتی است.', status: 416 };
+      return {
+        asset,
+        bytes: sliced.slice,
+        totalSize: full.byteSize,
+        range: { start: sliced.start, endInclusive: sliced.endInclusive },
+      };
+    }
+
+    return { asset, bytes: full.bytes, totalSize: full.byteSize, range: null };
+  }
+
+  /**
+   * صف برنامه‌ریزی دسته‌ای تولید صوت هوشمند (کاملاً خشک و بدون هیچ تماس خارجی یا هزینه در مرحلهٔ ۴)
+   */
+  function createTtsBatchJob(input: {
+    voiceProfile: PronunciationTtsBatchJob['voiceProfile'];
+    dialectCode?: PersianDialectCode | 'all';
+    variantIds?: string[];
+    includeSampleFixtures?: boolean;
+  }): EngineOperationResult<PronunciationTtsBatchJob> {
+    const dialectFilter = input.dialectCode || 'all';
+    const idSet = input.variantIds ? new Set(input.variantIds) : null;
+    const items: PronunciationTtsBatchItem[] = [];
+
+    for (const v of pronunciations.values()) {
+      if (v.dataTier === 'sample_fixture' && !input.includeSampleFixtures) continue;
+      if (dialectFilter !== 'all' && v.dialectCode !== dialectFilter) continue;
+      if (idSet && !idSet.has(v.id)) continue;
+
+      const existing = Array.from(audioAssets.values()).filter((a) => a.variantId === v.id);
+      const preferred = selectPreferredPronunciationAudio(existing);
+      const ttsInputText = v.ttsRespellingHint.trim() || v.diacriticizedForm.trim() || v.headword;
+
+      if (preferred) {
+        items.push({
+          variantId: v.id,
+          lexiconEntryId: v.lexiconEntryId,
+          headword: v.headword,
+          diacriticizedForm: v.diacriticizedForm,
+          ttsInputText,
+          dialectCode: v.dialectCode,
+          style: v.style,
+          characterCount: ttsInputText.length,
+          status: 'skipped_existing_audio',
+          reason: 'این صورت تلفظ از قبل دارای فایل صوتی تأییدشده است.',
+        });
+      } else if (v.verificationLabel !== 'تأییدشده') {
+        items.push({
+          variantId: v.id,
+          lexiconEntryId: v.lexiconEntryId,
+          headword: v.headword,
+          diacriticizedForm: v.diacriticizedForm,
+          ttsInputText,
+          dialectCode: v.dialectCode,
+          style: v.style,
+          characterCount: ttsInputText.length,
+          status: 'blocked_unverified',
+          reason: 'برای جلوگیری از تثبیت تلفظ نادرست، تولید صوت فقط پس از تأیید متخصص مجاز است.',
+        });
+      } else {
+        items.push({
+          variantId: v.id,
+          lexiconEntryId: v.lexiconEntryId,
+          headword: v.headword,
+          diacriticizedForm: v.diacriticizedForm,
+          ttsInputText,
+          dialectCode: v.dialectCode,
+          style: v.style,
+          characterCount: ttsInputText.length,
+          status: 'planned_dry_run',
+          reason: 'آماده در صف تولید دسته‌ای خشک (بدون تماس خارجی).',
+        });
+      }
+    }
+
+    const estimate = estimateTtsBatchCost(items);
+    const job: PronunciationTtsBatchJob = {
+      id: makeId('ttsjob', seq++),
+      voiceProfile: input.voiceProfile,
+      dialectCode: dialectFilter,
+      dryRun: true,
+      externalCallsEnabled: false,
+      items,
+      totalPlannedItems: items.filter((i) => i.status === 'planned_dry_run').length,
+      totalSkippedItems: items.filter((i) => i.status === 'skipped_existing_audio').length,
+      totalBlockedUnverifiedItems: items.filter((i) => i.status === 'blocked_unverified').length,
+      totalCharacters: estimate.totalCharacters,
+      estimatedDurationSeconds: estimate.estimatedDurationSeconds,
+      estimatedCostUsd: estimate.estimatedCostUsd,
+      status: 'dry_run_completed',
+      costNote:
+        'این صف به‌صورت کاملاً خشک (برآورد هزینه) اجرا شده است؛ هیچ تماس بیرونی با سرویس‌های پولی برقرار نشده و هزینهٔ واقعی صفر است.',
+      createdAt: new Date().toISOString(),
+      completedAt: new Date().toISOString(),
+    };
+
+    ttsBatchJobs.set(job.id, job);
+    persistIfConfigured();
+    return { ok: true, data: job, errors: [], warnings: [] };
+  }
+
+  function listTtsBatchJobs(): PronunciationTtsBatchJob[] {
+    return Array.from(ttsBatchJobs.values());
+  }
+
+  function getAudioBankSummary(dataTier: LexiconDataTier | 'all' = 'verified_canonical'): PronunciationAudioBankSummary {
+    const assets = Array.from(audioAssets.values()).filter((a) => dataTier === 'all' || a.dataTier === dataTier);
+    const variants = Array.from(pronunciations.values()).filter((v) => dataTier === 'all' || v.dataTier === dataTier);
+    const approvedVariantIds = new Set(
+      assets
+        .filter(
+          (a) =>
+            a.approvalStatus === 'approved' &&
+            a.qualityStatus === 'passed' &&
+            (a.sourceType === 'ai_tts' || a.consentDocumented)
+        )
+        .map((a) => a.variantId)
+    );
+    const coveragePercent =
+      variants.length === 0 ? 0 : Math.round((approvedVariantIds.size / variants.length) * 1000) / 10;
+
+    return {
+      dataTier,
+      totalAssets: assets.length,
+      humanRecordingCount: assets.filter((a) => a.sourceType === 'human_recording').length,
+      aiTtsCount: assets.filter((a) => a.sourceType === 'ai_tts').length,
+      approvedCount: assets.filter((a) => a.approvalStatus === 'approved').length,
+      pendingCount: assets.filter((a) => a.approvalStatus === 'pending').length,
+      rejectedCount: assets.filter((a) => a.approvalStatus === 'rejected').length,
+      suspendedCount: assets.filter((a) => a.approvalStatus === 'suspended').length,
+      qcPassedCount: assets.filter((a) => a.qualityStatus === 'passed').length,
+      qcFailedCount: assets.filter((a) => a.qualityStatus === 'failed').length,
+      totalPronunciationVariants: variants.length,
+      variantsWithApprovedAudio: approvedVariantIds.size,
+      coveragePercent,
+      ttsBatchJobsCount: ttsBatchJobs.size,
+      paidExternalTtsEnabled: false,
+      policies: PRONUNCIATION_AUDIO_BANK_POLICIES,
+    };
   }
 
   function listVariantsForEntry(entryId: string): LexiconStoredPronunciation[] {
@@ -1045,9 +1562,40 @@ export function createIsolatedLexiconEngine(options?: {
     return created;
   }
 
+  function buildAudioDisclosure(asset: LexiconStoredAudioAsset): PublicApiAudioDisclosure | null {
+    if (
+      asset.approvalStatus !== 'approved' ||
+      asset.qualityStatus !== 'passed' ||
+      !asset.publicAudioUrl ||
+      !isSafePronunciationAudioUrl(asset.publicAudioUrl)
+    ) {
+      return null;
+    }
+    return {
+      id: asset.id,
+      url: asset.publicAudioUrl,
+      sourceType: asset.sourceType,
+      sourceLabel: PRONUNCIATION_AUDIO_SOURCE_LABELS[asset.sourceType],
+      speakerName: asset.speakerName,
+      isFictionalAiVoice: asset.isFictionalAiVoice,
+      isSyntheticTestFixture: Boolean(asset.isSyntheticTestFixture),
+      dialectCode: asset.dialectCode,
+      mimeType: asset.mimeType,
+      durationSeconds: asset.durationSeconds,
+      sampleRate: asset.sampleRate,
+      licenseLabel: asset.licenseLabel,
+      sourceAttribution: asset.sourceAttribution,
+      consentDocumented: asset.consentDocumented,
+      qualityStatus: 'passed',
+      approvalStatus: 'approved',
+      version: asset.version,
+    };
+  }
+
   function mapPronunciationToPublicPayload(variant: LexiconStoredPronunciation): PublicApiPronunciationPayload {
     const assets = Array.from(audioAssets.values()).filter((a) => a.variantId === variant.id);
-    const preferred = selectPreferredPronunciationAudio(assets);
+    const preferred = selectPreferredPronunciationAudio(assets) as LexiconStoredAudioAsset | null;
+    const preferredMeta = preferred ? buildAudioDisclosure(preferred) : null;
     return {
       id: variant.id,
       style: variant.style,
@@ -1067,7 +1615,8 @@ export function createIsolatedLexiconEngine(options?: {
       originType: variant.originType,
       verificationLabel: variant.verificationLabel,
       verifiedBy: variant.verifiedBy,
-      preferredAudioUrl: preferred?.publicAudioUrl || null,
+      preferredAudioUrl: preferredMeta?.url || null,
+      preferredAudioMeta: preferredMeta,
       sourceCitations: variant.sourceCitations,
       discrepancies: variant.discrepancies,
     };
@@ -1221,6 +1770,9 @@ export function createIsolatedLexiconEngine(options?: {
     seedIsolatedSampleFixtures({
       createEntry,
       addPronunciationVariant,
+      registerAudioAsset,
+      runAudioQualityCheck,
+      approveAudioAsset,
       recordDiscrepancyOnEntry,
       submitContribution,
     });
@@ -1238,6 +1790,17 @@ export function createIsolatedLexiconEngine(options?: {
     addPronunciationVariant,
     verifyPronunciationBySpecialist,
     registerAudioAsset,
+    recordHumanAudioRecording,
+    runAudioQualityCheck,
+    approveAudioAsset,
+    rejectAudioAsset,
+    suspendAudioAsset,
+    getAudioAssetById,
+    listAudioAssets,
+    readAudioAssetBytes,
+    createTtsBatchJob,
+    listTtsBatchJobs,
+    getAudioBankSummary,
     listVariantsForEntry,
     getEntryById,
     getEntryBySlug,
@@ -1260,11 +1823,53 @@ export function createIsolatedLexiconEngine(options?: {
  * همگی با برچسب `sample_fixture` از دادهٔ معتبر عملیاتی تفکیک شده‌اند و
  * هیچ متن دارای حق نشر (از دهخدا، معین یا سخن) در آن‌ها کپی نشده است.
  */
+function buildSyntheticTestToneWav(durationSeconds = 0.35, sampleRate = 16000, freqHz = 330): Uint8Array {
+  const numSamples = Math.max(1600, Math.floor(durationSeconds * sampleRate));
+  const dataSize = numSamples * 2;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+  const writeStr = (offset: number, s: string) => {
+    for (let i = 0; i < s.length; i += 1) view.setUint8(offset + i, s.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+  for (let i = 0; i < numSamples; i += 1) {
+    const t = i / sampleRate;
+    const envelope = Math.min(1, i / 400) * Math.min(1, (numSamples - i) / 800);
+    const sample = Math.sin(2 * Math.PI * freqHz * t) * 0.25 * envelope;
+    view.setInt16(44 + i * 2, Math.round(sample * 32767), true);
+  }
+  return new Uint8Array(buffer);
+}
+
 function seedIsolatedSampleFixtures(api: {
   createEntry: (input: CreateLexiconEntryInput, actor?: string) => EngineOperationResult<LexiconStoredEntry>;
   addPronunciationVariant: (
     input: Omit<PronunciationVariant, 'id' | 'createdAt' | 'updatedAt'> & { dataTier?: LexiconDataTier }
   ) => EngineOperationResult<LexiconStoredPronunciation>;
+  registerAudioAsset: (
+    asset: Omit<PronunciationAudioAsset, 'id' | 'createdAt' | 'updatedAt' | 'approvalStatus' | 'qualityStatus'> & {
+      dataTier?: LexiconDataTier;
+      rawBytes?: Uint8Array;
+      isSyntheticTestFixture?: boolean;
+    }
+  ) => EngineOperationResult<LexiconStoredAudioAsset>;
+  runAudioQualityCheck: (
+    assetId: string,
+    metrics?: { peakAmplitudeRatio?: number | null; silenceRatio?: number | null }
+  ) => EngineOperationResult<LexiconStoredAudioAsset>;
+  approveAudioAsset: (assetId: string, reviewerName: string) => EngineOperationResult<LexiconStoredAudioAsset>;
   recordDiscrepancyOnEntry: (
     entryId: string,
     input: {
@@ -1348,7 +1953,7 @@ function seedIsolatedSampleFixtures(api: {
   );
 
   if (navaRes.ok && navaRes.data) {
-    api.addPronunciationVariant({
+    const stdVarRes = api.addPronunciationVariant({
       lexiconEntryId: navaRes.data.id,
       headword: 'نوا',
       style: 'standard',
@@ -1370,6 +1975,44 @@ function seedIsolatedSampleFixtures(api: {
       verifiedAt: null,
       dataTier: 'sample_fixture',
     });
+
+    if (stdVarRes.ok && stdVarRes.data) {
+      // نمونهٔ آزمایشی بوق صوتی برای آزمون زندهٔ پخش و کنترل کیفیت (هرگز جایگزین صدای انسان یا تلفظ واقعی نیست)
+      const testToneWav = buildSyntheticTestToneWav(0.35, 16000, 330);
+      const fixtureAud = api.registerAudioAsset({
+        variantId: stdVarRes.data.id,
+        lexiconEntryId: navaRes.data.id,
+        sourceType: 'ai_tts',
+        speakerName: 'نمونهٔ صوتی آزمایشی ایزوله (صدا نیست — صرفاً تست پخش)',
+        speakerId: 'sandbox-test-tone',
+        isFictionalAiVoice: true,
+        isSyntheticTestFixture: true,
+        dialectCode: 'fa-IR-standard',
+        storageKey: buildPronunciationAudioStorageKey({
+          sourceType: 'ai_tts',
+          dialectCode: 'fa-IR-standard',
+          entryId: navaRes.data.id,
+          version: 1,
+          ext: 'wav',
+        }),
+        publicAudioUrl: null,
+        mimeType: 'audio/wav',
+        byteSize: testToneWav.byteLength,
+        durationSeconds: 0.35,
+        sampleRate: 16000,
+        sourceAttribution: 'آزمایشگاه صوتی ایزولهٔ نوا — سیگنال تست مصنوعی',
+        licenseLabel: 'دادهٔ آزمایشی داخلی نوا (غیرعملیاتی)',
+        consentDocumented: false,
+        rejectionReason: '',
+        version: 1,
+        dataTier: 'sample_fixture',
+        rawBytes: testToneWav,
+      });
+      if (fixtureAud.ok && fixtureAud.data) {
+        api.runAudioQualityCheck(fixtureAud.data.id, { peakAmplitudeRatio: 0.25, silenceRatio: 0.05 });
+        api.approveAudioAsset(fixtureAud.data.id, 'sandbox-qc-tester');
+      }
+    }
 
     api.addPronunciationVariant({
       lexiconEntryId: navaRes.data.id,
@@ -1555,7 +2198,7 @@ export type IsolatedLexiconEngine = ReturnType<typeof createIsolatedLexiconEngin
 export interface PublicLexiconApiResult {
   status: number;
   headers: Record<string, string>;
-  body: Record<string, unknown> | null;
+  body: Record<string, unknown> | Uint8Array | null;
 }
 
 const VALID_LEXICON_CATEGORIES = new Set<string>(Object.keys(LEXICON_CATEGORY_LABELS));
@@ -1606,6 +2249,7 @@ export function buildLexiconOpenApiSpec(baseUrl: string = NAVA_LEXICON_CANONICAL
       { name: 'Search', description: 'جست‌وجو در مدخل‌های فرهنگ فارسی نوا' },
       { name: 'Entries', description: 'دریافت جزئیات، تلفظ، منابع و اختلاف نظر هر مدخل' },
       { name: 'Sources', description: 'فهرست منابع معتبر زبان فارسی و سیاست حق نشر' },
+      { name: 'AudioBank', description: 'بانک صوتی تلفظ، کنترل کیفیت، رضایت‌نامه و پخش جریانی امن' },
     ],
     paths: {
       '/api/v1/lexicon/search': {
@@ -1694,6 +2338,49 @@ export function buildLexiconOpenApiSpec(baseUrl: string = NAVA_LEXICON_CANONICAL
           },
         },
       },
+      '/api/v1/lexicon/audio/summary': {
+        get: {
+          tags: ['AudioBank'],
+          operationId: 'getPronunciationAudioBankSummary',
+          summary: 'گزارش آماری و سیاست‌های بانک صوتی تلفظ',
+          parameters: [
+            {
+              name: 'preview_samples',
+              in: 'query',
+              schema: { type: 'string', enum: ['0', '1'] },
+              description: 'در حالت 1 آمار نمونه‌های آزمایشی ایزوله نیز بازگردانده می‌شود.',
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'آمار پوشش صوتی، تفکیک ضبط انسانی و هوش مصنوعی، و وضعیت کنترل کیفیت',
+              content: { 'application/json': { schema: { type: 'object' } } },
+            },
+          },
+        },
+      },
+      '/api/v1/lexicon/audio/{id}/stream': {
+        get: {
+          tags: ['AudioBank'],
+          operationId: 'streamApprovedPronunciationAudio',
+          summary: 'پخش جریانی فایل صوتی تأییدشدهٔ تلفظ (با پشتیبانی از بازهٔ بایتی)',
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            {
+              name: 'preview_samples',
+              in: 'query',
+              schema: { type: 'string', enum: ['0', '1'] },
+              description: 'فقط برای آزمون فایل صوتی آزمایشی محیط ایزوله.',
+            },
+          ],
+          responses: {
+            '200': { description: 'جریان کامل فایل صوتی تأییدشده' },
+            '206': { description: 'پخش بخشی از فایل صوتی (پشتیبانی از جست‌وجو)' },
+            '403': { description: 'فایل فاقد تأیید کنترل کیفیت، مجوز یا رضایت‌نامهٔ گوینده است.' },
+            '404': { description: 'فایل صوتی یافت نشد.' },
+          },
+        },
+      },
     },
     'x-nava-policies': {
       rateLimitPublicReadOnlyPerMinute: DEFAULT_LEXICON_API_POLICIES.public_readonly.requestsPerMinute,
@@ -1717,6 +2404,31 @@ function buildPublicCorsHeaders(dataTierHeader: string, cacheControl: string): R
   };
 }
 
+function parseByteRangeHeader(
+  rawHeader: string | null | undefined,
+  totalSize: number
+): { ok: true; range: { start: number; endInclusive: number } | null } | { ok: false } {
+  if (!rawHeader || !rawHeader.trim()) return { ok: true, range: null };
+  const match = rawHeader.trim().match(/^bytes=(\d*)-(\d*)$/i);
+  if (!match) return { ok: false };
+  const [, startStr, endStr] = match;
+  if (!startStr && !endStr) return { ok: false };
+
+  if (!startStr && endStr) {
+    const suffix = Number(endStr);
+    if (!Number.isFinite(suffix) || suffix <= 0) return { ok: false };
+    const start = Math.max(0, totalSize - suffix);
+    return { ok: true, range: { start, endInclusive: Math.max(0, totalSize - 1) } };
+  }
+
+  const start = Number(startStr);
+  const end = endStr ? Number(endStr) : totalSize - 1;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= totalSize || end < start) {
+    return { ok: false };
+  }
+  return { ok: true, range: { start, endInclusive: Math.min(totalSize - 1, end) } };
+}
+
 /**
  * رسیدگی واحد و مشترک به تمام درخواست‌های عمومی /api/v1/lexicon/*
  * خروجی null یعنی مسیر به این سرویس مربوط نیست.
@@ -1726,8 +2438,9 @@ export function handlePublicLexiconApiRequest(params: {
   method: string;
   origin: string;
   engine: IsolatedLexiconEngine;
+  rangeHeader?: string | null;
 }): PublicLexiconApiResult | null {
-  const { url, method, engine } = params;
+  const { url, method, engine, rangeHeader } = params;
   const pathname = url.pathname;
   if (pathname !== '/api/v1/lexicon' && !pathname.startsWith('/api/v1/lexicon/')) {
     return null;
@@ -1786,6 +2499,101 @@ export function handlePublicLexiconApiRequest(params: {
   const previewSamples = url.searchParams.get('preview_samples') === '1';
   const tierHeader = previewSamples ? 'sample_fixture_preview' : 'verified_canonical';
   const cacheHeader = previewSamples ? 'no-store' : 'public, max-age=60';
+
+  // 2B. Audio Bank summary (read-only stats & copyright/consent policies)
+  if (pathname === '/api/v1/lexicon/audio/summary') {
+    const summary = engine.getAudioBankSummary(previewSamples ? 'sample_fixture' : 'verified_canonical');
+    return {
+      status: 200,
+      headers: buildPublicCorsHeaders(tierHeader, cacheHeader),
+      body: {
+        apiVersion: 'v1',
+        ok: true,
+        data: {
+          ...summary,
+          allowedMimeTypes: ALLOWED_PRONUNCIATION_AUDIO_MIME_TYPES,
+          sandboxNotice: previewSamples
+            ? 'آمار پیش‌نمایش آزمایشی محیط ایزوله — فایل نمونه صرفاً سیگنال تست مصنوعی است.'
+            : null,
+        },
+      },
+    };
+  }
+
+  // 2C. Public approved pronunciation audio stream (supports HTTP Range / 206)
+  const audioStreamMatch = pathname.match(/^\/api\/v1\/lexicon\/audio\/([^/]+)\/stream$/);
+  if (audioStreamMatch) {
+    let audioId = '';
+    try {
+      audioId = decodeURIComponent(audioStreamMatch[1]).trim();
+    } catch {
+      return {
+        status: 400,
+        headers: buildPublicCorsHeaders(tierHeader, 'no-store'),
+        body: { apiVersion: 'v1', ok: false, data: null, error: 'شناسهٔ فایل صوتی نامعتبر است.' },
+      };
+    }
+    if (!/^[a-zA-Z0-9_-]{3,64}$/.test(audioId)) {
+      return {
+        status: 400,
+        headers: buildPublicCorsHeaders(tierHeader, 'no-store'),
+        body: { apiVersion: 'v1', ok: false, data: null, error: 'قالب شناسهٔ فایل صوتی معتبر نیست.' },
+      };
+    }
+
+    const fullRead = engine.readAudioAssetBytes(audioId, { allowSampleFixtures: previewSamples });
+    if ('error' in fullRead) {
+      return {
+        status: fullRead.status,
+        headers: buildPublicCorsHeaders(tierHeader, 'no-store'),
+        body: { apiVersion: 'v1', ok: false, data: null, error: fullRead.error },
+      };
+    }
+
+    const parsedRange = parseByteRangeHeader(rangeHeader, fullRead.totalSize);
+    if (!parsedRange.ok) {
+      return {
+        status: 416,
+        headers: {
+          ...buildPublicCorsHeaders(tierHeader, 'no-store'),
+          'Content-Range': `bytes */${fullRead.totalSize}`,
+        },
+        body: { apiVersion: 'v1', ok: false, data: null, error: 'بازهٔ درخواستی معتبر نیست.' },
+      };
+    }
+
+    const streamRead = parsedRange.range
+      ? engine.readAudioAssetBytes(audioId, { allowSampleFixtures: previewSamples, range: parsedRange.range })
+      : fullRead;
+    if ('error' in streamRead) {
+      return {
+        status: streamRead.status,
+        headers: buildPublicCorsHeaders(tierHeader, 'no-store'),
+        body: { apiVersion: 'v1', ok: false, data: null, error: streamRead.error },
+      };
+    }
+
+    const headers: Record<string, string> = {
+      'Content-Type': streamRead.asset.mimeType,
+      'Content-Length': String(streamRead.bytes.byteLength),
+      'Accept-Ranges': 'bytes',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Access-Control-Allow-Headers': 'Accept, Range',
+      'Access-Control-Expose-Headers': 'Content-Range, Accept-Ranges, X-Nava-Audio-Source, X-Nava-Audio-Data-Tier',
+      'Cache-Control': streamRead.asset.dataTier === 'sample_fixture' ? 'no-store' : 'public, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Nava-Lexicon-API-Version': 'v1',
+      'X-Nava-Lexicon-Data-Tier': streamRead.asset.dataTier,
+      'X-Nava-Audio-Source': streamRead.asset.sourceType,
+      'X-Nava-Audio-Approval': streamRead.asset.approvalStatus,
+    };
+    if (streamRead.range) {
+      headers['Content-Range'] = `bytes ${streamRead.range.start}-${streamRead.range.endInclusive}/${streamRead.totalSize}`;
+      return { status: 206, headers, body: streamRead.bytes };
+    }
+    return { status: 200, headers, body: streamRead.bytes };
+  }
 
   // 3. Public Search
   if (pathname === '/api/v1/lexicon/search' || pathname === '/api/v1/lexicon') {
@@ -1932,6 +2740,33 @@ export function handlePublicLexiconApiRequest(params: {
         technical: [],
       };
       for (const v of variants) {
+        const assets = engine.listAudioAssets({ variantId: v.id, dataTier: 'sample_fixture' });
+        const preferred = selectPreferredPronunciationAudio(assets) as LexiconStoredAudioAsset | null;
+        const audioUrl = preferred?.publicAudioUrl
+          ? `${preferred.publicAudioUrl}${preferred.publicAudioUrl.startsWith('/api/v1/lexicon/audio/') ? '?preview_samples=1' : ''}`
+          : null;
+        const preferredMeta: PublicApiAudioDisclosure | null =
+          preferred && audioUrl && isSafePronunciationAudioUrl(preferred.publicAudioUrl)
+            ? {
+                id: preferred.id,
+                url: audioUrl,
+                sourceType: preferred.sourceType,
+                sourceLabel: PRONUNCIATION_AUDIO_SOURCE_LABELS[preferred.sourceType],
+                speakerName: preferred.speakerName,
+                isFictionalAiVoice: preferred.isFictionalAiVoice,
+                isSyntheticTestFixture: Boolean(preferred.isSyntheticTestFixture),
+                dialectCode: preferred.dialectCode,
+                mimeType: preferred.mimeType,
+                durationSeconds: preferred.durationSeconds,
+                sampleRate: preferred.sampleRate,
+                licenseLabel: preferred.licenseLabel,
+                sourceAttribution: preferred.sourceAttribution,
+                consentDocumented: preferred.consentDocumented,
+                qualityStatus: 'passed',
+                approvalStatus: 'approved',
+                version: preferred.version,
+              }
+            : null;
         byRegister[v.style].push({
           id: v.id,
           style: v.style,
@@ -1947,7 +2782,8 @@ export function handlePublicLexiconApiRequest(params: {
           originType: v.originType,
           verificationLabel: v.verificationLabel,
           verifiedBy: v.verifiedBy,
-          preferredAudioUrl: null,
+          preferredAudioUrl: preferredMeta?.url || null,
+          preferredAudioMeta: preferredMeta,
           sourceCitations: v.sourceCitations,
           discrepancies: v.discrepancies,
         });

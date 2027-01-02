@@ -49,6 +49,40 @@ interface SearchEntrySummary {
   canonicalProductionUrl: string;
 }
 
+interface AudioDisclosureDetail {
+  id: string;
+  url: string;
+  sourceType: 'human_recording' | 'ai_tts';
+  sourceLabel: string;
+  speakerName: string;
+  isFictionalAiVoice: boolean;
+  isSyntheticTestFixture: boolean;
+  dialectCode: string;
+  mimeType: string;
+  durationSeconds: number;
+  sampleRate: number;
+  licenseLabel: string;
+  sourceAttribution: string;
+  consentDocumented: boolean;
+  qualityStatus: 'passed';
+  approvalStatus: 'approved';
+  version: number;
+}
+
+interface AudioBankSummaryData {
+  totalAssets: number;
+  humanRecordingCount: number;
+  aiTtsCount: number;
+  approvedCount: number;
+  pendingCount: number;
+  qcPassedCount: number;
+  totalPronunciationVariants: number;
+  variantsWithApprovedAudio: number;
+  coveragePercent: number;
+  paidExternalTtsEnabled: boolean;
+  sandboxNotice?: string | null;
+}
+
 interface PronunciationDetail {
   id: string;
   style: PronunciationStyle;
@@ -65,6 +99,7 @@ interface PronunciationDetail {
   verificationLabel: 'تأییدشده' | 'تأییدنشده';
   verifiedBy: string | null;
   preferredAudioUrl: string | null;
+  preferredAudioMeta?: AudioDisclosureDetail | null;
 }
 
 interface SourceCitationDetail {
@@ -189,6 +224,14 @@ function isSafeHttpLink(raw: string): boolean {
   }
 }
 
+function isSafeAudioUrl(raw: string): boolean {
+  const trimmed = (raw || '').trim();
+  if (trimmed.startsWith('/api/v1/lexicon/audio/') && !trimmed.includes('..') && !trimmed.includes('\\')) {
+    return true;
+  }
+  return isSafeHttpLink(trimmed);
+}
+
 export default function LexiconPublicPage({
   initialSlug,
   onNavigatePath,
@@ -211,6 +254,7 @@ export default function LexiconPublicPage({
   const [loadingSearch, setLoadingSearch] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [sources, setSources] = useState<ReferenceSourceItem[]>([]);
+  const [audioSummary, setAudioSummary] = useState<AudioBankSummaryData | null>(null);
 
   // Detail view state
   const [entry, setEntry] = useState<EntryDetailPayload | null>(null);
@@ -236,6 +280,22 @@ export default function LexiconPublicPage({
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const sp = previewSamples ? '?preview_samples=1' : '';
+    fetch(`/api/v1/lexicon/audio/summary${sp}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (active && json?.ok && json.data) {
+          setAudioSummary(json.data as AudioBankSummaryData);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [previewSamples]);
 
   const runSearch = useCallback(
     async (opts?: { q?: string; cat?: string; dial?: string; preview?: boolean }) => {
@@ -580,13 +640,42 @@ export default function LexiconPublicPage({
                                     منشأ: {PRONUNCIATION_ORIGIN_LABELS[p.originType]}
                                     {p.disambiguationCue ? ` · نشانهٔ معنایی: ${p.disambiguationCue}` : ''}
                                   </p>
-                                  {p.preferredAudioUrl && isSafeHttpLink(p.preferredAudioUrl) && (
-                                    <audio
-                                      controls
-                                      preload="none"
-                                      src={p.preferredAudioUrl}
-                                      className="mt-2 w-full max-w-sm h-9"
-                                    />
+                                  {p.preferredAudioUrl && isSafeAudioUrl(p.preferredAudioUrl) ? (
+                                    <div className="pt-2 space-y-2 max-w-md">
+                                      <audio
+                                        controls
+                                        preload="none"
+                                        src={p.preferredAudioUrl}
+                                        className="w-full h-9"
+                                      />
+                                      {p.preferredAudioMeta && (
+                                        <div className="text-[11px] leading-5 text-[#AAA0B4] space-y-0.5">
+                                          <p className="text-[#CEC6D6]">
+                                            {p.preferredAudioMeta.sourceLabel}
+                                            <span className="mx-1.5" aria-hidden="true">·</span>
+                                            {p.preferredAudioMeta.durationSeconds.toFixed(2)} ثانیه
+                                            <span className="mx-1.5" aria-hidden="true">·</span>
+                                            کنترل کیفیت: تأییدشده
+                                          </p>
+                                          <p>{p.preferredAudioMeta.speakerName}</p>
+                                          <p>
+                                            مجوز: {p.preferredAudioMeta.licenseLabel}
+                                            {p.preferredAudioMeta.sourceAttribution
+                                              ? ` · ${p.preferredAudioMeta.sourceAttribution}`
+                                              : ''}
+                                          </p>
+                                          {p.preferredAudioMeta.isSyntheticTestFixture && (
+                                            <p className="text-[#F0A7C8]">
+                                              این فایل صرفاً سیگنال آزمایشی محیط ایزوله برای تست پخش است و تلفظ واقعی واژه نیست.
+                                            </p>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <p className="text-[11px] text-[#AAA0B4] pt-1">
+                                      فایل صوتی تأییدشده هنوز برای این صورت تلفظ ثبت نشده است.
+                                    </p>
                                   )}
                                 </div>
                               ))}
@@ -913,6 +1002,43 @@ export default function LexiconPublicPage({
                 </div>
               )}
             </section>
+
+            {/* Audio Bank summary band */}
+            {audioSummary && (
+              <section className="space-y-5 border-t border-[#382D42] pt-10">
+                <div className="space-y-2 max-w-2xl">
+                  <h2 className="text-xl font-semibold text-[#F7F3FA]">
+                    وضعیت بانک صوتی تلفظ
+                  </h2>
+                  <p className="text-sm leading-7 text-[#AAA0B4]">
+                    اولویت همواره با ضبط صدای انسان با رضایت‌نامهٔ ثبت‌شده است. هر فایل پیش از پخش
+                    عمومی باید کنترل کیفیت را بگذراند و سرویس‌های پولی تبدیل متن به گفتار به‌صورت
+                    پیش‌فرض غیرفعال هستند.
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <div className="bg-[#211B29] border border-[#382D42] rounded-xl p-4 space-y-1">
+                    <p className="text-xs text-[#AAA0B4]">فایل‌های صوتی تأییدشده</p>
+                    <p className="text-2xl font-bold text-[#F7F3FA] tabular-nums">{audioSummary.approvedCount}</p>
+                  </div>
+                  <div className="bg-[#211B29] border border-[#382D42] rounded-xl p-4 space-y-1">
+                    <p className="text-xs text-[#AAA0B4]">ضبط صدای انسان</p>
+                    <p className="text-2xl font-bold text-[#F7F3FA] tabular-nums">{audioSummary.humanRecordingCount}</p>
+                  </div>
+                  <div className="bg-[#211B29] border border-[#382D42] rounded-xl p-4 space-y-1">
+                    <p className="text-xs text-[#AAA0B4]">تولید هوش مصنوعی</p>
+                    <p className="text-2xl font-bold text-[#F7F3FA] tabular-nums">{audioSummary.aiTtsCount}</p>
+                  </div>
+                  <div className="bg-[#211B29] border border-[#382D42] rounded-xl p-4 space-y-1">
+                    <p className="text-xs text-[#AAA0B4]">پوشش صوتی تلفظ‌ها</p>
+                    <p className="text-2xl font-bold text-[#F7F3FA] tabular-nums">{audioSummary.coveragePercent}%</p>
+                  </div>
+                </div>
+                {audioSummary.sandboxNotice && (
+                  <p className="text-xs text-[#F0A7C8]">{audioSummary.sandboxNotice}</p>
+                )}
+              </section>
+            )}
 
             {/* Authoritative reference sources section */}
             <section id="reference-sources" className="space-y-6 border-t border-[#382D42] pt-10">
