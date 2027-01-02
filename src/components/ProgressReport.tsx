@@ -15,12 +15,12 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
     return (
       <div
         id="progress-report-empty"
-        className="bg-[#221729] border border-white/10 rounded-2xl p-6 relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        className="bg-[#17171B] border border-white/10 rounded-2xl p-6 relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-4"
       >
         <SectionWatermark variant="progress" />
         <div className="relative z-10 text-right space-y-1">
           <h3 className="text-base font-bold text-white flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-[#F0B6C2]" />
+            <TrendingUp className="w-4 h-4 text-[#FFD9A0]" />
             <span>کارنامه و نمودار پیشرفت صوتی</span>
           </h3>
           <p className="text-xs text-slate-400">
@@ -77,7 +77,7 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
   return (
     <section
       id="printable-progress-report"
-      className="bg-[#221729] border border-white/10 rounded-2xl p-6 space-y-6 relative overflow-hidden"
+      className="bg-[#17171B] border border-white/10 rounded-2xl p-6 space-y-6 relative overflow-hidden"
     >
       <SectionWatermark variant="progress" className="no-print" />
 
@@ -85,7 +85,7 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
       <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
         <div className="text-right space-y-1">
           <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-[#F0B6C2]" />
+            <TrendingUp className="w-5 h-5 text-[#FFD9A0]" />
             <span>کارنامه و نمودار پیشرفت هنرجو</span>
           </h3>
           <p className="text-xs text-slate-400 print-muted">
@@ -98,13 +98,13 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
             <button
               type="button"
               onClick={() => setConfirmClear(true)}
-              className="px-3.5 py-2 rounded-full bg-[#160F1C] hover:bg-white/5 border border-white/10 text-xs font-medium text-slate-300 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3.5 py-2 rounded-full bg-[#101013] hover:bg-white/5 border border-white/10 text-xs font-medium text-slate-300 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5 text-rose-400" />
               <span>پاک‌سازی تاریخچه</span>
             </button>
           ) : (
-            <div className="flex items-center gap-1.5 bg-[#160F1C] border border-rose-500/40 rounded-full px-3 py-1 text-xs">
+            <div className="flex items-center gap-1.5 bg-[#101013] border border-rose-500/40 rounded-full px-3 py-1 text-xs">
               <span className="text-rose-300">حذف شود؟</span>
               <button
                 type="button"
@@ -129,7 +129,7 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
           <button
             type="button"
             onClick={handlePrint}
-            className="px-5 py-2 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold transition flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-5 py-2 rounded-full bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold transition flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>چاپ / ذخیره PDF کارنامه</span>
@@ -139,19 +139,19 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
 
       {/* KPI Strip */}
       <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-3 text-right">
-        <div className="bg-[#160F1C] print-card border border-white/10 rounded-xl p-3.5">
+        <div className="bg-[#101013] print-card border border-white/10 rounded-xl p-3.5">
           <span className="text-[11px] text-slate-400 print-muted block">تعداد ارزیابی‌ها</span>
           <span className="text-xl font-black text-white tabular-nums mt-1 block">{totalCount}</span>
         </div>
-        <div className="bg-[#160F1C] print-card border border-white/10 rounded-xl p-3.5">
+        <div className="bg-[#101013] print-card border border-white/10 rounded-xl p-3.5">
           <span className="text-[11px] text-slate-400 print-muted block">میانگین کل امتیازات</span>
-          <span className="text-xl font-black text-[#F0B6C2] tabular-nums mt-1 block">{avgScore}%</span>
+          <span className="text-xl font-black text-[#FFD9A0] tabular-nums mt-1 block">{avgScore}%</span>
         </div>
-        <div className="bg-[#160F1C] print-card border border-white/10 rounded-xl p-3.5">
+        <div className="bg-[#101013] print-card border border-white/10 rounded-xl p-3.5">
           <span className="text-[11px] text-slate-400 print-muted block">بهترین امتیاز ثبت‌شده</span>
           <span className="text-xl font-black text-emerald-400 tabular-nums mt-1 block">{bestScore}%</span>
         </div>
-        <div className="bg-[#160F1C] print-card border border-white/10 rounded-xl p-3.5">
+        <div className="bg-[#101013] print-card border border-white/10 rounded-xl p-3.5">
           <span className="text-[11px] text-slate-400 print-muted block">رشد نسبت به اولین تمرین</span>
           <span
             className={`text-xl font-black tabular-nums mt-1 block ${
@@ -164,12 +164,12 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
       </div>
 
       {/* Interactive SVG Trend Chart */}
-      <div className="relative z-10 bg-[#160F1C] print-card border border-white/10 rounded-xl p-4 space-y-3">
+      <div className="relative z-10 bg-[#101013] print-card border border-white/10 rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-bold text-white">نمودار روند امتیازها (امتیاز کلی، گام/کوک و وضوح/تکنیک)</span>
           <div className="flex items-center gap-4 text-[11px] text-slate-300 print-muted">
             <span className="flex items-center gap-1.5">
-              <span className="w-3 h-0.5 bg-[#B84A69] inline-block"></span>
+              <span className="w-3 h-0.5 bg-[#F5B544] inline-block"></span>
               <span>امتیاز کلی</span>
             </span>
             <span className="flex items-center gap-1.5">
@@ -192,8 +192,8 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
           >
             <defs>
               <linearGradient id="navaChartArea" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#B84A69" stopOpacity="0.32" />
-                <stop offset="100%" stopColor="#B84A69" stopOpacity="0.02" />
+                <stop offset="0%" stopColor="#F5B544" stopOpacity="0.32" />
+                <stop offset="100%" stopColor="#F5B544" stopOpacity="0.02" />
               </linearGradient>
             </defs>
 
@@ -208,7 +208,7 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
                     y1={y}
                     x2={width - padX}
                     y2={y}
-                    stroke={isRadioLine ? '#F0B6C2' : '#94a3b8'}
+                    stroke={isRadioLine ? '#FFD9A0' : '#94a3b8'}
                     strokeOpacity={isRadioLine ? 0.45 : 0.18}
                     strokeDasharray={isRadioLine ? '5 4' : undefined}
                     strokeWidth={1}
@@ -218,7 +218,7 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
                     y={y + 3}
                     textAnchor="end"
                     fontSize="10"
-                    fill={isRadioLine ? '#F0B6C2' : '#94a3b8'}
+                    fill={isRadioLine ? '#FFD9A0' : '#94a3b8'}
                     className="font-mono"
                   >
                     {val}
@@ -247,7 +247,7 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
                 />
                 <polyline
                   fill="none"
-                  stroke="#B84A69"
+                  stroke="#F5B544"
                   strokeWidth="3"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -265,7 +265,7 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
                     cx={cx}
                     cy={cy}
                     r={item.score_overall >= 90 ? 5.5 : 4.5}
-                    fill={item.score_overall >= 90 ? '#10b981' : '#B84A69'}
+                    fill={item.score_overall >= 90 ? '#10b981' : '#F5B544'}
                     stroke="#FFFFFF"
                     strokeWidth="1.5"
                   />
@@ -275,7 +275,7 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
                     textAnchor="middle"
                     fontSize="10"
                     fontWeight="700"
-                    fill="#F0B6C2"
+                    fill="#FFD9A0"
                     className="font-mono"
                   >
                     {item.score_overall}%
@@ -321,7 +321,7 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
                 <td className="py-2.5 px-2 font-semibold text-white max-w-[190px] truncate">
                   <span className="inline-flex items-center gap-1.5">
                     <span>{row.title}</span>
-                    {row.radioQualified && <Radio className="w-3 h-3 text-[#F0B6C2] shrink-0" />}
+                    {row.radioQualified && <Radio className="w-3 h-3 text-[#FFD9A0] shrink-0" />}
                   </span>
                 </td>
                 <td className="py-2.5 px-2 font-mono tabular-nums text-slate-300 print-muted">
@@ -336,7 +336,7 @@ export default function ProgressReport({ history, onClearHistory }: ProgressRepo
                 <td className="py-2.5 px-2 font-mono tabular-nums text-slate-300 print-muted">
                   {row.score_emotion}%
                 </td>
-                <td className="py-2.5 px-2 font-mono tabular-nums font-bold text-[#F0B6C2]">
+                <td className="py-2.5 px-2 font-mono tabular-nums font-bold text-[#FFD9A0]">
                   {row.score_overall}%
                 </td>
                 <td className="py-2.5 px-2 text-slate-400 print-muted whitespace-nowrap">

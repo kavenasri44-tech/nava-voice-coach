@@ -30,19 +30,19 @@ export function ArtistCard({
     <button
       type="button"
       onClick={() => onOpen(id)}
-      className="w-full flex items-center justify-between gap-2.5 p-2 rounded-xl hover:bg-[#292131] transition text-right cursor-pointer"
+      className="w-full flex items-center justify-between gap-2.5 p-2 rounded-xl hover:bg-[#1F1F24] transition text-right cursor-pointer"
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <LiteraryAvatar avatarId={avatarId} displayName={name} size="sm" />
         <div className="min-w-0">
-          <div className="text-xs font-bold text-[#F7F3FA] truncate">{name}</div>
-          <div className="text-[11px] text-[#AAA0B4] truncate">
+          <div className="text-xs font-bold text-[#F5F5F2] truncate">{name}</div>
+          <div className="text-[11px] text-[#B9B9C0] truncate">
             {subtitle}
             {typeof postsCount === 'number' && postsCount > 0 ? ` · ${postsCount} اجرا` : ''}
           </div>
         </div>
       </div>
-      <ArrowLeft className="w-3.5 h-3.5 text-[#AAA0B4] shrink-0" />
+      <ArrowLeft className="w-3.5 h-3.5 text-[#B9B9C0] shrink-0" />
     </button>
   );
 }
@@ -63,22 +63,22 @@ export function ChallengeCard({
   onStart,
 }: ChallengeCardProps) {
   return (
-    <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-4 space-y-3 text-right">
+    <div className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-4 space-y-3 text-right">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#F0A7C8]">
-          <Trophy className="w-3.5 h-3.5 text-[#D66BA6]" />
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#FFD08A]">
+          <Trophy className="w-3.5 h-3.5 text-[#F5B544]" />
           <span>چالش روز و هفته</span>
         </span>
       </div>
       <div className="space-y-1">
-        <h3 className="text-sm font-extrabold text-[#F7F3FA] leading-snug">{title}</h3>
-        <p className="text-[11px] text-[#AAA0B4] leading-relaxed line-clamp-2">{subtitle}</p>
-        {author && <div className="text-[11px] text-[#9B6BE0] font-semibold pt-0.5">{author}</div>}
+        <h3 className="text-sm font-extrabold text-[#F5F5F2] leading-snug">{title}</h3>
+        <p className="text-[11px] text-[#B9B9C0] leading-relaxed line-clamp-2">{subtitle}</p>
+        {author && <div className="text-[11px] text-[#F5B544] font-semibold pt-0.5">{author}</div>}
       </div>
       <button
         type="button"
         onClick={onStart}
-        className="w-full py-2 rounded-xl bg-[#9B6BE0] hover:bg-[#B184EE] text-[#15121B] text-xs font-extrabold transition cursor-pointer"
+        className="w-full py-2 rounded-xl bg-[#F5B544] hover:bg-[#FFC766] text-[#0A0A0C] text-xs font-extrabold transition cursor-pointer"
       >
         {ctaLabel}
       </button>
@@ -93,9 +93,9 @@ export interface TrendingSectionProps {
 
 export function TrendingSection({ categories, onSelectCategory }: TrendingSectionProps) {
   return (
-    <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-4 space-y-3 text-right">
-      <h3 className="text-xs font-extrabold text-[#F7F3FA] flex items-center gap-1.5">
-        <TrendingUp className="w-3.5 h-3.5 text-[#D66BA6]" />
+    <div className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-4 space-y-3 text-right">
+      <h3 className="text-xs font-extrabold text-[#F5F5F2] flex items-center gap-1.5">
+        <TrendingUp className="w-3.5 h-3.5 text-[#F5B544]" />
         <span>موضوعات داغ</span>
       </h3>
       <div className="flex flex-wrap gap-1.5">
@@ -104,11 +104,11 @@ export function TrendingSection({ categories, onSelectCategory }: TrendingSectio
             key={cat.id}
             type="button"
             onClick={() => onSelectCategory(cat.id)}
-            className="px-3 py-1.5 rounded-full bg-[#15121B] border border-[#382D42] hover:border-[#9B6BE0] text-[11px] font-semibold text-[#F7F3FA] transition cursor-pointer"
+            className="px-3 py-1.5 rounded-full bg-[#0A0A0C] border border-[#2A2A30] hover:border-[#F5B544] text-[11px] font-semibold text-[#F5F5F2] transition cursor-pointer"
           >
             <span>{cat.label}</span>
             {cat.count > 0 && (
-              <span className="text-[#AAA0B4] tabular-nums mr-1.5">{cat.count}</span>
+              <span className="text-[#B9B9C0] tabular-nums mr-1.5">{cat.count}</span>
             )}
           </button>
         ))}
@@ -215,23 +215,23 @@ export default function DiscoverySidebar({
       <TrendingSection categories={trendingCategories} onSelectCategory={onSelectCategory} />
 
       {/* Active Artists */}
-      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-4 space-y-2.5">
+      <div className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-extrabold text-[#F7F3FA] flex items-center gap-1.5">
-            <Users className="w-3.5 h-3.5 text-[#9B6BE0]" />
+          <h3 className="text-xs font-extrabold text-[#F5F5F2] flex items-center gap-1.5">
+            <Users className="w-3.5 h-3.5 text-[#F5B544]" />
             <span>هنرمندان فعال</span>
           </h3>
           <button
             type="button"
             onClick={onOpenCommunity}
-            className="text-[11px] font-semibold text-[#F0A7C8] hover:text-[#F7F3FA] cursor-pointer"
+            className="text-[11px] font-semibold text-[#FFD08A] hover:text-[#F5F5F2] cursor-pointer"
           >
             همه
           </button>
         </div>
 
         {activeArtists.length === 0 ? (
-          <p className="text-[11px] text-[#AAA0B4] leading-relaxed">
+          <p className="text-[11px] text-[#B9B9C0] leading-relaxed">
             اولین نفری باش که اجرای خود را در جامعه نوا منتشر می‌کند تا نامت اینجا بدرخشد.
           </p>
         ) : (
@@ -253,23 +253,23 @@ export default function DiscoverySidebar({
       </div>
 
       {/* Featured Radio Tracks */}
-      <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-4 space-y-2.5">
+      <div className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-extrabold text-[#F7F3FA] flex items-center gap-1.5">
-            <Radio className="w-3.5 h-3.5 text-[#D66BA6]" />
+          <h3 className="text-xs font-extrabold text-[#F5F5F2] flex items-center gap-1.5">
+            <Radio className="w-3.5 h-3.5 text-[#F5B544]" />
             <span>اجراهای منتخب رادیو</span>
           </h3>
           <button
             type="button"
             onClick={onOpenRadio}
-            className="text-[11px] font-semibold text-[#F0A7C8] hover:text-[#F7F3FA] cursor-pointer"
+            className="text-[11px] font-semibold text-[#FFD08A] hover:text-[#F5F5F2] cursor-pointer"
           >
             رادیو
           </button>
         </div>
 
         {featuredRadioTracks.length === 0 ? (
-          <p className="text-[11px] text-[#AAA0B4] leading-relaxed">
+          <p className="text-[11px] text-[#B9B9C0] leading-relaxed">
             آثاری که در تحلیل هوشمند امتیاز بالای ۹۰ بگیرند به رادیو نوا راه پیدا می‌کنند.
           </p>
         ) : (
@@ -283,13 +283,13 @@ export default function DiscoverySidebar({
                   onClick={() => onPlayTrack(track, featuredRadioTracks)}
                   className={`w-full flex items-center gap-2.5 p-2 rounded-xl border transition text-right cursor-pointer ${
                     active
-                      ? 'bg-[#292131] border-[#9B6BE0]/50'
-                      : 'bg-transparent border-transparent hover:bg-[#292131]'
+                      ? 'bg-[#1F1F24] border-[#F5B544]/50'
+                      : 'bg-transparent border-transparent hover:bg-[#1F1F24]'
                   }`}
                 >
                   <span
                     className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                      active ? 'bg-[#9B6BE0] text-[#15121B]' : 'bg-[#15121B] text-[#F0A7C8] border border-[#382D42]'
+                      active ? 'bg-[#F5B544] text-[#0A0A0C]' : 'bg-[#0A0A0C] text-[#FFD08A] border border-[#2A2A30]'
                     }`}
                   >
                     {active && isPlaying ? (
@@ -299,8 +299,8 @@ export default function DiscoverySidebar({
                     )}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-bold text-[#F7F3FA] truncate">{track.title}</div>
-                    <div className="text-[11px] text-[#AAA0B4] truncate">{track.artist}</div>
+                    <div className="text-xs font-bold text-[#F5F5F2] truncate">{track.title}</div>
+                    <div className="text-[11px] text-[#B9B9C0] truncate">{track.artist}</div>
                   </div>
                 </button>
               );

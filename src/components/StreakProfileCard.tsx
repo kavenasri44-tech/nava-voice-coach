@@ -39,12 +39,12 @@ export default function StreakProfileCard({
   const canBuyFreeze = streak.xp >= STREAK_FREEZE_COST_XP && streak.freezeCount < MAX_STREAK_FREEZES;
 
   return (
-    <div className="bg-[#221729] border border-white/10 rounded-2xl p-6 space-y-6 text-right">
+    <div className="bg-[#17171B] border border-white/10 rounded-2xl p-6 space-y-6 text-right">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
         <div className="space-y-1">
           <h3 className="text-base font-bold text-white flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-[#F0B6C2] shrink-0" />
+            <Trophy className="w-5 h-5 text-[#FFD9A0] shrink-0" />
             <span>استمرار، امتیاز و نشان‌های هنری</span>
           </h3>
           <p className="text-xs text-slate-400">
@@ -68,7 +68,7 @@ export default function StreakProfileCard({
           <button
             type="button"
             onClick={onOpenShare}
-            className="px-4 py-2 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition"
+            className="px-4 py-2 rounded-full bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>دعوت از دوستان</span>
@@ -77,7 +77,7 @@ export default function StreakProfileCard({
       </div>
 
       {/* 4-column single-elevation KPI strip */}
-      <div className="bg-[#160F1C] border border-white/10 rounded-xl grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x md:divide-x-reverse divide-white/10">
+      <div className="bg-[#101013] border border-white/10 rounded-xl grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x md:divide-x-reverse divide-white/10">
         <div className="p-4 space-y-1">
           <div className="text-[11px] text-slate-400 flex items-center gap-1">
             <Flame className="w-3.5 h-3.5 text-amber-400" />
@@ -91,7 +91,7 @@ export default function StreakProfileCard({
         </div>
         <div className="p-4 space-y-1">
           <div className="text-[11px] text-slate-400">مجموع امتیاز (XP)</div>
-          <div className="text-2xl font-black text-[#F0B6C2] tabular-nums">{streak.xp}</div>
+          <div className="text-2xl font-black text-[#FFD9A0] tabular-nums">{streak.xp}</div>
         </div>
         <div className="p-4 space-y-1">
           <div className="text-[11px] text-slate-400 flex items-center gap-1">
@@ -108,7 +108,7 @@ export default function StreakProfileCard({
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-bold text-white flex items-center gap-1.5">
-            <Award className="w-4 h-4 text-[#F0B6C2]" />
+            <Award className="w-4 h-4 text-[#FFD9A0]" />
             <span>سطح {levelInfo.level}: {levelInfo.title}</span>
           </span>
           <span className="text-slate-400 tabular-nums">
@@ -117,9 +117,9 @@ export default function StreakProfileCard({
               : 'بالاترین سطح استودیوی نوا'}
           </span>
         </div>
-        <div className="w-full h-2 bg-[#160F1C] rounded-full overflow-hidden">
+        <div className="w-full h-2 bg-[#101013] rounded-full overflow-hidden">
           <div
-            className="h-full bg-[#B84A69] transition-all duration-300"
+            className="h-full bg-[#F5B544] transition-all duration-300"
             style={{ width: `${Math.max(4, levelInfo.progressPct)}%` }}
           />
         </div>

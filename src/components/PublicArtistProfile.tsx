@@ -135,7 +135,7 @@ export default function PublicArtistProfile({
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.18 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-[#221729] border border-white/15 rounded-2xl p-5 sm:p-6 space-y-5 text-right shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-2xl bg-[#17171B] border border-white/15 rounded-2xl p-5 sm:p-6 space-y-5 text-right shadow-2xl max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
               <h2 className="text-sm font-extrabold text-white">پروفایل هنری عمومی</h2>
@@ -151,17 +151,17 @@ export default function PublicArtistProfile({
 
             {loading ? (
               <div className="py-12 flex flex-col items-center gap-2 text-xs text-slate-400">
-                <Loader2 className="w-6 h-6 animate-spin text-[#E9BE82]" />
+                <Loader2 className="w-6 h-6 animate-spin text-[#F5B544]" />
                 <span>در حال بارگذاری پروفایل هنری...</span>
               </div>
             ) : error ? (
               <div className="py-8 text-center text-xs text-rose-300">{error}</div>
             ) : profile ? (
               <>
-                <div className="h-24 -mx-5 sm:-mx-6 -mt-1 bg-gradient-to-l from-[#292131] via-[#9B6BE0]/25 to-[#D66BA6]/20 border-y border-[#382D42]" />
+                <div className="h-24 -mx-5 sm:-mx-6 -mt-1 bg-gradient-to-l from-[#1F1F24] via-[#F5B544]/25 to-[#F5B544]/20 border-y border-[#2A2A30]" />
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12">
                   <div className="flex items-end gap-4 min-w-0">
-                    <div className="ring-4 ring-[#211B29] rounded-full shrink-0">
+                    <div className="ring-4 ring-[#16161A] rounded-full shrink-0">
                       <LiteraryAvatar
                         avatarId={profile.avatarId}
                         displayName={profile.displayName}
@@ -169,16 +169,16 @@ export default function PublicArtistProfile({
                       />
                     </div>
                     <div className="space-y-1 min-w-0 pb-1">
-                      <h3 className="text-lg font-extrabold text-[#F7F3FA] truncate">
+                      <h3 className="text-lg font-extrabold text-[#F5F5F2] truncate">
                         {profile.displayName}
                       </h3>
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#AAA0B4]">
-                        <span className="text-[#F0A7C8] font-semibold">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#B9B9C0]">
+                        <span className="text-[#FFD08A] font-semibold">
                           {specialtyLabel(profile.specialty)}
                         </span>
                         {profile.favoriteInstrument && (
                           <span className="inline-flex items-center gap-1">
-                            <Music2 className="w-3 h-3 text-[#E9BE82]" />
+                            <Music2 className="w-3 h-3 text-[#F5B544]" />
                             {profile.favoriteInstrument}
                           </span>
                         )}
@@ -193,13 +193,13 @@ export default function PublicArtistProfile({
                       onClick={handleToggleFollow}
                       className={`px-5 py-2 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 ${
                         profile.isFollowing
-                          ? 'bg-white/10 hover:bg-white/15 border border-white/20 text-white'
-                          : 'bg-[#B84A69] hover:bg-[#A03A58] text-white'
+                          ? 'bg-white/10 hover:bg-white/15 border border-white/20 text-[#0A0A0C]'
+                          : 'bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C]'
                       }`}
                     >
                       {profile.isFollowing ? (
                         <>
-                          <UserCheck className="w-3.5 h-3.5 text-[#E9BE82]" />
+                          <UserCheck className="w-3.5 h-3.5 text-[#F5B544]" />
                           <span>دنبال می‌کنید</span>
                         </>
                       ) : (
@@ -213,26 +213,26 @@ export default function PublicArtistProfile({
                 </div>
 
                 {profile.bio && (
-                  <p className="text-xs text-slate-300 leading-relaxed bg-[#160F1C] border border-white/10 rounded-xl p-3.5">
+                  <p className="text-xs text-slate-300 leading-relaxed bg-[#101013] border border-white/10 rounded-xl p-3.5">
                     {profile.bio}
                   </p>
                 )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
-                  <div className="bg-[#160F1C] border border-white/10 rounded-xl py-3 px-2">
+                  <div className="bg-[#101013] border border-white/10 rounded-xl py-3 px-2">
                     <div className="text-lg font-black text-white tabular-nums">{profile.postsCount}</div>
                     <div className="text-[11px] text-slate-400">اجرای منتشرشده</div>
                   </div>
-                  <div className="bg-[#160F1C] border border-white/10 rounded-xl py-3 px-2">
-                    <div className="text-lg font-black text-[#E9BE82] tabular-nums">{profile.followersCount}</div>
+                  <div className="bg-[#101013] border border-white/10 rounded-xl py-3 px-2">
+                    <div className="text-lg font-black text-[#F5B544] tabular-nums">{profile.followersCount}</div>
                     <div className="text-[11px] text-slate-400">دنبال‌کننده</div>
                   </div>
-                  <div className="bg-[#160F1C] border border-white/10 rounded-xl py-3 px-2">
+                  <div className="bg-[#101013] border border-white/10 rounded-xl py-3 px-2">
                     <div className="text-lg font-black text-white tabular-nums">{profile.followingCount}</div>
                     <div className="text-[11px] text-slate-400">دنبال‌شده</div>
                   </div>
-                  <div className="bg-[#160F1C] border border-white/10 rounded-xl py-3 px-2">
-                    <div className="text-lg font-black text-[#F0B6C2] tabular-nums">{profile.totalLikes}</div>
+                  <div className="bg-[#101013] border border-white/10 rounded-xl py-3 px-2">
+                    <div className="text-lg font-black text-[#FFD9A0] tabular-nums">{profile.totalLikes}</div>
                     <div className="text-[11px] text-slate-400">مجموع پسندها</div>
                   </div>
                 </div>
@@ -240,7 +240,7 @@ export default function PublicArtistProfile({
                 <div className="space-y-3">
                   <h4 className="text-xs font-bold text-slate-200">اجراهای منتشرشده</h4>
                   {profile.posts.length === 0 ? (
-                    <div className="bg-[#160F1C] border border-white/10 rounded-xl p-5 text-center text-xs text-slate-400">
+                    <div className="bg-[#101013] border border-white/10 rounded-xl p-5 text-center text-xs text-slate-400">
                       هنوز اجرایی در پروفایل عمومی این هنرمند منتشر نشده است.
                     </div>
                   ) : (
@@ -248,7 +248,7 @@ export default function PublicArtistProfile({
                       {profile.posts.map((post) => (
                         <div
                           key={post.id}
-                          className="bg-[#160F1C] border border-white/10 rounded-xl p-3.5 space-y-2.5"
+                          className="bg-[#101013] border border-white/10 rounded-xl p-3.5 space-y-2.5"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -259,7 +259,7 @@ export default function PublicArtistProfile({
                                 <span>{formatCommunityRelativeTime(post.createdAt)}</span>
                               </div>
                             </div>
-                            <span className="inline-flex items-center gap-1 text-[10px] text-[#E9BE82] shrink-0">
+                            <span className="inline-flex items-center gap-1 text-[10px] text-[#F5B544] shrink-0">
                               {post.mediaType === 'video' ? <Video className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
                               <span>{post.mediaType === 'video' ? 'ویدئو' : 'صوت'}</span>
                             </span>
@@ -282,7 +282,7 @@ export default function PublicArtistProfile({
                               {post.likesCount}
                             </span>
                             <span className="inline-flex items-center gap-1">
-                              <MessageSquare className="w-3 h-3 text-[#E9BE82]" />
+                              <MessageSquare className="w-3 h-3 text-[#F5B544]" />
                               {post.commentsCount}
                             </span>
                           </div>

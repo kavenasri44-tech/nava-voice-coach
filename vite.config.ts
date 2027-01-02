@@ -3,14 +3,24 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { injectHomeSeo } from './shared/seo.ts';
 
 export default defineConfig(() => {
   return {
     plugins: [
+      {
+        // Prerender the home page's readable Persian content + FAQ JSON-LD into
+        // index.html (Cloudflare serves "/" as a static asset, so the worker's
+        // route SEO never runs for it). React replaces #root on first render.
+        name: 'nava-home-seo',
+        transformIndexHtml(html: string) {
+          return injectHomeSeo(html, 'https://studionava.ir');
+        },
+      },
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'prompt',
+        registerType: 'autoUpdate',
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
@@ -56,6 +66,7 @@ export default defineConfig(() => {
           globIgnores: ['**/assets/aistudio/**'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
+          skipWaiting: true,
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
