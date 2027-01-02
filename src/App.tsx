@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
-import { Flame, Coffee, AlertCircle, ShieldCheck, Share2, Download, Megaphone, User } from 'lucide-react';
+import React, { Component, Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
+import { Flame, Coffee, AlertCircle, Share2, Download, Megaphone, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import VoiceRecorder from './components/VoiceRecorder';
 import PracticeTexts, {
@@ -11,7 +11,8 @@ import type { UserPracticeStats } from './components/BrandShowcase';
 import SponsorSpace from './components/SponsorSpace';
 import AdBannerSlot from './components/AdBannerSlot';
 import type { AuthSuccessPayload } from './components/AuthModal';
-import { OfflineIndicator, PWAUpdateBanner } from './components/PWAInstallButton';
+import PWAUpdateBanner from './components/PWAUpdateBanner';
+import OfflineIndicator from './components/OfflineIndicator';
 import StreakBar from './components/StreakBar';
 import PoeticAtmosphere from './components/PoeticAtmosphere';
 import PoeticVerseRibbon from './components/PoeticVerseRibbon';
@@ -25,7 +26,8 @@ import {
   NavigationSidebar,
 } from './components/AppShellChrome';
 import DiscoverySidebar from './components/DiscoverySidebar';
-import { DiscoverView, SocialHomeView } from './components/SocialHomeView';
+import { DiscoverView } from './components/SocialHomeView';
+import RedesignedHome from './components/RedesignedHome';
 import PublicArtistProfile from './components/PublicArtistProfile';
 import CommunityComposerModal from './components/CommunityComposerModal';
 import type { CommunityCategoryFilter, CommunityPost } from '../shared/community';
@@ -74,24 +76,70 @@ function TabLoadingFallback() {
     <div
       role="status"
       aria-live="polite"
-      className="bg-[#211B29] border border-[#382D42] rounded-2xl p-8 sm:p-10 flex flex-col items-center justify-center gap-3 min-h-[220px]"
+      className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-8 sm:p-10 flex flex-col items-center justify-center gap-3 min-h-[220px]"
     >
-      <div className="w-8 h-8 rounded-full border-2 border-[#9B6BE0]/30 border-t-[#9B6BE0] animate-spin" />
-      <p className="text-xs text-[#AAA0B4]">در حال آماده‌سازی بخش...</p>
+      <div className="w-8 h-8 rounded-full border-2 border-[#F5B544]/30 border-t-[#F5B544] animate-spin" />
+      <p className="text-xs text-[#B9B9C0]">در حال آماده‌سازی بخش...</p>
     </div>
   );
 }
-import { PracticeText, AnalysisResult, AnalysisHistoryEntry, UserProfile, RadioBroadcastTrack } from './types';
-import { CORNER_WEEP_EXERCISES, PRACTICE_TEXTS } from './data';
+
+class RadioErrorBoundary extends Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  declare props: { children: React.ReactNode };
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error('Radio section failed to render:', error);
+  }
+  render() {
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <div role="alert" className="bg-[#16161A] border border-rose-500/35 rounded-2xl p-6 sm:p-8 text-center space-y-3">
+        <h2 className="text-base font-extrabold text-[#F5F5F2]">رادیو نوا بارگذاری نشد</h2>
+        <p className="text-xs text-[#B9B9C0] leading-6">
+          در نمایش بخش رادیو خطایی رخ داد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید؛ بقیه بخش‌های سایت در دسترس‌اند.
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold cursor-pointer"
+        >
+          تلاش دوباره
+        </button>
+      </div>
+    );
+  }
+}
+
+function RadioLoadingFallback() {
+  return (
+    <div role="status" aria-live="polite" className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-6 space-y-4">
+      <p className="text-xs text-[#B9B9C0]">در حال بارگذاری رادیو نوا...</p>
+      <div className="animate-pulse space-y-3" aria-hidden="true">
+        <div className="h-5 w-2/3 rounded-lg bg-[#2A2A30]/70" />
+        <div className="h-4 w-1/2 rounded-lg bg-[#2A2A30]/50" />
+        <div className="h-28 rounded-2xl bg-[#0A0A0C]/80 border border-[#2A2A30]/60" />
+        <div className="h-10 w-44 rounded-xl bg-[#2A2A30]/60" />
+      </div>
+    </div>
+  );
+}
+
 import {
-  DEFAULT_SITE_CONFIG,
-  sanitizeSafeUrl,
-  SiteConfig,
   TELEGRAM_CHANNEL_URL,
   TELEGRAM_SUPPORT_HANDLE,
   TELEGRAM_SUPPORT_URL,
   YOUTUBE_CHANNEL_URL,
-} from '../shared/siteConfig';
+  INSTAGRAM_URL,
+} from './config/community';
+import { PracticeText, AnalysisResult, AnalysisHistoryEntry, UserProfile, RadioBroadcastTrack } from './types';
+import { CORNER_WEEP_EXERCISES, PRACTICE_TEXTS } from './data';
+import { DEFAULT_SITE_CONFIG, sanitizeSafeUrl, SiteConfig } from '../shared/siteConfig';
 import { DynamicPracticeItem, WeeklyContentBundle } from '../shared/adminAgent';
 import {
   applyStreakActivity,
@@ -233,6 +281,21 @@ function NavaAppShell() {
   const [activeTab, setActiveTab] = useState<StudioTab>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      const path = window.location.pathname.replace(/\/+$/, '') || '/';
+      const pathTabs: Record<string, StudioTab> = {
+        '/hafez': 'fun',
+        '/voice-card': 'fun',
+        '/challenge': 'challenge',
+        '/studio': 'practice',
+        '/coaches': 'coach',
+        '/radio': 'radio',
+        '/community': 'community',
+        '/discover': 'discover',
+        '/karaoke': 'karaoke',
+        '/voice-warmup': 'breath',
+      };
+      if (pathTabs[path]) return pathTabs[path];
+      if (path.startsWith('/radio/episode/')) return 'radio';
       if (params.get('admin') === '1' || window.location.hash === '#admin') return 'admin';
       if (params.get('community') === '1' || window.location.hash === '#community') return 'community';
       if (params.get('fun')) return 'fun';
@@ -251,6 +314,9 @@ function NavaAppShell() {
     if (typeof window !== 'undefined') {
       const funParam = new URLSearchParams(window.location.search).get('fun');
       if (funParam === 'art' || funParam === 'vibe' || funParam === 'hafez') return funParam;
+      const path = window.location.pathname.replace(/\/+$/, '');
+      if (path === '/voice-card') return 'vibe';
+      if (path === '/hafez') return 'hafez';
     }
     return 'hafez';
   });
@@ -845,13 +911,13 @@ function NavaAppShell() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const showDiscoverySidebar = activeTab === 'home' || activeTab === 'discover' || activeTab === 'community';
+  const showDiscoverySidebar = activeTab === 'discover' || activeTab === 'community';
 
   return (
     <div
       id="app-root"
-      className={`relative min-h-screen bg-[#15121B] text-[#F7F3FA] font-sans antialiased text-right selection:bg-[#9B6BE0]/35 ${
-        currentTrack ? 'pb-36 md:pb-24' : 'pb-20 lg:pb-10'
+      className={`relative min-h-screen bg-[#0A0A0C] text-[#F5F5F2] font-sans antialiased text-right selection:bg-[#F5B544]/35 ${
+        activeTab === 'admin' ? 'pb-20 lg:pb-10' : 'pb-40 md:pb-28'
       }`}
     >
       <PoeticAtmosphere />
@@ -902,8 +968,8 @@ function NavaAppShell() {
           ) : (
             <>
               {siteConfig.announcementEnabled && siteConfig.announcementText && (
-                <div className="bg-[#211B29] border border-[#9B6BE0]/35 rounded-2xl px-4 py-3 flex items-center gap-2.5 text-xs text-[#F7F3FA]">
-                  <Megaphone className="w-4 h-4 text-[#F0A7C8] shrink-0" />
+                <div className="bg-[#16161A] border border-[#F5B544]/35 rounded-2xl px-4 py-3 flex items-center gap-2.5 text-xs text-[#F5F5F2]">
+                  <Megaphone className="w-4 h-4 text-[#FFD08A] shrink-0" />
                   <span className="leading-relaxed">{siteConfig.announcementText}</span>
                 </div>
               )}
@@ -920,19 +986,15 @@ function NavaAppShell() {
                       transition={{ duration: 0.2 }}
                       className="space-y-6"
                     >
-                      <SocialHomeView
+                      <RedesignedHome
                         communityPosts={communityPosts}
                         loadingPosts={loadingCommunity}
                         radioTracks={radioTracks}
                         featuredChallenge={featuredWeeklyChallenge}
                         weeklyTip={weeklyContent?.weeklyTip || ''}
                         currentUserId={currentUser?.id}
-                        onStartStudio={() => navigateToStudio('practice')}
+                        onNavigate={navigateToStudio}
                         onPublish={handleOpenPublish}
-                        onOpenDiscover={() => navigateToStudio('discover')}
-                        onOpenCommunity={() => navigateToStudio('community')}
-                        onOpenRadio={() => navigateToStudio('radio')}
-                        onOpenChallenge={() => navigateToStudio('challenge')}
                         onOpenFun={(mode) => {
                           setFunMode(mode);
                           navigateToStudio('fun');
@@ -1002,31 +1064,31 @@ function NavaAppShell() {
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* WARMUPS SECTION */}
                 <div className="lg:col-span-1 space-y-6">
-                  <div className="bg-[#221729]/90 backdrop-blur-sm border border-[#F3E6DA]/12 rounded-3xl p-5 relative overflow-hidden">
-                    <h3 className="font-poem text-lg font-bold text-[#E9BE82] mb-2.5 flex items-center gap-2">
-                      <Coffee className="w-4 h-4 text-[#E9BE82]" />
+                  <div className="bg-[#17171B]/90 backdrop-blur-sm border border-[#E8E8EA]/12 rounded-3xl p-5 relative overflow-hidden">
+                    <h3 className="font-poem text-lg font-bold text-[#F5B544] mb-2.5 flex items-center gap-2">
+                      <Coffee className="w-4 h-4 text-[#F5B544]" />
                       <span>مراقبتِ مهربانانه از حنجره</span>
                     </h3>
-                    <p className="text-xs text-[#D8CAD6] leading-[1.9] text-right">
+                    <p className="text-xs text-[#D9D9DE] leading-[1.9] text-right">
                       صدایت سازِ لطیفی‌ست؛ پیش از شروع خوانش یا آواز، یک لیوان آب ولرم یا دمنوش گرم بنوش تا نفست نرم‌تر و طنینِ صدایت دلنشین‌تر شود.
                     </p>
                   </div>
 
-                  <div className="bg-[#221729]/90 backdrop-blur-sm border border-[#F3E6DA]/12 rounded-3xl p-5">
-                    <h3 className="font-poem text-lg font-bold text-[#FAF3EA] mb-4 flex items-center gap-2">
-                      <Flame className="w-4 h-4 text-[#F0B6C2]" />
+                  <div className="bg-[#17171B]/90 backdrop-blur-sm border border-[#E8E8EA]/12 rounded-3xl p-5">
+                    <h3 className="font-poem text-lg font-bold text-[#F5F5F2] mb-4 flex items-center gap-2">
+                      <Flame className="w-4 h-4 text-[#FFD9A0]" />
                       <span>آماده‌سازی آرامِ صدا</span>
                     </h3>
                     <div className="space-y-3">
                       {CORNER_WEEP_EXERCISES.map((item, idx) => (
-                        <div key={idx} className="bg-[#160F1C]/80 border border-[#F3E6DA]/10 p-3.5 rounded-2xl hover:border-[#E9BE82]/35 transition">
+                        <div key={idx} className="bg-[#101013]/80 border border-[#E8E8EA]/10 p-3.5 rounded-2xl hover:border-[#F5B544]/35 transition">
                           <div className="flex items-center justify-between gap-2 mb-1">
-                            <h4 className="text-xs font-bold text-[#FAF3EA]">{item.title}</h4>
-                            <span className="text-[11px] font-medium text-[#E9BE82] tabular-nums shrink-0">
+                            <h4 className="text-xs font-bold text-[#F5F5F2]">{item.title}</h4>
+                            <span className="text-[11px] font-medium text-[#F5B544] tabular-nums shrink-0">
                               {item.duration}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#B9A7B8] leading-relaxed mt-1 text-right">{item.desc}</p>
+                          <p className="text-[11px] text-[#C2C2C9] leading-relaxed mt-1 text-right">{item.desc}</p>
                         </div>
                       ))}
                     </div>
@@ -1328,17 +1390,17 @@ function NavaAppShell() {
                   />
                 ) : (
                   <div className="space-y-6">
-                    <div className="bg-[#211B29] border border-[#382D42] rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-right">
+                    <div className="bg-[#16161A] border border-[#2A2A30] rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-right">
                       <div className="space-y-1.5">
-                        <h2 className="text-xl font-black text-[#F7F3FA]">کتابخانه شخصی و پروفایل هنری</h2>
-                        <p className="text-xs text-[#AAA0B4] leading-relaxed max-w-xl">
+                        <h2 className="text-xl font-black text-[#F5F5F2]">کتابخانه شخصی و پروفایل هنری</h2>
+                        <p className="text-xs text-[#B9B9C0] leading-relaxed max-w-xl">
                           برای همگام‌سازی تمرین‌ها، انتشار اجرا، انتخاب آواتار مشاهیر و داشتن صفحه هنری عمومی، وارد حساب نوا شوید.
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => setIsAuthModalOpen(true)}
-                        className="px-5 py-2.5 rounded-full bg-[#9B6BE0] hover:bg-[#B184EE] text-[#15121B] text-xs font-extrabold flex items-center gap-2 shrink-0 cursor-pointer"
+                        className="px-5 py-2.5 rounded-full bg-[#F5B544] hover:bg-[#FFC766] text-[#0A0A0C] text-xs font-extrabold flex items-center gap-2 shrink-0 cursor-pointer"
                       >
                         <User className="w-4 h-4" />
                         <span>ورود / ثبت‌نام</span>
@@ -1357,13 +1419,15 @@ function NavaAppShell() {
               exit={{ opacity: 0, y: -15 }}
               transition={{ duration: 0.2 }}
             >
-              <Suspense fallback={<TabLoadingFallback />}>
+              <RadioErrorBoundary>
+              <Suspense fallback={<RadioLoadingFallback />}>
                 <RadioStation
                   authToken={authToken}
                   defaultSenderName={currentUser?.displayName || ''}
                   onRequireAuth={() => setIsAuthModalOpen(true)}
                 />
               </Suspense>
+              </RadioErrorBoundary>
             </motion.div>
           )}
                 </AnimatePresence>
@@ -1403,68 +1467,66 @@ function NavaAppShell() {
       </div>
 
       {/* QUIET POETIC FOOTER */}
-      <footer className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 border-t border-[#F3E6DA]/12 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#B9A7B8]">
-        <p className="font-poem text-base text-[#ECE1E8]">نوا · تنها نواست که می‌ماند — خانه رایگان شعر، آواز و ساز</p>
+      <footer className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 border-t border-[#E8E8EA]/12 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#C2C2C9]">
+        <p className="font-poem text-base text-[#E8E8EA]">نوا · تنها نواست که می‌ماند — خانه رایگان شعر، آواز و ساز</p>
         <div className="flex flex-wrap items-center justify-center gap-4">
           <a
             href={TELEGRAM_CHANNEL_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[#8CD4F5] hover:text-[#FAF3EA] transition font-semibold"
+            className="text-[#FFD08A] hover:text-[#F5F5F2] transition font-semibold"
           >
-            کانال تلگرام نوا
+            کانال تلگرام نوا <span dir="ltr" className="font-mono">@studonava</span>
           </a>
-          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+          <span aria-hidden="true" className="text-[#E8E8EA]/25">·</span>
           <a
             href={sanitizeSafeUrl(siteConfig.youtubeChannelUrl, YOUTUBE_CHANNEL_URL) || YOUTUBE_CHANNEL_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[#F0B6C2] hover:text-[#FAF3EA] transition font-semibold"
+            className="text-[#FFD9A0] hover:text-[#F5F5F2] transition font-semibold"
           >
             کانال یوتیوب نوا
           </a>
-          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+          <span aria-hidden="true" className="text-[#E8E8EA]/25">·</span>
+          <a
+            href={INSTAGRAM_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#FFD08A] hover:text-[#F5F5F2] transition font-semibold"
+          >
+            اینستاگرام نوا
+          </a>
+          <span aria-hidden="true" className="text-[#E8E8EA]/25">·</span>
           <a
             href={sanitizeSafeUrl(siteConfig.adContactUrl, TELEGRAM_SUPPORT_URL) || TELEGRAM_SUPPORT_URL}
             target="_blank"
             rel="noopener noreferrer"
-            dir="ltr"
-            className="font-mono text-[#E9BE82] hover:text-[#FAF3EA] transition"
+            className="text-[#F5B544] hover:text-[#F5F5F2] transition font-semibold"
           >
-            {siteConfig.adContactHandle || TELEGRAM_SUPPORT_HANDLE}
+            پشتیبانی تلگرام <span dir="ltr" className="font-mono">{siteConfig.adContactHandle || TELEGRAM_SUPPORT_HANDLE}</span>
           </a>
-          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+          <span aria-hidden="true" className="text-[#E8E8EA]/25">·</span>
           <button
             type="button"
             onClick={() => setIsShareModalOpen(true)}
-            className="inline-flex items-center gap-1.5 text-emerald-300 hover:text-[#FAF3EA] transition font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[#FFD08A] hover:text-[#F5F5F2] transition font-semibold cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>معرفی به دوستان</span>
           </button>
-          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
+          <span aria-hidden="true" className="text-[#E8E8EA]/25">·</span>
           <button
             type="button"
             onClick={() => setIsLogoModalOpen(true)}
-            className="inline-flex items-center gap-1.5 text-[#E9BE82] hover:text-[#FAF3EA] transition font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[#F5B544] hover:text-[#F5F5F2] transition font-semibold cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>دانلود لوگو</span>
           </button>
-          <span aria-hidden="true" className="text-[#F3E6DA]/25">·</span>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('admin');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className={`inline-flex items-center gap-1.5 transition font-semibold cursor-pointer ${
-              activeTab === 'admin' ? 'text-[#FAF3EA]' : 'text-[#B9A7B8] hover:text-[#FAF3EA]'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-[#E9BE82]" />
-            <span>پنل مدیریت</span>
-          </button>
+          <span aria-hidden="true" className="text-[#E8E8EA]/25">·</span>
+          <a href="/?admin=1" className="text-[#C2C2C9] hover:text-[#F5F5F2] transition font-semibold">
+            ورود مدیریت
+          </a>
         </div>
       </footer>
 
@@ -1502,9 +1564,9 @@ function NavaAppShell() {
             transition={{ duration: 0.18 }}
             role="status"
             aria-live="polite"
-            className="fixed bottom-24 left-4 md:left-5 z-50 bg-[#211B29]/95 backdrop-blur-md border border-[#9B6BE0]/50 text-[#F7F3FA] text-xs font-bold px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2 max-w-xs"
+            className="fixed bottom-24 left-4 md:left-5 z-50 bg-[#16161A]/95 backdrop-blur-md border border-[#F5B544]/50 text-[#F5F5F2] text-xs font-bold px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2 max-w-xs"
           >
-            <Flame className="w-4 h-4 text-[#F0A7C8] shrink-0" />
+            <Flame className="w-4 h-4 text-[#FFD08A] shrink-0" />
             <span className="leading-relaxed">{xpToast}</span>
           </motion.div>
         )}
@@ -1539,7 +1601,9 @@ function NavaAppShell() {
         />
       )}
 
-      <GlobalAudioPlayer />
+      {activeTab !== 'admin' && (
+        <GlobalAudioPlayer radioTracks={radioTracks} onOpenRadio={() => navigateToStudio('radio')} />
+      )}
       <MobileBottomNav
         activeTab={activeTab}
         onNavigate={navigateToStudio}

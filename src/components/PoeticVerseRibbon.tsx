@@ -87,12 +87,12 @@ export default function PoeticVerseRibbon({ onPracticeVerse }: PoeticVerseRibbon
   return (
     <section
       aria-label="بیت الهام‌بخش لحظه"
-      className="relative overflow-hidden rounded-3xl border border-[#F3E6DA]/12 bg-gradient-to-l from-[#2A1C32]/90 via-[#211629]/90 to-[#2B1B2E]/90 px-6 py-5 sm:px-8 sm:py-6"
+      className="relative overflow-hidden rounded-3xl border border-[#E8E8EA]/12 bg-gradient-to-l from-[#2A1C32]/90 via-[#211629]/90 to-[#2B1B2E]/90 px-6 py-5 sm:px-8 sm:py-6"
     >
       {/* Subtle warm candlelit rim glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-l from-transparent via-[#E9BE82]/50 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-l from-transparent via-[#F5B544]/50 to-transparent"
       />
       <div
         aria-hidden="true"
@@ -102,13 +102,13 @@ export default function PoeticVerseRibbon({ onPracticeVerse }: PoeticVerseRibbon
 
       <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="space-y-2 text-right flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#E9BE82]">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#F5B544]">
             <Feather className="w-3.5 h-3.5 shrink-0" />
             <span className="font-semibold">بیتِ لحظه</span>
-            <span aria-hidden="true" className="text-[#F3E6DA]/30">·</span>
-            <span className="text-[#D8CAD6]">{current.poet}</span>
-            <span aria-hidden="true" className="text-[#F3E6DA]/30">·</span>
-            <span className="text-[#B9A7B8]">{current.mood}</span>
+            <span aria-hidden="true" className="text-[#E8E8EA]/30">·</span>
+            <span className="text-[#D9D9DE]">{current.poet}</span>
+            <span aria-hidden="true" className="text-[#E8E8EA]/30">·</span>
+            <span className="text-[#C2C2C9]">{current.mood}</span>
           </div>
 
           <AnimatePresence mode="wait">
@@ -118,7 +118,7 @@ export default function PoeticVerseRibbon({ onPracticeVerse }: PoeticVerseRibbon
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-              className="font-poem text-xl sm:text-2xl leading-[1.85] text-[#FAF3EA] whitespace-pre-line text-balance"
+              className="font-poem text-xl sm:text-2xl leading-[1.85] text-[#F5F5F2] whitespace-pre-line text-balance"
             >
               {current.couplet}
             </motion.blockquote>
@@ -129,18 +129,18 @@ export default function PoeticVerseRibbon({ onPracticeVerse }: PoeticVerseRibbon
           <button
             type="button"
             onClick={handleNext}
-            className="px-4 py-2 rounded-full bg-[#160F1C]/80 hover:bg-[#33243B] border border-[#F3E6DA]/15 text-[#ECE1E8] text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-4 py-2 rounded-full bg-[#101013]/80 hover:bg-[#26262C] border border-[#E8E8EA]/15 text-[#E8E8EA] text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-[#E9BE82]" />
+            <RefreshCw className="w-3.5 h-3.5 text-[#F5B544]" />
             <span>بیت دیگر</span>
           </button>
 
           <button
             type="button"
             onClick={handlePractice}
-            className="px-4 py-2 rounded-full bg-[#B84A69]/20 hover:bg-[#B84A69]/35 border border-[#E2859B]/45 text-[#FAF3EA] text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-4 py-2 rounded-full bg-[#F5B544]/20 hover:bg-[#F5B544]/35 border border-[#FFD08A]/45 text-[#F5F5F2] text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Mic className="w-3.5 h-3.5 text-[#F0B6C2]" />
+            <Mic className="w-3.5 h-3.5 text-[#FFD9A0]" />
             <span>دکلمه این بیت</span>
           </button>
         </div>

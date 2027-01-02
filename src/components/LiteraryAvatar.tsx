@@ -31,7 +31,7 @@ export default function LiteraryAvatar({
         role="img"
         aria-label={`آواتار ${avatar.name}`}
         style={getAvatarSpriteStyle(avatar)}
-        className={`${sizeClass} shrink-0 bg-[#1D1229] border border-[#E9BE82]/35 shadow-inner overflow-hidden ${className}`}
+        className={`${sizeClass} shrink-0 bg-[#1D1229] border border-[#F5B544]/35 shadow-inner overflow-hidden ${className}`}
       />
     );
   }
@@ -39,7 +39,7 @@ export default function LiteraryAvatar({
   return (
     <div
       aria-label={`نشان نام ${displayName}`}
-      className={`${sizeClass} bg-gradient-to-br from-[#B84A69] to-[#5B1FA8] text-white font-black flex items-center justify-center shrink-0 ${className}`}
+      className={`${sizeClass} bg-gradient-to-br from-[#F5B544] to-[#5B1FA8] text-white font-black flex items-center justify-center shrink-0 ${className}`}
     >
       {displayName.trim().slice(0, 1) || 'ن'}
     </div>

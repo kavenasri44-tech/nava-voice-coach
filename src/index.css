@@ -1,67 +1,66 @@
-@import url('https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Vazirmatn:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Vazirmatn", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-poem: "Amiri", "Vazirmatn", Georgia, serif;
+  --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+  --font-poem: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   /* NAVA Dark Social Music Platform Tokens */
-  --color-slate-950: #15121B;
-  --color-slate-900: #211B29;
-  --color-slate-800: #292131;
-  --color-slate-700: #382D42;
-  --color-slate-400: #AAA0B4;
-  --color-slate-300: #CEC6D6;
-  --color-slate-200: #EAE4F0;
-  --color-indigo-600: #9B6BE0;
-  --color-indigo-500: #B184EE;
-  --color-indigo-400: #D66BA6;
+  --color-slate-950: #0A0A0C;
+  --color-slate-900: #16161A;
+  --color-slate-800: #1F1F24;
+  --color-slate-700: #2A2A30;
+  --color-slate-400: #B9B9C0;
+  --color-slate-300: #D9D9DE;
+  --color-slate-200: #E8E8EA;
+  --color-indigo-600: #F5B544;
+  --color-indigo-500: #FFC766;
+  --color-indigo-400: #F5B544;
 
   /* Explicit NAVA Semantic Variables */
-  --color-nava-bg: #15121B;
-  --color-nava-surface: #211B29;
-  --color-nava-elevated: #292131;
-  --color-nava-purple: #9B6BE0;
-  --color-nava-pink: #D66BA6;
-  --color-nava-highlight: #F0A7C8;
-  --color-nava-text: #F7F3FA;
-  --color-nava-muted: #AAA0B4;
-  --color-nava-border: #382D42;
+  --color-nava-bg: #0A0A0C;
+  --color-nava-surface: #16161A;
+  --color-nava-elevated: #1F1F24;
+  --color-nava-purple: #F5B544;
+  --color-nava-pink: #F5B544;
+  --color-nava-highlight: #FFD08A;
+  --color-nava-text: #F5F5F2;
+  --color-nava-muted: #B9B9C0;
+  --color-nava-border: #2A2A30;
 }
 
 :root {
   color-scheme: dark;
-  --nava-bg: #15121B;
-  --nava-surface: #211B29;
-  --nava-elevated: #292131;
-  --nava-purple: #9B6BE0;
-  --nava-pink: #D66BA6;
-  --nava-highlight: #F0A7C8;
-  --nava-text: #F7F3FA;
-  --nava-muted: #AAA0B4;
-  --nava-border: #382D42;
+  --nava-bg: #0A0A0C;
+  --nava-surface: #16161A;
+  --nava-elevated: #1F1F24;
+  --nava-purple: #F5B544;
+  --nava-pink: #F5B544;
+  --nava-highlight: #FFD08A;
+  --nava-text: #F5F5F2;
+  --nava-muted: #B9B9C0;
+  --nava-border: #2A2A30;
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: #15121B;
-  color: #F7F3FA;
+  background-color: #0A0A0C;
+  color: #F5F5F2;
   overflow-x: clip;
 }
 
 body {
-  background-color: #15121B;
+  background-color: #0A0A0C;
   background-image:
-    radial-gradient(ellipse 70% 42% at 88% -8%, rgba(155, 107, 224, 0.12), transparent 60%),
-    radial-gradient(ellipse 58% 36% at 12% 4%, rgba(214, 107, 166, 0.08), transparent 58%);
+    radial-gradient(ellipse 70% 42% at 88% -8%, rgba(245, 181, 68, 0.07), transparent 60%);
   background-attachment: fixed;
-  color: #F7F3FA;
+  color: #F5F5F2;
   overflow-x: clip;
 }
 
 .font-poem {
-  font-family: "Amiri", "Vazirmatn", Georgia, serif;
+  font-family: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
 }
 
 .tabular-nums {
@@ -156,11 +155,11 @@ body {
   background: transparent;
 }
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background: #382D42;
+  background: #2A2A30;
   border-radius: 9999px;
 }
 .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-  background: #9B6BE0;
+  background: #F5B544;
 }
 
 /* Sleek audio range input */
@@ -173,7 +172,7 @@ body {
 .nava-range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 9999px;
-  background: #382D42;
+  background: #2A2A30;
 }
 .nava-range::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -182,20 +181,20 @@ body {
   width: 12px;
   height: 12px;
   border-radius: 9999px;
-  background: #F0A7C8;
-  border: 2px solid #15121B;
+  background: #FFD08A;
+  border: 2px solid #0A0A0C;
 }
 .nava-range::-moz-range-track {
   height: 4px;
   border-radius: 9999px;
-  background: #382D42;
+  background: #2A2A30;
 }
 .nava-range::-moz-range-thumb {
   width: 12px;
   height: 12px;
   border-radius: 9999px;
-  background: #F0A7C8;
-  border: 2px solid #15121B;
+  background: #FFD08A;
+  border: 2px solid #0A0A0C;
 }
 
 /* Clean executive white-paper layout when printing Progress Report */
@@ -247,3 +246,49 @@ body {
   }
 }
 
+
+/* ===== Redesign: dark minimal, single amber accent, lively motion ===== */
+@keyframes nava-rise-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.nava-rise {
+  animation: nava-rise-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--rise-delay, 0ms);
+}
+@keyframes nava-live-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(245, 181, 68, 0.45); }
+  70% { box-shadow: 0 0 0 7px rgba(245, 181, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 181, 68, 0); }
+}
+.nava-live-dot { animation: nava-live-pulse 1.8s ease-out infinite; }
+@keyframes nava-hero-wave {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.nava-hero-bar {
+  transform-origin: center;
+  animation: nava-hero-wave 1.6s ease-in-out infinite;
+}
+.nava-card {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease, border-color 0.25s ease;
+}
+.nava-card:hover { transform: translateY(-3px); }
+.nava-card .nava-card-play {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.nava-card:hover .nava-card-play,
+.nava-card:focus-visible .nava-card-play { opacity: 1; transform: translateY(0); }
+@media (hover: none) {
+  .nava-card .nava-card-play { opacity: 1; transform: none; }
+}
+.nava-row-scroll { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.nava-row-scroll::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .nava-rise, .nava-live-dot, .nava-hero-bar { animation: none !important; }
+  .nava-card, .nava-card .nava-card-play { transition: none !important; }
+  .nava-card:hover { transform: none; }
+  html { scroll-behavior: auto; }
+}

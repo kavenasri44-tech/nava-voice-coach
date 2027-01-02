@@ -274,7 +274,7 @@ export default function CommunityComposerModal({
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.18 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-[#221729] border border-white/15 rounded-2xl p-5 sm:p-6 space-y-4 text-right shadow-2xl max-h-[92vh] overflow-y-auto"
+            className="w-full max-w-lg bg-[#17171B] border border-white/15 rounded-2xl p-5 sm:p-6 space-y-4 text-right shadow-2xl max-h-[92vh] overflow-y-auto"
           >
             <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
               <div>
@@ -317,8 +317,8 @@ export default function CommunityComposerModal({
                     }}
                     className={`py-2.5 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                       active
-                        ? 'bg-[#B84A69]/25 border-[#E2859B] text-white'
-                        : 'bg-[#160F1C] border-white/10 text-slate-300 hover:border-white/25'
+                        ? 'bg-[#F5B544]/25 border-[#FFD08A] text-white'
+                        : 'bg-[#101013] border-white/10 text-slate-300 hover:border-white/25'
                     }`}
                   >
                     {opt.icon}
@@ -329,10 +329,10 @@ export default function CommunityComposerModal({
             </div>
 
             {/* Media Capture / Upload Box */}
-            <div className="bg-[#160F1C] border border-white/10 rounded-2xl p-4 space-y-3">
+            <div className="bg-[#101013] border border-white/10 rounded-2xl p-4 space-y-3">
               {source === 'record' && !previewUrl && (
                 <div className="flex flex-col items-center gap-3 py-3">
-                  <div className="text-sm font-mono text-[#E9BE82] tabular-nums">
+                  <div className="text-sm font-mono text-[#F5B544] tabular-nums">
                     {formatCommunityDuration(recordSeconds)} / 3:00
                   </div>
                   {isRecording ? (
@@ -348,7 +348,7 @@ export default function CommunityComposerModal({
                     <button
                       type="button"
                       onClick={startRecording}
-                      className="px-5 py-2.5 rounded-full bg-[#B84A69] hover:bg-[#A03A58] text-white text-xs font-bold flex items-center gap-2 cursor-pointer"
+                      className="px-5 py-2.5 rounded-full bg-[#F5B544] hover:bg-[#D99A2B] text-[#0A0A0C] text-xs font-bold flex items-center gap-2 cursor-pointer"
                     >
                       <Mic className="w-4 h-4" />
                       <span>شروع ضبط صدا</span>
@@ -373,9 +373,9 @@ export default function CommunityComposerModal({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-5 py-2.5 rounded-full bg-[#B84A69]/20 hover:bg-[#B84A69]/35 border border-[#E2859B]/50 text-[#FAF3EA] text-xs font-bold flex items-center gap-2 cursor-pointer"
+                    className="px-5 py-2.5 rounded-full bg-[#F5B544]/20 hover:bg-[#F5B544]/35 border border-[#FFD08A]/50 text-[#F5F5F2] text-xs font-bold flex items-center gap-2 cursor-pointer"
                   >
-                    <Upload className="w-4 h-4 text-[#E9BE82]" />
+                    <Upload className="w-4 h-4 text-[#F5B544]" />
                     <span>{source === 'video' ? 'انتخاب فایل ویدئو' : 'انتخاب فایل صوتی'}</span>
                   </button>
                   <p className="text-[11px] text-slate-400">
@@ -430,7 +430,7 @@ export default function CommunityComposerModal({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="مثلاً: اجرای کوتاهی از غزل حافظ یا بداهه سه‌تار"
-                  className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2 text-xs text-white outline-none"
+                  className="w-full bg-[#101013] border border-white/15 focus:border-[#F5B544] rounded-xl px-3.5 py-2 text-xs text-white outline-none"
                 />
               </div>
 
@@ -446,8 +446,8 @@ export default function CommunityComposerModal({
                       onClick={() => setCategory(cat)}
                       className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
                         category === cat
-                          ? 'bg-[#B84A69]/25 border-[#E2859B] text-white'
-                          : 'bg-[#160F1C] border-white/10 text-slate-300 hover:border-white/25'
+                          ? 'bg-[#F5B544]/25 border-[#FFD08A] text-white'
+                          : 'bg-[#101013] border-white/10 text-slate-300 hover:border-white/25'
                       }`}
                     >
                       {COMMUNITY_CATEGORY_LABELS[cat]}
@@ -466,7 +466,7 @@ export default function CommunityComposerModal({
                   value={caption}
                   onChange={(e) => setCaption(e.target.value)}
                   placeholder="درباره قطعه، دستگاه یا حال‌وهوای اجرا بنویسید..."
-                  className="w-full bg-[#160F1C] border border-white/15 focus:border-[#B84A69] rounded-xl px-3.5 py-2 text-xs text-white outline-none resize-none"
+                  className="w-full bg-[#101013] border border-white/15 focus:border-[#F5B544] rounded-xl px-3.5 py-2 text-xs text-white outline-none resize-none"
                 />
               </div>
             </div>
@@ -480,7 +480,7 @@ export default function CommunityComposerModal({
             <button
               type="submit"
               disabled={isSubmitting || isRecording}
-              className="w-full py-2.5 px-4 rounded-full bg-[#B84A69] hover:bg-[#A03A58] disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-full bg-[#F5B544] hover:bg-[#D99A2B] disabled:opacity-50 text-[#0A0A0C] text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
             >
               {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               <span>انتشار در فید جامعه نوا</span>

@@ -1,4 +1,5 @@
 import { AVATAR_SPRITE_URL, AvatarMeta } from '../../shared/avatars';
+import { deriveReferralCode } from '../config/community';
 
 export interface AvatarCardPayload {
   avatar: AvatarMeta;
@@ -53,8 +54,10 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 export function buildAvatarShareMetadata(payload: AvatarCardPayload) {
   const origin =
     typeof window !== 'undefined' ? window.location.origin : 'https://studionava.ir';
-  const refCode = payload.userId ? payload.userId.slice(0, 8) : '';
-  const shareUrl = refCode ? `${origin}/?ref=${encodeURIComponent(refCode)}` : origin;
+  const refCode = payload.userId ? deriveReferralCode(payload.userId) : '';
+  const shareUrl = refCode
+    ? `${origin}/?ref=${encodeURIComponent(refCode)}&utm_source=referral&utm_medium=avatar_card`
+    : `${origin}/?utm_source=referral&utm_medium=avatar_card`;
   const caption = [
     `چهره‌نگاره پروفایل من در استودیوی رایگان «نوا»: ${payload.avatar.name}`,
     `${payload.avatar.subtitle}`,

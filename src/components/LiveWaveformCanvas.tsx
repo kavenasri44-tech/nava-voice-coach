@@ -260,14 +260,14 @@ export default function LiveWaveformCanvas({
           const grad = ctx.createLinearGradient(0, midY - hHalf, 0, midY + hHalf);
           if (isHot && amp > 0.72) {
             grad.addColorStop(0, '#FB7185');
-            grad.addColorStop(0.5, '#FAF3EA');
+            grad.addColorStop(0.5, '#F5F5F2');
             grad.addColorStop(1, '#FB7185');
           } else {
-            grad.addColorStop(0, '#C9A4EB');
-            grad.addColorStop(0.28, '#E2859B');
-            grad.addColorStop(0.5, '#FAF3EA');
-            grad.addColorStop(0.72, '#E9BE82');
-            grad.addColorStop(1, '#C9A4EB');
+            grad.addColorStop(0, '#FFD08A');
+            grad.addColorStop(0.28, '#FFD08A');
+            grad.addColorStop(0.5, '#F5F5F2');
+            grad.addColorStop(0.72, '#F5B544');
+            grad.addColorStop(1, '#FFD08A');
           }
 
           ctx.fillStyle = grad;
@@ -341,9 +341,9 @@ export default function LiveWaveformCanvas({
         // Crisp glowing silk crest strokes
         const strokeGrad = ctx.createLinearGradient(0, 0, width, 0);
         strokeGrad.addColorStop(0, 'rgba(201, 164, 235, 0.22)');
-        strokeGrad.addColorStop(0.3, '#E2859B');
-        strokeGrad.addColorStop(0.5, '#FAF3EA');
-        strokeGrad.addColorStop(0.7, '#E9BE82');
+        strokeGrad.addColorStop(0.3, '#FFD08A');
+        strokeGrad.addColorStop(0.5, '#F5F5F2');
+        strokeGrad.addColorStop(0.7, '#F5B544');
         strokeGrad.addColorStop(1, 'rgba(201, 164, 235, 0.22)');
 
         ctx.strokeStyle = strokeGrad;

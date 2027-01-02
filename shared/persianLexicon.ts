@@ -448,6 +448,18 @@ export const AUTHORITATIVE_PERSIAN_REFERENCE_SOURCES: ReadonlyArray<LexiconRefer
     requiresLicenseCheck: true,
     scholarlyNote: 'مستندسازی دیدگاه‌های نوین و اختلاف نظرهای پژوهشی دربارهٔ تلفظ، ریشه‌شناسی و معنای واژه‌ها.',
   },
+  {
+    id: 'ref-manatts',
+    kind: 'corpus_or_archive',
+    title: 'پیکرهٔ گفتاری ManaTTS (مجلهٔ نسل مانا)',
+    authorOrInstitution: 'Mahta Fetrat Qharabagh, Zahra Dehghanian, Hamid R. Rabiee — با سپاس از مجلهٔ نسل مانا (جامعهٔ نابینایان ایران)',
+    defaultEditionNote: 'ManaTTS Persian: a recipe for creating TTS datasets for lower resource languages, NAACL 2025, pp. 9177–9206. داده: CC0 1.0؛ کد پردازش: MIT. https://huggingface.co/datasets/MahtaFetrat/Mana-TTS',
+    officialUrl: 'https://github.com/MahtaFetrat/ManaTTS-Persian-Speech-Dataset',
+    defaultUsageRight: 'public_domain',
+    verbatimCopyAllowed: true,
+    requiresLicenseCheck: false,
+    scholarlyNote: 'بیش از ۱۱۴ ساعت گفتار تک‌گوینده. کاربرد در نوا: فهرست بسامد واژه‌ها، نمونهٔ «خوانش در جمله» و آزمون دروازهٔ صدا. مرجع تلفظ معیار نیست (یک گوینده، متن بدون اعراب)؛ استفاده برای تقلید صدا ممنوع است.',
+  },
 ];
 
 export const DEFAULT_LEXICON_API_POLICIES: Record<LexiconApiKeyPolicy['tier'], LexiconApiKeyPolicy> = {
