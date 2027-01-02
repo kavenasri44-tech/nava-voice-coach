@@ -350,7 +350,50 @@ export default function LexiconPublicPage({
     return new URLSearchParams(window.location.search).get('preview_samples') === '1';
   });
 
-  // Stage 7 isolated Control Center state
+  // Stage 7 isolated Control Center state (admin-only: requests carry the radio admin Bearer token)
+  const [ccToken, setCcToken] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try { return window.sessionStorage.getItem('nava_cc_admin_token'); } catch { return null; }
+  });
+  const [ccPassword, setCcPassword] = useState('');
+  const [ccAuthError, setCcAuthError] = useState<string | null>(null);
+  const [ccAuthBusy, setCcAuthBusy] = useState(false);
+  const ccAuthHeaders = (extra?: Record<string, string>): Record<string, string> => ({
+    ...(extra || {}),
+    ...(ccToken ? { Authorization: `Bearer ${ccToken}` } : {}),
+  });
+  const ccHandleUnauthorized = (res: Response): boolean => {
+    if (res.status !== 401) return false;
+    try { window.sessionStorage.removeItem('nava_cc_admin_token'); } catch { /* ignore */ }
+    setCcToken(null);
+    setCcSnapshot(null);
+    return true;
+  };
+  const handleCcLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCcAuthBusy(true);
+    setCcAuthError(null);
+    try {
+      const res = await fetch('/api/radio/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: ccPassword }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.token) {
+        setCcAuthError(json?.error || 'ورود مدیر ناموفق بود.');
+        return;
+      }
+      try { window.sessionStorage.setItem('nava_cc_admin_token', json.token); } catch { /* ignore */ }
+      setCcPassword('');
+      setCcToken(json.token);
+    } catch {
+      setCcAuthError('ارتباط با سرور برقرار نشد.');
+    } finally {
+      setCcAuthBusy(false);
+    }
+  };
+
   const [ccSnapshot, setCcSnapshot] = useState<ControlCenterSnapshotData | null>(null);
   const [ccLoading, setCcLoading] = useState(false);
   const [ccBusy, setCcBusy] = useState(false);
@@ -541,8 +584,10 @@ export default function LexiconPublicPage({
     setCcError(null);
     try {
       const res = await fetch(
-        `/api/v1/lexicon/radio-bridge/control-center?date=${encodeURIComponent(targetDate)}`
+        `/api/v1/lexicon/radio-bridge/control-center?date=${encodeURIComponent(targetDate)}`,
+        { headers: ccAuthHeaders() }
       );
+      if (ccHandleUnauthorized(res)) return;
       const json = await res.json();
       if (!res.ok || !json?.ok || !json?.data) {
         setCcError(json?.error || 'دریافت گزارش مرکز کنترل ناموفق بود.');
@@ -556,13 +601,13 @@ export default function LexiconPublicPage({
     } finally {
       setCcLoading(false);
     }
-  }, [syncBudgetInputs]);
+  }, [syncBudgetInputs, ccToken]);
 
   useEffect(() => {
-    if (isControlCenter) {
+    if (isControlCenter && ccToken) {
       loadControlCenter(ccDate);
     }
-  }, [isControlCenter, ccDate, loadControlCenter]);
+  }, [isControlCenter, ccToken, ccDate, loadControlCenter]);
 
   const handleToggleKillSwitch = async (nextActive: boolean) => {
     setCcBusy(true);
@@ -572,7 +617,7 @@ export default function LexiconPublicPage({
         `/api/v1/lexicon/radio-bridge/control-center/kill-switch?date=${encodeURIComponent(ccDate)}`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: ccAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             active: nextActive,
             actor: 'اپراتور داشبورد ایزوله',
@@ -584,6 +629,7 @@ export default function LexiconPublicPage({
           }),
         }
       );
+      if (ccHandleUnauthorized(res)) return;
       const json = await res.json();
       if (!res.ok || !json?.ok || !json?.data) {
         setCcError(json?.error || 'تغییر وضعیت کلید توقف اضطراری ناموفق بود.');
@@ -625,7 +671,7 @@ export default function LexiconPublicPage({
         `/api/v1/lexicon/radio-bridge/control-center/config?date=${encodeURIComponent(ccDate)}`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: ccAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             dailyBudgetCapUsd,
             spentTodayUsd,
@@ -636,6 +682,7 @@ export default function LexiconPublicPage({
           }),
         }
       );
+      if (ccHandleUnauthorized(res)) return;
       const json = await res.json();
       if (!res.ok || !json?.ok || !json?.data) {
         setCcError(json?.error || 'ذخیرهٔ تنظیمات بودجه ناموفق بود.');
@@ -659,10 +706,11 @@ export default function LexiconPublicPage({
         `/api/v1/lexicon/radio-bridge/control-center/run-dry-cycle?date=${encodeURIComponent(ccDate)}`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: ccAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ date: ccDate, actor: 'آزمون عملی داشبورد' }),
         }
       );
+      if (ccHandleUnauthorized(res)) return;
       const json = await res.json();
       if (json?.data) {
         const snap = json.data as ControlCenterSnapshotData;
@@ -716,10 +764,11 @@ export default function LexiconPublicPage({
         `/api/v1/lexicon/radio-bridge/control-center/reset?date=${encodeURIComponent(ccDate)}`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: ccAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ actor: 'اپراتور داشبورد ایزوله' }),
         }
       );
+      if (ccHandleUnauthorized(res)) return;
       const json = await res.json();
       if (!res.ok || !json?.ok || !json?.data) {
         setCcError(json?.error || 'بازنشانی مرکز کنترل ناموفق بود.');
@@ -827,6 +876,7 @@ export default function LexiconPublicPage({
             >
               جست‌وجوی واژگان
             </button>
+            {isControlCenter && (
             <button
               type="button"
               onClick={handleOpenControlCenter}
@@ -836,6 +886,7 @@ export default function LexiconPublicPage({
             >
               مرکز کنترل
             </button>
+            )}
             <a
               href="/api/v1/lexicon/openapi.json"
               target="_blank"
@@ -858,7 +909,31 @@ export default function LexiconPublicPage({
 
       <main className="max-w-[1160px] mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-12">
         {/* STAGE 7 — ISOLATED UNIFIED CONTROL CENTER (/control-center) */}
-        {isControlCenter ? (
+        {isControlCenter && !ccToken ? (
+          <section className="max-w-md mx-auto space-y-5 border border-[#382D42] rounded-2xl p-6">
+            <h1 className="text-xl font-bold text-[#F7F3FA]">ورود مدیر به مرکز کنترل</h1>
+            <p className="text-sm leading-7 text-[#CEC6D6]">این بخش فقط برای مدیر نواست. با رمز مدیریت رادیو وارد شوید.</p>
+            <form onSubmit={handleCcLogin} className="space-y-3">
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={ccPassword}
+                onChange={(e) => setCcPassword(e.target.value)}
+                className="w-full rounded-xl bg-[#1A1420] border border-[#382D42] px-4 py-3 text-[#F7F3FA]"
+                placeholder="رمز مدیریت"
+                aria-label="رمز مدیریت"
+              />
+              {ccAuthError && <p className="text-sm text-[#F0A7C8]">{ccAuthError}</p>}
+              <button
+                type="submit"
+                disabled={ccAuthBusy || !ccPassword.trim()}
+                className="w-full rounded-xl bg-[#9B6BE0] px-4 py-3 font-bold text-white disabled:opacity-50 cursor-pointer"
+              >
+                {ccAuthBusy ? 'در حال ورود…' : 'ورود'}
+              </button>
+            </form>
+          </section>
+        ) : isControlCenter ? (
           <div className="space-y-10">
             <section className="space-y-4 border-b border-[#382D42] pb-8">
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">

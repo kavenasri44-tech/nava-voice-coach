@@ -7318,7 +7318,7 @@ ${speakers.map((s) => `- ${s.name}: ${s.roleTitle} | لحن: ${s.tone}`).join('\
   const lexiconRateBuckets = new Map<string, { count: number; resetAt: number }>();
   const lexiconJsonLimitPerMinute = DEFAULT_LEXICON_API_POLICIES.public_readonly.requestsPerMinute;
   const lexiconAudioStreamLimitPerMinute = 60;
-  app.use('/api/v1/lexicon', (req, res, next) => {
+  app.use('/api/v1/lexicon', async (req, res, next) => {
     const now = Date.now();
     const isAudioStream = req.path.startsWith('/audio/') && req.path.endsWith('/stream');
     const maxPerMinute = isAudioStream ? lexiconAudioStreamLimitPerMinute : lexiconJsonLimitPerMinute;
@@ -7400,6 +7400,15 @@ ${speakers.map((s) => `- ${s.name}: ${s.roleTitle} | لحن: ${s.tone}`).join('\
       return res.status(dailyPlanResult.status).json(dailyPlanResult.body);
     }
 
+    if (
+      (fullUrl.pathname === '/api/v1/lexicon/radio-bridge/control-center' ||
+        fullUrl.pathname.startsWith('/api/v1/lexicon/radio-bridge/control-center/')) &&
+      req.method !== 'OPTIONS' &&
+      !(await isRequestAdmin(req))
+    ) {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(401).json({ apiVersion: 'v1', ok: false, data: null, error: 'دسترسی مدیریت لازم است.' });
+    }
     const verifiedAudio = isolatedLexiconEngine.getAudioBankSummary('verified_canonical');
     const sampleAudio = isolatedLexiconEngine.getAudioBankSummary('sample_fixture');
     const controlCenterResult = handleStage7ControlCenter({
