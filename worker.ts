@@ -10093,7 +10093,7 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
 let workerLexiconEngineCache: ReturnType<typeof createIsolatedLexiconEngine> | null = null;
 function getWorkerIsolatedLexiconEngine() {
   if (!workerLexiconEngineCache) {
-    workerLexiconEngineCache = createIsolatedLexiconEngine({ seedSampleFixtures: true });
+    workerLexiconEngineCache = createIsolatedLexiconEngine({ seedSampleFixtures: true, seedCanonicalLexicon: true });
   }
   return workerLexiconEngineCache;
 }

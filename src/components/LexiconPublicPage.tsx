@@ -419,6 +419,8 @@ export default function LexiconPublicPage({
   const [dialect, setDialect] = useState<string>('');
   const [searchResults, setSearchResults] = useState<SearchEntrySummary[]>([]);
   const [searchTotal, setSearchTotal] = useState(0);
+  const [pendingReviewCount, setPendingReviewCount] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [searchNote, setSearchNote] = useState<string | null>(null);
   const [sandboxNotice, setSandboxNotice] = useState<string | null>(null);
   const [loadingSearch, setLoadingSearch] = useState(false);
@@ -507,6 +509,7 @@ export default function LexiconPublicPage({
         if (catVal) sp.set('category', catVal);
         if (dialVal) sp.set('dialect', dialVal);
         if (prevVal) sp.set('preview_samples', '1');
+        sp.set('limit', '50');
 
         const res = await fetch(`/api/v1/lexicon/search?${sp.toString()}`);
         const json = await res.json();
@@ -518,6 +521,7 @@ export default function LexiconPublicPage({
         }
         setSearchResults(Array.isArray(json.data) ? json.data : []);
         setSearchTotal(Number(json.meta?.total || 0));
+        setPendingReviewCount(typeof json.meta?.pendingReviewCount === 'number' ? json.meta.pendingReviewCount : null);
         setSearchNote(json.meta?.note || null);
         setSandboxNotice(json.meta?.sandboxNotice || null);
       } catch {
@@ -534,6 +538,29 @@ export default function LexiconPublicPage({
       runSearch();
     }
   }, [slug, previewSamples, category, dialect, runSearch]);
+
+  const loadMoreResults = useCallback(async () => {
+    setLoadingMore(true);
+    try {
+      const sp = new URLSearchParams();
+      if (query.trim()) sp.set('q', query.trim());
+      if (category) sp.set('category', category);
+      if (dialect) sp.set('dialect', dialect);
+      if (previewSamples) sp.set('preview_samples', '1');
+      sp.set('limit', '50');
+      sp.set('offset', String(searchResults.length));
+      const res = await fetch(`/api/v1/lexicon/search?${sp.toString()}`);
+      const json = await res.json();
+      if (res.ok && json?.ok && Array.isArray(json.data)) {
+        setSearchResults((prev) => [...prev, ...json.data]);
+        setSearchTotal(Number(json.meta?.total || 0));
+      }
+    } catch {
+      // keep the results already shown
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [query, category, dialect, previewSamples, searchResults.length]);
 
   useEffect(() => {
     if (!slug) {
@@ -863,7 +890,7 @@ export default function LexiconPublicPage({
             onClick={handleBackToIndex}
             className="text-lg font-bold text-[#F7F3FA] whitespace-nowrap shrink-0 cursor-pointer hover:text-[#F0A7C8] transition-colors"
           >
-            فرهنگ فارسی نوا
+            فرهنگ و بانک تلفظ نوا
           </button>
 
           <nav className="hidden md:flex items-center gap-6 text-sm text-[#CEC6D6]">
@@ -1895,11 +1922,20 @@ export default function LexiconPublicPage({
             <section className="space-y-6 max-w-3xl">
               <p className="text-xs text-[#AAA0B4]">مرجع مستقل زبان فارسی · آوانگاری · گویش‌های ایران</p>
               <h1 className="text-4xl sm:text-5xl font-bold text-[#F7F3FA] leading-tight text-balance">
-                فرهنگ جامع و بانک تلفظ فارسی نوا
+                فرهنگ و بانک تلفظ نوا
               </h1>
               <p className="text-base leading-8 text-[#CEC6D6] max-w-2xl">
-                دسترسی عمومی برای پژوهشگران، هنرجویان، توسعه‌دهندگان و ابزارهای هوشمند به معنی، ریشه،
-                آوانگاری بین‌المللی، هجابندی، تکیه و ارجاع‌های علمی مستند با رعایت کامل حقوق نشر منابع فارسی.
+                تلفظ درست واژه‌های شعر کلاسیک، موسیقی ایرانی و آواز: اعراب، آوانگاری بین‌المللی (IPA)،
+                هجابندی و تکیه، هم‌خوان با لغت‌نامهٔ دهخدا و فرهنگ معین. تعریف‌ها نوشتهٔ مستقل نواست.
+              </p>
+              <p className="text-xs leading-6 text-[#AAA0B4] max-w-2xl">
+                منبع: «فرهنگ و بانک تلفظ نوا» —{' '}
+                <a href="https://studionava.ir" className="underline hover:text-[#F7F3FA]">
+                  studionava.ir
+                </a>
+                {pendingReviewCount && !previewSamples
+                  ? ` · ${pendingReviewCount.toLocaleString('fa-IR')} واژهٔ دیگر در صف بازبینی است و پس از تأیید افزوده می‌شود.`
+                  : ''}
               </p>
 
               <form onSubmit={handleSearchSubmit} className="pt-2 flex flex-col sm:flex-row gap-3">
@@ -2065,6 +2101,20 @@ export default function LexiconPublicPage({
                       </button>
                     </div>
                   ))}
+                </div>
+              )}
+              {!loadingSearch && !searchError && searchResults.length > 0 && searchResults.length < searchTotal && (
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={loadMoreResults}
+                    disabled={loadingMore}
+                    className="px-5 py-2.5 rounded-lg border border-[#382D42] bg-[#211B29] hover:border-[#9B6BE0] text-xs font-medium text-[#F7F3FA] cursor-pointer disabled:opacity-50 transition-colors"
+                  >
+                    {loadingMore
+                      ? 'در حال بارگذاری…'
+                      : `نمایش واژه‌های بیشتر (${(searchTotal - searchResults.length).toLocaleString('fa-IR')} مانده)`}
+                  </button>
                 </div>
               )}
             </section>
