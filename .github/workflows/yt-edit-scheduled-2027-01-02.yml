@@ -1,0 +1,23 @@
+name: YouTube one-off edit scheduled (2027-01-02)
+# One-off: finds Kave's scheduled upload and edits its metadata. Push-only on this branch, no schedule.
+on:
+  push:
+    branches: ["publish/yt-edit-scheduled-2027-01-02"]
+permissions:
+  contents: read
+jobs:
+  edit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: node scripts/youtube/edit-scheduled.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: yt-out, path: out/, if-no-files-found: ignore }
