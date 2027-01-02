@@ -30,6 +30,17 @@ if (!fs.existsSync(META)) {
     tags: v.snippet.tags || [], description: v.snippet.description }));
   fs.writeFileSync("out/uploads.json", JSON.stringify(rows, null, 2));
   for (const r of rows) console.log(JSON.stringify({ ...r, description: r.description.slice(0, 600) }));
+  const target = process.env.PROBE_ID;
+  if (target && target !== PROTECTED) {
+    const v = vs.items.find((x) => x.id === target); console.log("THUMBS:", JSON.stringify(v?.snippet?.thumbnails));
+    const caps = await api(`captions?part=snippet&videoId=${target}`);
+    console.log("CAPTIONS:", JSON.stringify(caps.items?.map((c) => ({ id: c.id, ...c.snippet }))));
+    for (const c of caps.items || []) {
+      const r = await fetch(`https://www.googleapis.com/youtube/v3/captions/${c.id}?tfmt=srt`, { headers: H });
+      const txt = await r.text(); console.log("CAPTION", c.id, r.status); console.log(txt.slice(0, 6000));
+      fs.writeFileSync(`out/cap-${c.id}.srt`, txt);
+    }
+  }
 } else {
   const m = JSON.parse(fs.readFileSync(META, "utf8"));
   if (m.videoId === PROTECTED) fail("refusing protected video");
