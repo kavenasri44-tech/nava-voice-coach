@@ -1,53 +1,69 @@
 {
-  "format": "short",
-  "character": "parvaz",
-  "title": "چالش هفته: در کوی نیک‌نامی | بخون و در رادیو نوا شنیده شو 🏆 #shorts",
-  "description": "چالش این هفته نوا: بیت «در کوی نیک نامی ما را گذر ندادند» از غزل پنجم حافظ. اجرایت را در سایت ضبط کن؛ آثار برتر در رادیو و کانال‌های نوا پخش می‌شوند.\n\n🎙️ استودیوی هوشمند نوا: صدات رو ضبط کن، با هوش مصنوعی نمره بگیر و با مربی‌های نوا تمرین کن\n👉 https://studionava.ir\n📻 رادیو ۲۴ ساعته نوا · تلگرام: https://t.me/studonava\n\nاین ویدیو با کمک هوش مصنوعی ساخته شده است.",
-  "tags": [
-    "چالش آواز",
-    "حافظ",
-    "آواز سنتی",
-    "چالش هفته",
-    "رادیو نوا",
-    "shorts"
-  ],
-  "poems": [
-    {
-      "ganjoor": "/hafez/ghazal/sh5",
-      "lines": [
-        "در کوی نیک نامی ما را گذر ندادند",
-        "گر تو نمی پسندی تغییر کن قضا را"
-      ]
-    }
-  ],
-  "scenes": [
-    {
-      "kicker": "چالش هفته",
-      "onScreen": "این هفته\nنوبت صدای شماست",
-      "narration": "چالشِ این هفتهٔ نوا آغاز شد؛ این بار با بیتی از غزلِ پنجمِ حافظ."
-    },
-    {
-      "kicker": "حافظ · غزل ۵",
-      "onScreen": "در کوی نیک‌نامی ما را گذر ندادند\nگر تو نمی‌پسندی تغییر کن قضا را",
-      "narration": "در کوی نیک نامی، ما را گذر ندادند. گر تو نمی‌پسندی، تغییر کن قضا را."
-    },
-    {
-      "kicker": "راز اجرا",
-      "onScreen": "نفس دیافراگمی\nپیش از هر مصراع",
-      "narration": "پیش از هر مصراع، بازدمی کامل و دمی آرام از دیافراگم بگیرید تا واژه‌ها تا پایان روشن بمانند."
-    },
-    {
-      "kicker": "جایزه",
-      "onScreen": "امتیاز ۹۰ به بالا\nپخش در رادیو نوا",
-      "narration": "اجرایتان را در استودیو نوا ضبط کنید. هر اجرایی که نود امتیاز یا بیشتر بگیرد، در رادیو و کانال‌های نوا پخش می‌شود."
-    }
-  ],
-  "endCard": "در چالش شرکت کنید\nstudionava.ir",
-  "pinnedComment": "اجرات رو ضبط کردی؟ امتیازت رو اینجا بنویس 🏆",
-  "checks": {
-    "original": true,
-    "musicFromNavaArchive": true,
-    "poemsVerified": true
+ "format": "short",
+ "character": "sedasaz",
+ "title": "تمرین صدا ۱ | زمزمه با لب بسته برای صدای گرم و روشن 🎙️ دکتر صداساز #shorts",
+ "description": "تمرین صدا ۱ با دکتر صداساز: زمزمه با لب بسته (هامینگ) برای حس کردن تشدید و گرم کردن نرم صدا پیش از آواز. لب‌ها بسته، فک شل، نفس راحت؛ زمزمه را سه بار آهسته بالا و پایین ببرید، بی‌فشار.\n\n🎙️ تمرین کامل، ضبط صدا و نمرهٔ هوش مصنوعی در استودیوی نوا\n👉 https://studionava.ir\n📻 رادیو ۲۴ ساعته نوا · تلگرام: https://t.me/studonava\n📚 همهٔ تمرین‌ها: پلی‌لیست «تمرین صدا | دکتر صداساز»\n\nاین ویدیو با کمک هوش مصنوعی ساخته شده است و جایگزین مشاورهٔ پزشکی نیست؛ اگر گرفتگی یا درد صدا ادامه داشت، به پزشک گوش‌وحلق‌وبینی مراجعه کنید.\nVoice: Chatterbox Persian Expressive (MIT), Studio Nava house voice\nMusic: \"Santur\" by Peyman Heydarian, recorded by Xavier Serra (freesound.org/s/125654), CC BY 4.0, edited\n\n#تمرین_صدا #آواز #صداسازی #دکتر_صداساز #استودیو_نوا",
+ "tags": [
+  "تمرین صدا",
+  "زمزمه",
+  "هامینگ",
+  "تشدید صدا",
+  "گرم کردن صدا",
+  "آموزش آواز",
+  "صداسازی",
+  "دکتر صداساز",
+  "استودیو نوا",
+  "shorts"
+ ],
+ "hook": "تمرین صدا ۱\nزمزمه با لب بسته",
+ "scenes": [
+  {
+   "onScreen": "تمرین صدا ۱",
+   "narration": "با لب‌های بسته، صدایتان را روشن کنید. سلام، من دکتر صداساز هستم.",
+   "image": "content/youtube/scenes/2027-01-02/s1.jpg",
+   "kicker": "تمرین صدا · دکتر صداساز"
   },
-  "approved": true
+  {
+   "onScreen": "لب بسته، فک شل",
+   "narration": "لب‌ها را آرام ببندید و فکِ پایین را شُل کنید.",
+   "image": "content/youtube/scenes/2027-01-02/s2.jpg"
+  },
+  {
+   "onScreen": "زمزمهٔ نرم",
+   "narration": "حالا با یک نفسِ راحت، نرم زمزمه کنید. لرزشی نرم روی لب‌ها و بینی حس می‌کنید.",
+   "image": "content/youtube/scenes/2027-01-02/s3.jpg"
+  },
+  {
+   "onScreen": "تشدید",
+   "narration": "این همان تشدید است، رازِ صدای گرم و روشن.",
+   "image": "content/youtube/scenes/2027-01-02/s4.jpg"
+  },
+  {
+   "onScreen": "سه بار، بی‌فشار",
+   "narration": "زمزمه را آهسته بالا و پایین ببرید، سه بار، بی‌فشار.",
+   "image": "content/youtube/scenes/2027-01-02/s5.jpg"
+  },
+  {
+   "onScreen": "استودیو نوا",
+   "narration": "تمرین کامل در استودیو نوا، حالا دوباره امتحان کنید.",
+   "image": "content/youtube/scenes/2027-01-02/s1.jpg"
+  }
+ ],
+ "endCard": "تمرین کامل و نمرهٔ صدا\nstudionava.ir",
+ "endImage": "content/youtube/scenes/2027-01-02/s1.jpg",
+ "pinnedComment": "لرزش را بیشتر روی لب‌ها حس کردید یا روی بینی؟ تمرین کامل در studionava.ir 🎙️",
+ "music": "content/youtube/music/santur-peyman-heydarian.mp3",
+ "checks": {
+  "original": true,
+  "poemsVerified": true,
+  "musicFromNavaArchive": true
+ },
+ "approved": true,
+ "voice": {
+  "provider": "prerecorded",
+  "engine": "Chatterbox-Persian-Expressive clone of the site's male narrator (ep-ghesse-ahang-001), exag 0.5 cfg 0.5 temp 0.58 rp 1.6",
+  "dir": "content/youtube/voice/2027-01-02",
+  "approvedBy": "Kave 2027-01-02 12:41 Tehran (male voice); nightly Shorts auto-publish per Kave 2027-01-02"
+ },
+ "musicGainDb": -7.5
 }
