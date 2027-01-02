@@ -2411,6 +2411,41 @@ export function buildLexiconOpenApiSpec(baseUrl: string = NAVA_LEXICON_CANONICAL
           },
         },
       },
+      '/api/v1/lexicon/radio-bridge/daily-plan': {
+        get: {
+          tags: ['AutonomousRadio'],
+          operationId: 'previewIsolatedAutonomousDailyRadioPlan',
+          summary: 'پیش‌نمایش آزمایشی برنامهٔ روزانهٔ ۱۱گانهٔ رادیو نوا، گیت ایمنی و نقشهٔ زمان‌بندی فقط‌خواندنی',
+          parameters: [
+            {
+              name: 'date',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+              description: 'تاریخ مورد نظر با قالب سال-ماه-روز (مثلاً 2027-01-01).',
+            },
+            {
+              name: 'kill_switch',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', enum: ['0', '1'], default: '0' },
+              description: 'شبیه‌سازی فعال‌سازی کلید توقف اضطراری.',
+            },
+            {
+              name: 'budget_cap',
+              in: 'query',
+              required: false,
+              schema: { type: 'number', minimum: 0, maximum: 100 },
+              description: 'سقف آزمایشی بودجهٔ روزانه به دلار (صفر تا صد).',
+            },
+          ],
+          responses: {
+            '200': { description: 'گزارش اجرای آزمایشی روزانه شامل ۱۱ بخش، وضعیت کلید ایمنی و نقشهٔ زمان‌بندی غیرفعال' },
+            '400': { description: 'تاریخ یا سقف بودجه نامعتبر است.' },
+            '405': { description: 'فقط درخواست‌های خواندنی مجاز هستند.' },
+          },
+        },
+      },
     },
     'x-nava-policies': {
       rateLimitPublicReadOnlyPerMinute: DEFAULT_LEXICON_API_POLICIES.public_readonly.requestsPerMinute,

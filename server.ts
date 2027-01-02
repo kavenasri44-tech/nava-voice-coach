@@ -118,6 +118,7 @@ import {
   resolveCurrentSchedulePlayback,
   TALK_SHOW_FORMATS,
   handleStage5RadioBridgePreview,
+  handleStage6DailyPlanPreview,
   YoutubePrivacyStatus,
   YoutubePublicationRecord,
 } from './shared/radio2.ts';
@@ -7378,6 +7379,20 @@ ${speakers.map((s) => `- ${s.name}: ${s.roleTitle} | لحن: ${s.tone}`).join('\
         return res.status(radioPreviewResult.status).end();
       }
       return res.status(radioPreviewResult.status).json(radioPreviewResult.body);
+    }
+
+    const dailyPlanResult = handleStage6DailyPlanPreview({
+      url: fullUrl,
+      method: req.method,
+    });
+    if (dailyPlanResult) {
+      for (const [k, v] of Object.entries(dailyPlanResult.headers)) {
+        res.setHeader(k, v);
+      }
+      if (dailyPlanResult.body === null) {
+        return res.status(dailyPlanResult.status).end();
+      }
+      return res.status(dailyPlanResult.status).json(dailyPlanResult.body);
     }
 
     const result = handlePublicLexiconApiRequest({

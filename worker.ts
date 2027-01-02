@@ -119,6 +119,7 @@ import {
   resolveCurrentSchedulePlayback,
   TALK_SHOW_FORMATS,
   handleStage5RadioBridgePreview,
+  handleStage6DailyPlanPreview,
   YoutubePrivacyStatus,
 } from "./shared/radio2.ts";
 import {
@@ -7753,6 +7754,20 @@ ${dual ? "برنامه با دو مجری (آوا و رادین) و دیدگاه
         {
           status: radioPreviewResult.status,
           headers: radioPreviewResult.headers,
+        }
+      );
+    }
+
+    const dailyPlanResult = handleStage6DailyPlanPreview({
+      url,
+      method: request.method,
+    });
+    if (dailyPlanResult) {
+      return new Response(
+        dailyPlanResult.body === null ? null : JSON.stringify(dailyPlanResult.body),
+        {
+          status: dailyPlanResult.status,
+          headers: dailyPlanResult.headers,
         }
       );
     }

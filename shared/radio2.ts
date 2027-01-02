@@ -2361,5 +2361,525 @@ export function handleStage5RadioBridgePreview(params: {
   };
 }
 
+// ============================================================================
+// STAGE 6 — AUTONOMOUS RADIO DAILY ENGINE (ISOLATED DRY-RUN & CRON BLUEPRINT)
+// Pure planning, safety gates, replay cooldown, and 11-program 24h scheduling.
+// NO live Cloudflare Cron triggers deployed, NO wrangler.toml mutations,
+// NO production D1 writes, NO paid external API calls triggered.
+// ============================================================================
+
+const ALLOWED_LIFECYCLE_TRANSITIONS: Record<
+  RadioEpisodeLifecycleStatus,
+  readonly RadioEpisodeLifecycleStatus[]
+> = {
+  draft: ['researching', 'suspended'],
+  researching: ['producing', 'draft', 'suspended'],
+  producing: ['quality_check', 'researching', 'suspended'],
+  quality_check: ['awaiting_approval', 'producing', 'suspended'],
+  awaiting_approval: ['approved', 'producing', 'suspended'],
+  approved: ['scheduled', 'archived', 'suspended'],
+  scheduled: ['on_air', 'approved', 'suspended'],
+  on_air: ['archived', 'suspended'],
+  archived: ['scheduled', 'suspended'],
+  suspended: ['draft', 'awaiting_approval', 'archived'],
+};
+
+export function canTransitionEpisodeLifecycle(
+  from: RadioEpisodeLifecycleStatus,
+  to: RadioEpisodeLifecycleStatus
+): { allowed: boolean; reason: string } {
+  if (from === to) {
+    return { allowed: true, reason: 'وضعیت بدون تغییر است.' };
+  }
+  const nextList = ALLOWED_LIFECYCLE_TRANSITIONS[from] || [];
+  if (nextList.includes(to)) {
+    return { allowed: true, reason: 'انتقال چرخهٔ عمر مجاز است.' };
+  }
+  return {
+    allowed: false,
+    reason: `انتقال مستقیم از وضعیت «${from}» به «${to}» مجاز نیست و باید مراحل بازبینی و کنترل کیفیت طی شوند.`,
+  };
+}
+
+export interface AutonomousRadioSafetyConfig {
+  killSwitchActive: boolean;
+  dailyBudgetCapUsd: number;
+  spentTodayUsd: number;
+  estimatedRunCostUsd: number;
+  maxEpisodesPerDay: number;
+  episodesProducedToday: number;
+  paidExternalServicesEnabled: false;
+}
+
+export interface AutonomousSafetyGateResult {
+  allowed: boolean;
+  killSwitchActive: boolean;
+  budgetExceeded: boolean;
+  episodeCapReached: boolean;
+  remainingBudgetUsd: number;
+  blockers: string[];
+}
+
+export function evaluateAutonomousSafetyGate(
+  config: AutonomousRadioSafetyConfig
+): AutonomousSafetyGateResult {
+  const blockers: string[] = [];
+  const cap = Math.max(0, Number.isFinite(config.dailyBudgetCapUsd) ? config.dailyBudgetCapUsd : 0);
+  const spent = Math.max(0, Number.isFinite(config.spentTodayUsd) ? config.spentTodayUsd : 0);
+  const est = Math.max(0, Number.isFinite(config.estimatedRunCostUsd) ? config.estimatedRunCostUsd : 0);
+  const remainingBudgetUsd = Math.round(Math.max(0, cap - spent) * 10000) / 10000;
+
+  if (config.killSwitchActive) {
+    blockers.push('کلید توقف اضطراری رادیوی خودکار فعال است؛ تمام تولید و زمان‌بندی خودکار متوقف شد.');
+  }
+  const budgetExceeded = spent + est > cap;
+  if (budgetExceeded) {
+    blockers.push(
+      `سقف بودجهٔ روزانه (${cap.toFixed(2)} دلار) برای اجرای برآوردی کافی نیست؛ باقیمانده: ${remainingBudgetUsd.toFixed(2)} دلار.`
+    );
+  }
+  const episodeCapReached = config.episodesProducedToday >= Math.max(0, config.maxEpisodesPerDay);
+  if (episodeCapReached) {
+    blockers.push(`سقف تولید روزانه (${config.maxEpisodesPerDay} اپیزود) تکمیل شده است.`);
+  }
+
+  return {
+    allowed: blockers.length === 0,
+    killSwitchActive: config.killSwitchActive,
+    budgetExceeded,
+    episodeCapReached,
+    remainingBudgetUsd,
+    blockers,
+  };
+}
+
+export interface AutonomousEpisodeCandidate {
+  id: string;
+  programId: string;
+  title: string;
+  topicKey: string;
+  mixBucket: keyof typeof DEFAULT_DAILY_CONTENT_MIX_PCT;
+  durationMinutes: number;
+  lifecycleStatus: RadioEpisodeLifecycleStatus;
+  licenseVerified: boolean;
+  qualityVerified: boolean;
+  lexiconVerified: boolean;
+  isOccasionBound?: boolean;
+  lastPlayedAt?: string | null;
+}
+
+export function getReplayCooldownDays(
+  program: AutonomousProgramDefinition,
+  isOccasionBound = false
+): number {
+  if (isOccasionBound) return DEFAULT_REPLAY_POLICY_DAYS.occasionBound.minDays;
+  return Math.max(DEFAULT_REPLAY_POLICY_DAYS.short.minDays, program.replayIntervalMinDays);
+}
+
+export function isEpisodeEligibleForReplay(params: {
+  candidate: AutonomousEpisodeCandidate;
+  program: AutonomousProgramDefinition;
+  referenceDateMs: number;
+}): { eligible: boolean; reason: string; cooldownDaysRemaining: number } {
+  const { candidate, program, referenceDateMs } = params;
+  if (candidate.lifecycleStatus === 'suspended') {
+    return { eligible: false, reason: 'اپیزود معلق شده است.', cooldownDaysRemaining: 0 };
+  }
+  if (
+    candidate.lifecycleStatus !== 'approved' &&
+    candidate.lifecycleStatus !== 'scheduled' &&
+    candidate.lifecycleStatus !== 'archived'
+  ) {
+    return { eligible: false, reason: 'اپیزود هنوز به تأیید نهایی نرسیده است.', cooldownDaysRemaining: 0 };
+  }
+  if (!candidate.licenseVerified) {
+    return { eligible: false, reason: 'وضعیت مجوز و حق نشر اپیزود تأیید نشده است.', cooldownDaysRemaining: 0 };
+  }
+  if (!candidate.qualityVerified) {
+    return { eligible: false, reason: 'اپیزود کنترل کیفیت صوتی را نگذرانده است.', cooldownDaysRemaining: 0 };
+  }
+  if (program.lexiconFocus && !candidate.lexiconVerified) {
+    return { eligible: false, reason: 'واژه‌ها و تلفظ این برنامه هنوز در فرهنگ نوا تأیید نشده‌اند.', cooldownDaysRemaining: 0 };
+  }
+  if (!candidate.lastPlayedAt) {
+    return { eligible: true, reason: 'آمادهٔ پخش (بدون سابقهٔ پخش اخیر).', cooldownDaysRemaining: 0 };
+  }
+  const lastMs = new Date(candidate.lastPlayedAt).getTime();
+  if (!Number.isFinite(lastMs)) {
+    return { eligible: true, reason: 'آمادهٔ پخش.', cooldownDaysRemaining: 0 };
+  }
+  const cooldownDays = getReplayCooldownDays(program, candidate.isOccasionBound);
+  const elapsedDays = (referenceDateMs - lastMs) / (1000 * 60 * 60 * 24);
+  if (elapsedDays < cooldownDays) {
+    const remaining = Math.ceil(cooldownDays - elapsedDays);
+    return {
+      eligible: false,
+      reason: `در دورهٔ منع تکرار (${remaining} روز باقی‌مانده).`,
+      cooldownDaysRemaining: remaining,
+    };
+  }
+  return { eligible: true, reason: 'فاصلهٔ مجاز تکرار رعایت شده است.', cooldownDaysRemaining: 0 };
+}
+
+export interface AutonomousDailySlot {
+  slotIndex: number;
+  startMinute: number;
+  timeLabel: string;
+  daypart: RadioDaypart;
+  durationMinutes: number;
+  programId: string;
+  programTitle: string;
+  mixBucket: keyof typeof DEFAULT_DAILY_CONTENT_MIX_PCT;
+  episodeId: string | null;
+  episodeTitle: string;
+  isFallback: boolean;
+  fallbackReason: string;
+  licenseVerified: boolean;
+  qualityVerified: boolean;
+  lexiconVerified: boolean;
+  hostIds: ['ostad_nava', 'navachi'];
+}
+
+export interface AutonomousCronBlueprintItem {
+  id: string;
+  cronExpressionUtc: string;
+  description: string;
+  liveDeployed: false;
+}
+
+export const ISOLATED_CRON_TRIGGER_BLUEPRINT: ReadonlyArray<AutonomousCronBlueprintItem> = [
+  {
+    id: 'daily_plan_build',
+    cronExpressionUtc: '0 3 * * *',
+    description: 'ساخت جدول پخش روزانهٔ ۱۱ برنامه با بررسی مجوز، کنترل کیفیت و فاصلهٔ تکرار (فقط پس از تأیید استقرار).',
+    liveDeployed: false,
+  },
+  {
+    id: 'queue_and_health_check',
+    cronExpressionUtc: '*/30 * * * *',
+    description: 'پایش سلامت صف پخش، کلید توقف اضطراری و بودجهٔ روزانه بدون ایجاد هزینهٔ اضافه.',
+    liveDeployed: false,
+  },
+  {
+    id: 'daily_summary_report',
+    cronExpressionUtc: '0 21 * * *',
+    description: 'تولید گزارش خلاصهٔ روزانه برای داشبورد مدیریت نوا (مرحلهٔ هفتم).',
+    liveDeployed: false,
+  },
+];
+
+export interface AutonomousDailyReport {
+  dateKey: string;
+  dryRun: true;
+  externalCallsEnabled: false;
+  paidTtsTriggered: false;
+  cronLiveEnabled: false;
+  safety: AutonomousSafetyGateResult;
+  totalSlots: number;
+  filledApprovedSlots: number;
+  fallbackReserveSlots: number;
+  blockedByReplayCount: number;
+  blockedByComplianceCount: number;
+  targetMixPct: typeof DEFAULT_DAILY_CONTENT_MIX_PCT;
+  actualMixPct: Record<keyof typeof DEFAULT_DAILY_CONTENT_MIX_PCT, number>;
+  programCoverageCount: number;
+  totalAutonomousPrograms: number;
+  slots: AutonomousDailySlot[];
+  replayExclusions: Array<{ episodeId: string; title: string; reason: string; cooldownDaysRemaining: number }>;
+  cronBlueprint: ReadonlyArray<AutonomousCronBlueprintItem>;
+  alerts: string[];
+}
+
+const DAILY_11_PROGRAM_TEMPLATE: ReadonlyArray<{
+  startMinute: number;
+  durationMinutes: number;
+  programId: string;
+  mixBucket: keyof typeof DEFAULT_DAILY_CONTENT_MIX_PCT;
+}> = [
+  { startMinute: 480, durationMinutes: 25, programId: 'show-morning', mixBucket: 'educational' },
+  { startMinute: 540, durationMinutes: 15, programId: 'show-one-minute-music', mixBucket: 'educational' },
+  { startMinute: 600, durationMinutes: 40, programId: 'show-instruments', mixBucket: 'educational' },
+  { startMinute: 690, durationMinutes: 35, programId: 'show-music-world', mixBucket: 'licensedMusicAndArchive' },
+  { startMinute: 780, durationMinutes: 45, programId: 'show-music-talk', mixBucket: 'dualHostTalk' },
+  { startMinute: 870, durationMinutes: 30, programId: 'show-daily-practice', mixBucket: 'educational' },
+  { startMinute: 960, durationMinutes: 35, programId: 'show-listening-challenge', mixBucket: 'entertainmentAndStory' },
+  { startMinute: 1050, durationMinutes: 40, programId: 'show-better-voice', mixBucket: 'educational' },
+  { startMinute: 1140, durationMinutes: 45, programId: 'show-song-story', mixBucket: 'entertainmentAndStory' },
+  { startMinute: 1230, durationMinutes: 35, programId: 'show-talents', mixBucket: 'userConsentedContent' },
+  { startMinute: 1320, durationMinutes: 45, programId: 'show-night', mixBucket: 'specialOccasions' },
+];
+
+export function runIsolatedAutonomousDailyPlan(params: {
+  dateKey: string;
+  candidates: AutonomousEpisodeCandidate[];
+  safetyConfig: AutonomousRadioSafetyConfig;
+}): AutonomousDailyReport {
+  const safeDateKey = /^\d{4}-\d{2}-\d{2}$/.test(params.dateKey)
+    ? params.dateKey
+    : '2027-01-01';
+  const refMs = new Date(`${safeDateKey}T08:00:00Z`).getTime();
+  const safety = evaluateAutonomousSafetyGate(params.safetyConfig);
+  const programById = new Map(ALL_AUTONOMOUS_RADIO_PROGRAMS.map((p) => [p.id, p]));
+  const alerts: string[] = [...safety.blockers];
+
+  const replayExclusions: AutonomousDailyReport['replayExclusions'] = [];
+  let blockedByReplayCount = 0;
+  let blockedByComplianceCount = 0;
+  const usedEpisodeIds = new Set<string>();
+  const usedTopics = new Set<string>();
+
+  const slots: AutonomousDailySlot[] = [];
+  const coveredPrograms = new Set<string>();
+  const bucketMinutes: Record<keyof typeof DEFAULT_DAILY_CONTENT_MIX_PCT, number> = {
+    educational: 0,
+    dualHostTalk: 0,
+    licensedMusicAndArchive: 0,
+    entertainmentAndStory: 0,
+    userConsentedContent: 0,
+    specialOccasions: 0,
+  };
+
+  let lastProgramId: string | null = null;
+  for (let idx = 0; idx < DAILY_11_PROGRAM_TEMPLATE.length; idx += 1) {
+    const tpl = DAILY_11_PROGRAM_TEMPLATE[idx];
+    const program = programById.get(tpl.programId) || ALL_AUTONOMOUS_RADIO_PROGRAMS[0];
+    coveredPrograms.add(program.id);
+    bucketMinutes[tpl.mixBucket] += tpl.durationMinutes;
+
+    if (!safety.allowed) {
+      slots.push({
+        slotIndex: idx + 1,
+        startMinute: tpl.startMinute,
+        timeLabel: formatScheduleTime(tpl.startMinute),
+        daypart: resolveDaypart(tpl.startMinute),
+        durationMinutes: tpl.durationMinutes,
+        programId: program.id,
+        programTitle: program.title,
+        mixBucket: tpl.mixBucket,
+        episodeId: null,
+        episodeTitle: 'نوبت رزرو ایمن — متوقف‌شده توسط کنترل ایمنی',
+        isFallback: true,
+        fallbackReason: safety.blockers[0] || 'ایمنی فعال است.',
+        licenseVerified: false,
+        qualityVerified: false,
+        lexiconVerified: false,
+        hostIds: ['ostad_nava', 'navachi'],
+      });
+      continue;
+    }
+
+    let picked: AutonomousEpisodeCandidate | null = null;
+    for (const cand of params.candidates) {
+      if (cand.programId !== program.id) continue;
+      if (usedEpisodeIds.has(cand.id) || usedTopics.has(cand.topicKey)) continue;
+      if (lastProgramId === program.id) continue;
+      const eligibility = isEpisodeEligibleForReplay({
+        candidate: cand,
+        program,
+        referenceDateMs: refMs,
+      });
+      if (!eligibility.eligible) {
+        if (eligibility.cooldownDaysRemaining > 0) {
+          blockedByReplayCount += 1;
+          replayExclusions.push({
+            episodeId: cand.id,
+            title: cand.title,
+            reason: eligibility.reason,
+            cooldownDaysRemaining: eligibility.cooldownDaysRemaining,
+          });
+        } else {
+          blockedByComplianceCount += 1;
+        }
+        continue;
+      }
+      picked = cand;
+      break;
+    }
+
+    if (picked) {
+      usedEpisodeIds.add(picked.id);
+      usedTopics.add(picked.topicKey);
+      lastProgramId = program.id;
+      slots.push({
+        slotIndex: idx + 1,
+        startMinute: tpl.startMinute,
+        timeLabel: formatScheduleTime(tpl.startMinute),
+        daypart: resolveDaypart(tpl.startMinute),
+        durationMinutes: tpl.durationMinutes,
+        programId: program.id,
+        programTitle: program.title,
+        mixBucket: tpl.mixBucket,
+        episodeId: picked.id,
+        episodeTitle: picked.title,
+        isFallback: false,
+        fallbackReason: '',
+        licenseVerified: picked.licenseVerified,
+        qualityVerified: picked.qualityVerified,
+        lexiconVerified: picked.lexiconVerified,
+        hostIds: ['ostad_nava', 'navachi'],
+      });
+    } else {
+      lastProgramId = program.id;
+      slots.push({
+        slotIndex: idx + 1,
+        startMinute: tpl.startMinute,
+        timeLabel: formatScheduleTime(tpl.startMinute),
+        daypart: resolveDaypart(tpl.startMinute),
+        durationMinutes: tpl.durationMinutes,
+        programId: program.id,
+        programTitle: program.title,
+        mixBucket: tpl.mixBucket,
+        episodeId: null,
+        episodeTitle: `نوبت رزرو ایمن — ${program.title}`,
+        isFallback: true,
+        fallbackReason: 'اپیزود تأییدشده، مجاز و خارج از دورهٔ منع تکرار در دسترس نیست.',
+        licenseVerified: false,
+        qualityVerified: false,
+        lexiconVerified: false,
+        hostIds: ['ostad_nava', 'navachi'],
+      });
+    }
+  }
+
+  const totalMin = Object.values(bucketMinutes).reduce((s, v) => s + v, 0) || 1;
+  const actualMixPct: Record<keyof typeof DEFAULT_DAILY_CONTENT_MIX_PCT, number> = {
+    educational: Math.round((bucketMinutes.educational / totalMin) * 100),
+    dualHostTalk: Math.round((bucketMinutes.dualHostTalk / totalMin) * 100),
+    licensedMusicAndArchive: Math.round((bucketMinutes.licensedMusicAndArchive / totalMin) * 100),
+    entertainmentAndStory: Math.round((bucketMinutes.entertainmentAndStory / totalMin) * 100),
+    userConsentedContent: Math.round((bucketMinutes.userConsentedContent / totalMin) * 100),
+    specialOccasions: Math.round((bucketMinutes.specialOccasions / totalMin) * 100),
+  };
+
+  const filledApprovedSlots = slots.filter((s) => !s.isFallback).length;
+  const fallbackReserveSlots = slots.length - filledApprovedSlots;
+  if (fallbackReserveSlots > 0 && safety.allowed) {
+    alerts.push(
+      `تعداد ${fallbackReserveSlots} نوبت در حالت رزرو ایمن قرار گرفت؛ هیچ محتوای بدون مجوز یا تأییدنشده‌ای وارد جدول پخش نشد.`
+    );
+  }
+
+  return {
+    dateKey: safeDateKey,
+    dryRun: true,
+    externalCallsEnabled: false,
+    paidTtsTriggered: false,
+    cronLiveEnabled: false,
+    safety,
+    totalSlots: slots.length,
+    filledApprovedSlots,
+    fallbackReserveSlots,
+    blockedByReplayCount,
+    blockedByComplianceCount,
+    targetMixPct: DEFAULT_DAILY_CONTENT_MIX_PCT,
+    actualMixPct,
+    programCoverageCount: coveredPrograms.size,
+    totalAutonomousPrograms: ALL_AUTONOMOUS_RADIO_PROGRAMS.length,
+    slots,
+    replayExclusions,
+    cronBlueprint: ISOLATED_CRON_TRIGGER_BLUEPRINT,
+    alerts,
+  };
+}
+
+/**
+ * مسیر فقط‌خواندنی پیش‌نمایش برنامهٔ روزانهٔ خودکار رادیو (مرحلهٔ ۶ — محیط ایزوله):
+ * GET /api/v1/lexicon/radio-bridge/daily-plan?date=YYYY-MM-DD&kill_switch=0&budget_cap=0.50
+ */
+export function handleStage6DailyPlanPreview(params: {
+  url: URL;
+  method: string;
+}): { status: number; headers: Record<string, string>; body: Record<string, unknown> | null } | null {
+  const { url, method } = params;
+  if (url.pathname !== '/api/v1/lexicon/radio-bridge/daily-plan') {
+    return null;
+  }
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Accept, Content-Type',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Nava-Lexicon-API-Version': 'v1',
+    'X-Nava-Radio-Engine-Mode': 'isolated_dry_run',
+  };
+
+  if (method === 'OPTIONS') {
+    return { status: 204, headers, body: null };
+  }
+  if (method !== 'GET') {
+    return {
+      status: 405,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: false,
+        data: null,
+        error: 'فقط درخواست خواندنی GET روی پیش‌نمایش جدول روزانه مجاز است.',
+      },
+    };
+  }
+
+  const rawDate = (url.searchParams.get('date') || new Date().toISOString().slice(0, 10)).trim();
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? new Date(`${rawDate}T00:00:00.000Z`) : null;
+  if (!parsedDate || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== rawDate) {
+    return {
+      status: 400,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: false,
+        data: null,
+        error: 'پارامتر date باید یک تاریخ معتبر در قالب YYYY-MM-DD باشد.',
+      },
+    };
+  }
+
+  const killSwitchActive = url.searchParams.get('kill_switch') === '1';
+  const rawCap = url.searchParams.get('budget_cap');
+  const trimmedCap = rawCap !== null ? rawCap.trim() : null;
+  const budgetCap = trimmedCap !== null ? (trimmedCap === '' ? NaN : Number(trimmedCap)) : 0.5;
+  if (!Number.isFinite(budgetCap) || budgetCap < 0 || budgetCap > 100) {
+    return {
+      status: 400,
+      headers,
+      body: {
+        apiVersion: 'v1',
+        ok: false,
+        data: null,
+        error: 'مقدار budget_cap باید عددی بین ۰ تا ۱۰۰ باشد.',
+      },
+    };
+  }
+
+  // در محیط ایزوله هیچ اپیزود غیرتأییدشده‌ای به‌عنوان پخش قطعی وارد جدول نمی‌شود
+  const report = runIsolatedAutonomousDailyPlan({
+    dateKey: rawDate,
+    candidates: [],
+    safetyConfig: {
+      killSwitchActive,
+      dailyBudgetCapUsd: budgetCap,
+      spentTodayUsd: 0,
+      estimatedRunCostUsd: 0,
+      maxEpisodesPerDay: 6,
+      episodesProducedToday: 0,
+      paidExternalServicesEnabled: false,
+    },
+  });
+
+  return {
+    status: 200,
+    headers,
+    body: {
+      apiVersion: 'v1',
+      ok: true,
+      data: report,
+    },
+  };
+}
+
+
 
 
