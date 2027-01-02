@@ -44,6 +44,10 @@ if (!fs.existsSync(META)) {
 } else {
   const m = JSON.parse(fs.readFileSync(META, "utf8"));
   if (m.videoId === PROTECTED) fail("refusing protected video");
+  if (process.env.VERIFY_ONLY === "1") {
+    const a = await api(`videos?part=snippet,status,contentDetails&id=${m.videoId}`);
+    console.log("VERIFY:", JSON.stringify(a.items[0])); fs.writeFileSync("out/verify.json", JSON.stringify(a.items[0], null, 2)); process.exit(0);
+  }
   const g = await api(`videos?part=snippet,status&id=${m.videoId}`);
   const v = g.items?.[0]; if (!v) fail("video not found");
   console.log("OLD:", JSON.stringify({ snippet: v.snippet, status: v.status }));
@@ -56,6 +60,7 @@ if (!fs.existsSync(META)) {
   if (v.status.publishAt && Date.parse(v.status.publishAt) > now + 60000) { status.privacyStatus = "private"; status.publishAt = v.status.publishAt; console.log("keeping publishAt", v.status.publishAt); }
   else if (v.status.privacyStatus !== "public") { status.privacyStatus = "public"; console.log("publishing now"); }
   const r = await api("videos?part=snippet,status", { method: "PUT", body: JSON.stringify({ id: m.videoId, snippet, status }) });
+  console.log("PUT RESPONSE:", JSON.stringify(r));
   const after = await api(`videos?part=snippet,status,contentDetails&id=${m.videoId}`);
   fs.writeFileSync("out/after.json", JSON.stringify(after.items[0], null, 2));
   console.log("AFTER:", JSON.stringify(after.items[0]));
