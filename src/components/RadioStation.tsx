@@ -53,6 +53,7 @@ import SectionWatermark from './SectionWatermark';
 import RadioCardModal from './RadioCardModal';
 import RadioShowDetailModal from './RadioShowDetailModal';
 import { buildShareMetadata, RadioCardPayload } from '../utils/radioCardGenerator';
+import { buildConductorQueue } from '../utils/radioQueue';
 import {
   generateWaveformVideo,
   GeneratedWaveformVideo,
@@ -268,6 +269,9 @@ export default function RadioStation({
   // music tracks, starting from the episode currently on air. The global
   // player loops the queue, so playback never stops at the end of a slot.
   const buildContinuousOnlineQueue = () => {
+    // Prefer today's daily conductor; the old interleave stays as fallback.
+    const conductorQueue = buildConductorQueue(radio2);
+    if (conductorQueue.length > 0) return conductorQueue;
     const playableEpisodes = (radio2?.episodes || []).filter((e) => Boolean(e.audioUrl));
     const nowId = radio2?.nowPlaying?.episode?.id;
     const startIdx = Math.max(0, playableEpisodes.findIndex((e) => e.id === nowId));

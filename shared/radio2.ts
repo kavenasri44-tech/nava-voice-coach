@@ -261,6 +261,13 @@ export interface Radio2OverviewResponse {
   };
   storageMode: 'r2' | 'd1-chunks' | 'local';
   grid?: RadioWeeklyGrid;
+  /** Today's date-seeded playout from the daily conductor (shared/radioConductor.ts). */
+  conductor?: {
+    date: string;
+    nowIndex: number;
+    offsetSeconds: number;
+    upcoming: import('./radioConductor').ConductorItem[];
+  };
 }
 
 export const RADIO_JOB_STAGES: readonly { id: RadioJobStage; label: string }[] = [
